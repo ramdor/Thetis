@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Richard Samphire, MW0LGE
  * Licensed under the same terms as Thetis. See LICENSE.txt.
  */
-const APP_VERSION = "0.1.146";
+const APP_VERSION = "0.1.147";
 "use strict";
 
 const OVERLAY_CHANNELS = [0, 1];
@@ -16961,7 +16961,10 @@ function loadAudioCurve() {
 }
 
 function curveFields(curve) {
-  return [curve.revision, curve.mode, curve.hold, curve.global, ...curve.points.flat()];
+  // MW0LGE(ai) Keep any weight edits in the preview until Apply. Linear mode retains the radio's weights.
+  const points = curve.points.flatMap(([hz, gain, weight], i) =>
+    [hz, gain, curve.mode === "weighted" ? weight : curve.savedWeights[i]]);
+  return [curve.revision, curve.mode, curve.hold, curve.global, ...points];
 }
 
 function parseAudioCurve(command, args) {
@@ -16988,6 +16991,7 @@ function parseAudioCurve(command, args) {
   for (let i = 0; i < fields.length; i += 3) points.push(fields.slice(i, i + 3).map(Number));
   const curve = {
     revision, mode, hold: hold === "true", global: Number(global), points, rx, cfc, post, legacy,
+    savedWeights: points.map(point => point[2]),
     min: cfc && !post ? 0 : legacy ? (post ? -10 : -12) : -24,
     max: legacy ? (cfc ? 10 : 15) : cfc && !post ? 16 : 24,
     selected: Math.min(previous?.selected || 0, count - 1), editable: canEditCurve()
@@ -17017,7 +17021,12 @@ function showAudioCurve(message = "") {
   $("curvePlot").hidden = !c;
   $("curveMode").textContent = c ? c.points.length + " points · " + c.mode : "";
   $("curveHint").textContent = c ? "Drag a point or enter values. Preview excludes global gain." +
-    (c.cfc ? " CFC and Post EQ share frequencies." : "") : "";
+    (c.cfc ? " CFC and Post EQ share frequencies" + (c.legacy ? "." : " and the NURBS setting.") : "") : "";
+  const nurbs = $("curveNurbs"); // MW0LGE(ai)
+  nurbs.checked = c?.mode === "weighted";
+  nurbs.disabled = locked || c.legacy;
+  nurbs.parentElement.title = c?.legacy ? "Switch off Legacy in Thetis to use NURBS." :
+    "Use a smooth weighted curve. Untick for straight lines and keep the saved weights.";
   $("curvePoint").disabled = !c || c.saving;
   $("curveHold").parentElement.hidden = !c || c.cfc;
   $("curveHold").disabled = locked || c.cfc;
@@ -17037,7 +17046,7 @@ function showAudioCurve(message = "") {
   };
   configure("curveHz", hz, limits?.[0] ?? hz, limits?.[1] ?? hz, c.legacy ? 1 : 0.001, !limits);
   configure("curveGain", gain, c.min, c.max, c.legacy ? 1 : 0.1);
-  configure("curveWeight", weight, 0.2, 20, 0.01, c.mode !== "weighted");
+  configure("curveWeight", c.mode === "weighted" ? weight : c.savedWeights[c.selected], 0.2, 20, 0.01, c.mode !== "weighted");
   configure("curveGlobal", c.global, c.legacy && c.post ? -16 : c.min,
     c.legacy && c.cfc && !c.post ? 16 : c.max, c.legacy ? 1 : 0.1);
   drawAudioCurve(c);
@@ -17187,12 +17196,13 @@ function setupAudioEditors() {
     audioCurve.selected = Number($("curvePoint").value);
     showAudioCurve();
   });
-  for (const name of ["Hz", "Gain", "Weight", "Global", "Hold"]) {
+  for (const name of ["Hz", "Gain", "Weight", "Global", "Hold", "Nurbs"]) {
     const node = $("curve" + name);
     node.addEventListener("change", () => {
       const c = audioCurve;
       if (node.disabled || !c || !canEditCurve()) return;
       if (name === "Hold") c.hold = node.checked;
+      else if (name === "Nurbs") c.mode = node.checked ? "weighted" : "linear"; // MW0LGE(ai)
       else {
         if (!node.value || !node.validity.valid) {
           showAudioCurve("Enter " + node.min + " to " + node.max + " in steps of " + node.step + ".");

@@ -577,6 +577,8 @@
         <option value="TX_CFC_CURVE_EX">CFC</option><option value="TX_CFC_POST_EQ_CURVE_EX">Post EQ</option>
       </select>
       <span id="curveMode"></span>
+      <!-- MW0LGE(ai) -->
+      <label><input id="curveNurbs" type="checkbox" data-no-persist="1" disabled> NURBS (W)</label>
       <label><input id="curveHold" type="checkbox" data-no-persist="1"> Hold end gains</label>
     </div>
     <canvas id="curvePlot" width="1360" height="540" aria-label="Control points by frequency in Hz and gain in dB. Use the fields below for keyboard editing."></canvas>
@@ -590,10 +592,10 @@
     <p id="curveHint"></p>
     <div class="curve-toolbar"><span id="curveStatus" role="status"></span><button id="curveReload" type="button">Reload</button><button id="curveApply" type="button" disabled>Apply</button></div>
   </dialog>
-  <footer class="footer"><span>(c) 2026 Richard Samphire MW0LGE - <span id="appVersionText">v0.1.146</span> <a id="licenceLink" class="footer-licence-link" href="LICENSE.txt">Licence</a></span><span class="footer-readouts"><span id="rxKbps">RX 0.0 kbit/s</span><span id="txKbps">TX 0.0 kbit/s</span><span id="roundTripText">RTT n/a</span><span id="audioOutputText">Audio idle</span></footer>
+  <footer class="footer"><span>(c) 2026 Richard Samphire MW0LGE - <span id="appVersionText">v0.1.147</span> <a id="licenceLink" class="footer-licence-link" href="LICENSE.txt">Licence</a></span><span class="footer-readouts"><span id="rxKbps">RX 0.0 kbit/s</span><span id="txKbps">TX 0.0 kbit/s</span><span id="roundTripText">RTT n/a</span><span id="audioOutputText">Audio idle</span></footer>
 
   <script>
-    const APP_VERSION = "0.1.146";
+    const APP_VERSION = "0.1.147";
     const APP_SCRIPT_FILES = [
       "js/config/overlay-ref-config.js",
       "js/core/constants.js",

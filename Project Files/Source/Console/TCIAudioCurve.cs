@@ -10,7 +10,8 @@ namespace Thetis
         internal readonly double[] Frequency, Gain, Weight;
         internal double Global;
         internal bool Hold;
-        private readonly string _mode;
+        private string _mode;
+        internal bool Weighted => _mode == "weighted"; // MW0LGE(ai)
 
         internal TCIAudioCurve(double[] frequency, double[] gain, double[] weight, double global,
             bool weighted, bool hold = false)
@@ -83,7 +84,9 @@ namespace Thetis
             bool legacy = _mode == "legacy";
             int min = cfc && !post ? 0 : !legacy ? -24 : cfc ? -10 : -12;
             int max = !legacy ? (cfc && !post ? 16 : 24) : cfc ? 10 : 15;
-            if (args.Length != 4 + 3 * Gain.Length || args[1] != _mode ||
+            // MW0LGE(ai) Allow the NURBS switch only within the current curve editor.
+            if (args.Length != 4 + 3 * Gain.Length ||
+                (legacy ? args[1] != "legacy" : args[1] != "linear" && args[1] != "weighted") ||
                 !bool.TryParse(args[2], out Hold) || (cfc && Hold) ||
                 !readNumber(args[3], legacy && post ? -16 : min, legacy && cfc && !post ? 16 : max,
                     legacy ? 0 : 1, ref Global)) return false;
@@ -97,10 +100,11 @@ namespace Thetis
                     !readNumber(args[k + 1], min, max, legacy ? 0 : 1, ref Gain[i]) ||
                     !readNumber(args[k + 2], 0.2, 20, 2, ref Weight[i]) ||
                     (fixed_hz && Frequency[i] != old_frequency) ||
-                    (_mode != "weighted" && Weight[i] != old_weight) ||
+                    (args[1] != "weighted" && Weight[i] != old_weight) ||
                     (i > 0 && Math.Round(Frequency[i] - Frequency[i - 1], 3) < (legacy ? 1 : 5)))
                     return false;
             }
+            _mode = args[1];
             return true;
         }
     }

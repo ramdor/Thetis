@@ -301,7 +301,7 @@
 
     <div class="cover-title-row">
       <h1 class="cover-title">TCI Thetis Protocol</h1>
-    <div class="cover-version">Ver. 1.15</div>
+    <div class="cover-version">Ver. 1.16</div>
     </div>
 
     <div class="series">
@@ -361,6 +361,11 @@
       </thead>
       <tbody>
         <!-- MW0LGE(ai) -->
+        <tr>
+          <td>1.16</td>
+          <td>Allow remote NURBS switching on RX EQ, TX EQ, CFC and Post EQ.</td>
+          <td>23 December 2026</td>
+        </tr>
         <tr>
           <td>1.15</td>
           <td>Added leveler, true peak ALC, VOX activity, phase search and remote EQ and CFC editing.</td>
@@ -2041,10 +2046,10 @@
     <p>Request <code>rx_eq_curve_ex;</code>, <code>tx_eq_curve_ex;</code>, <code>tx_cfc_curve_ex;</code> or <code>tx_cfc_post_eq_curve_ex;</code> with <code>view_status</code>. These are on-demand reads. Responses and writes use the same fields, without a receiver number.</p>
     <p><code>command:revision,mode,hold,global,Hz,gain,weight,...;</code></p>
     <p>For example, a three-band RX response could be<br><code>rx_eq_curve_ex:0153012db07e42c5ac61cf7c5d27a413,legacy,false,0,400,2,1,1500,0,1,6000,-1,1;</code></p>
-    <p>Echo the current 32-digit hexadecimal revision on the same connection. Keep the mode and point count. Supply all triples in increasing frequency order. RX edits require <code>change_rx_dsp</code>. TX edits require <code>tx_settings</code> and TX permitted. The server returns the actual curve, including after invalid or stale edits. Read it again after a profile change. Apply edits to the running settings and use Thetis to save a profile.</p>
+    <p>Echo the current 32-digit hexadecimal revision on the same connection. Keep the point count. Legacy mode can only be changed in Thetis. Supply all triples in increasing frequency order. RX edits require <code>change_rx_dsp</code>. TX edits require <code>tx_settings</code> and TX permitted. The server returns the actual curve, including after invalid or stale edits. Read it again after a profile change. Apply edits to the running settings and use Thetis to save a profile.</p>
     <ul>
       <li><strong>Legacy</strong> uses whole numbers and weight 1. RX has three or ten fixed bands. The low control in three-band mode sets both 150 and 400 Hz. TX EQ has ten bands from 0 to 20000 Hz. EQ gains and global gain range from -12 to +15 dB. CFC and Post EQ share ten frequencies from 0 to 10000 Hz. CFC gain is 0 to 10 dB and global 0 to 16 dB. Post EQ gain is -10 to +10 dB and global -16 to +10 dB.</li>
-      <li><strong>Linear and weighted</strong> curves have 5, 10 or 18 points. Keep the end frequencies and at least 5 Hz between points. Use up to three decimal places for Hz and one for dB. EQ and Post EQ allow -24 to +24 dB, CFC 0 to 16 dB, including global gain. Only weighted mode accepts changes to weights, from 0.20 to 20.00 in steps of 0.01.</li>
+      <li><strong>Linear and weighted</strong> curves have 5, 10 or 18 points. Send <code>weighted</code> to enable NURBS or <code>linear</code> to disable it and retain the saved weights. RX and TX EQ switch independently. CFC and Post EQ share the NURBS switch. Keep the end frequencies and at least 5 Hz between points. Use up to three decimal places for Hz and one for dB. EQ and Post EQ allow -24 to +24 dB, CFC 0 to 16 dB, including global gain. Only weighted mode accepts changes to weights, from 0.20 to 20.00 in steps of 0.01.</li>
       <li><strong>Hold</strong> extends RX or TX EQ end gains. Send <code>false</code> for CFC and Post EQ. Moving a shared frequency moves it on both graphs. Each graph retains its own gains and weights.</li>
     </ul>
 

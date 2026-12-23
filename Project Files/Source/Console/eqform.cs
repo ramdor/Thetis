@@ -2862,7 +2862,7 @@ namespace Thetis
                 setupWDSPdataFromParaEQ(false);
             }
         }
-        // MW0LGE(ai) Keep the active mode and the unselected EQ intact.
+        // MW0LGE(ai) Keep the unselected EQ intact.
         private bool _applying_tci_eq;
 
         internal TCIAudioCurve GetTCICurve(bool rx)
@@ -2898,6 +2898,7 @@ namespace Thetis
                 _state.RX_G = curve.Gain;
                 _state.RX_Q = curve.Weight;
                 _state.RX_Preamp = curve.Global;
+                _state.RX_ParametricEQ = curve.Weighted; // MW0LGE(ai)
             }
             else
             {
@@ -2905,6 +2906,7 @@ namespace Thetis
                 _state.TX_G = curve.Gain;
                 _state.TX_Q = curve.Weight;
                 _state.TX_Preamp = curve.Global;
+                _state.TX_ParametricEQ = curve.Weighted; // MW0LGE(ai)
             }
             if (_state.RXselected == rx) setParaEQData();
             setupWDSPdataFromParaEQ(rx);

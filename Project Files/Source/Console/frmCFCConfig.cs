@@ -533,7 +533,10 @@ namespace Thetis
                 other.SetPointsData(curve.Frequency, gain, weight);
             }
             finally { loadingProfile = _ignore_udpates = false; }
-            setCFCProfile();
+            // MW0LGE(ai) The desktop NURBS switch updates both graphs and applies the profile.
+            if (chkCFC_UseQFactors.Checked != curve.Weighted)
+                chkCFC_UseQFactors.Checked = curve.Weighted;
+            else setCFCProfile();
         }
 
         private bool ValidPair(string[] pair)
