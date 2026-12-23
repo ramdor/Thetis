@@ -197,6 +197,7 @@ namespace Thetis
         private void onPowerOn(bool oldPower, bool newPower)
         {
             _power = newPower;
+            if (!newPower && !_ps_closing) updatePSIndicators(false, false); // MW0LGE(ai) Polling stops at power off.
         }
         private volatile bool _bPSRunning = false;
         private volatile bool _ps_closing = false;
@@ -668,6 +669,17 @@ namespace Thetis
         #region PSLoops
 
         private int _performing_single_cal_retries = 0;
+        // MW0LGE(ai) Correction can change without a calibration attempt, including during a restore.
+        private void updatePSIndicators(bool applied, bool attempt)
+        {
+            int level = puresignal.FeedbackLevel;
+            Color colour = puresignal.CorrectionColour(level, applied);
+            bool changed = lblPSInfoCO.BackColor != colour;
+            if (changed) lblPSInfoCO.BackColor = colour;
+            if (changed || attempt)
+                console.InfoBarFeedbackLevel(level, puresignal.IsFeedbackLevelOK, applied, attempt, puresignal.FeedbackColourLevel);
+        }
+
         private void timer1code()
         {
             if (!_bPSRunning) return;
@@ -725,26 +737,9 @@ namespace Thetis
                 lblPSInfo15.Text = puresignal.Info[15].ToString();
             }
 
-            if (puresignal.CorrectionsBeingApplied)
-            {
-                if (puresignal.Correcting)
-                {
-                    if (lblPSInfoCO.BackColor != Color.Lime)
-                        lblPSInfoCO.BackColor = Color.Lime;
-                }
-                else
-                {
-                    if (lblPSInfoCO.BackColor != Color.Yellow)
-                        lblPSInfoCO.BackColor = Color.Yellow;
-                }
-            }
-            else
-            {
-                if (lblPSInfoCO.BackColor != Color.Black)
-                    lblPSInfoCO.BackColor = Color.Black;
-            }
+            updatePSIndicators(puresignal.CorrectionsBeingApplied, attempt); // MW0LGE(ai)
 
-            if (puresignal.CalibrationAttemptsChanged)
+            if (attempt)
             {
                 if (lblPSInfoFB.BackColor != puresignal.FeedbackColourLevel)
                     lblPSInfoFB.BackColor = puresignal.FeedbackColourLevel;
@@ -763,13 +758,6 @@ namespace Thetis
                 }
             }
 
-            // MW0LGE_21k9
-            if (_autocal_enabled)
-            {
-                if (puresignal.HasInfoChanged)
-                    console.InfoBarFeedbackLevel(puresignal.FeedbackLevel, puresignal.IsFeedbackLevelOK, puresignal.CorrectionsBeingApplied, puresignal.CalibrationAttemptsChanged, puresignal.FeedbackColourLevel);
-            }
-            //
             unsafe
             {
                 fixed (double* ptr = &_GetPSpeakval)
@@ -1154,8 +1142,10 @@ namespace Thetis
         public static int CalibrationCount {
             get { return _info[5]; }
         }
-        public static bool Correcting {
-            get { return FeedbackLevel > 90; }
+        // MW0LGE(ai) Shared by Linearity and the Info Bar.
+        internal static Color CorrectionColour(int level, bool applied)
+        {
+            return !applied ? Color.Black : level > 90 ? Color.Lime : Color.Yellow;
         }
         public static bool NeedToRecalibrate(int nCurrentATTonTX) {
             //note: for reference (puresignal.Info[4] > 181 || (puresignal.Info[4] <= 128 && console.SetupForm.ATTOnTX > 0))

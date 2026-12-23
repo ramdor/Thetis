@@ -25,6 +25,7 @@ warren@wpratt.com
 */
 
 #include "cmcomm.h"
+#include "vacroute.h" // MW0LGE(ai)
 
 cmaster cm  = {0};
 CMASTER pcm = &cm;
@@ -548,6 +549,10 @@ void xcmaster (int stream)
 	case 1:  // standard transmitter
 		tx = txid (stream);
 		asioIN(pcm->in[stream]);
+		// MW0LGE(ai) The microphone and selected input share the TX callback.
+		static double microphone[4096];
+		int capture_mic = vac_sources[VAC_MIC] && pcm->xcm_insize[stream] <= 2048;
+		if (capture_mic) memcpy(microphone, pcm->in[stream], pcm->xcm_insize[stream] * sizeof(complex));
 		if (_InterlockedAnd (&pcm->xmtr[tx].use_tci_audio, 1))									// from tci tx audio, service asio above so we still get other rx output, but override with tci if needed
 		{
 			if (pcm->InboundTCITxAudio)
@@ -556,6 +561,8 @@ void xcmaster (int stream)
 				memset (pcm->in[stream], 0, pcm->xcm_insize[stream] * sizeof (complex));
 		}
 		xpipe (stream, 0, pcm->in);
+		if (capture_mic || vac_sources[VAC_TX])
+			vac_pair(VAC_MIC, VAC_TX, pcm->xcm_insize[stream], capture_mic ? microphone : NULL, pcm->in[stream]);
 		xdexp (tx);																				// vox-dexp
 		fexchange0 (chid (stream, 0), pcm->in[stream], pcm->xmtr[tx].out[0], &error);			// dsp
 		record_exchange(chid(stream, 0), error);
@@ -663,7 +670,7 @@ int SetXcmInrate (int in_id, int rate)	// 2014-12-18:  called for streams 0, 1, 
 			// PIPE - set wave player (leave in C# since player is there)
 			// PIPE - set wave recorder (leave in C# since player is there)
 			if (rx == 0) SetSiphonInsize (rx, pcm->xcm_insize[in_id]);			// PIPE - set siphon for phase2 display, RX1 only
-			SetIVACiqSizeAndRate (rx, pcm->xcm_insize[in_id], pcm->xcm_inrate[in_id]);	// PIPE - set vacOUT size and rate for IQ data
+			if (rx < 2) SetIVACiqSizeAndRate (rx, pcm->xcm_insize[in_id], pcm->xcm_inrate[in_id]);	// PIPE - set vacOUT size and rate for IQ data
 			break;
 		case 1:  // transmitter
 			tx = txid (in_id);
@@ -688,6 +695,7 @@ int SetXcmInrate (int in_id, int rate)	// 2014-12-18:  called for streams 0, 1, 
 			break;
 		}
 	}
+	if (vac_matrix || vac_inputs) vac_refresh(); // MW0LGE(ai)
 	return finish_update(in_id, first, paused, previous, WDSP_OK);
 }
 
@@ -700,6 +708,7 @@ void SetCMAudioOutrate (int in_id, int rate)		// 2014-11-24:  NOT called by cons
 	SetAAudioOutRate     (0, 0, pcm->audio_outrate);
 	SetAAudioRingInsize  (0, 0, pcm->audio_outsize);
 	SetAAudioRingOutsize (0, 0, pcm->audio_outsize);
+	if (vac_matrix) vac_refresh();
 	LeaveCriticalSection (&pcm->update[in_id]);
 }
 
@@ -733,13 +742,14 @@ int SetRcvrChannelOutrate (int rcvr_id, int rate, int state)	// 2014-12-18:  NOT
 		SetAAudioStreamRate (0, 0, mix_in_id, rate);						//	.Set Mixer input rate (sets size too)
 		SetAAudioMixState (0, 0, mix_in_id, state);							//	.Conditionally make this stream ACTIVE in AAMixer
 	}
-	SetIVACaudioRate (rcvr_id, rate);
-	SetIVACaudioSize (rcvr_id, pcm->rcvr[rcvr_id].ch_outsize);
+	if (rcvr_id < 2) SetIVACaudioRate (rcvr_id, rate);
+	if (rcvr_id < 2) SetIVACaudioSize (rcvr_id, pcm->rcvr[rcvr_id].ch_outsize);
 	SetTCIRxAudioRate (rcvr_id, rate);
 	SetTCIRxAudioSize (rcvr_id, pcm->rcvr[rcvr_id].ch_outsize);
 	// PIPE - set Scope, PSDR RX1 Only (leave in C# since scope is there)
 	// PIPE - set wave recorder, rcvr0 (leave in C# since recorder is there)
 	// PIPE - set wave recorder, rcvr1 (leave in C# since recorder is there) 
+	if (vac_matrix || vac_inputs) vac_refresh(); // MW0LGE(ai)
 	return finish_update(in_id, first, paused, previous, WDSP_OK);
 }
 
@@ -784,6 +794,7 @@ int SetXmtrChannelOutrate (int xmtr_id, int rate, int state)	// 2014-11-24:  Cal
 	for (i = 0; i < pcm->cmRCVR; i++)
 		SetTCITxMonitorRate (i, rate);
 	// PIPE - set Wave Recorder (leave in C# since recorder is there)
+	if (vac_matrix || vac_inputs) vac_refresh(); // MW0LGE(ai)
 	return finish_update(in_id, first, paused, previous, WDSP_OK);
 }
 

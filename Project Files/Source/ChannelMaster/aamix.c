@@ -25,6 +25,7 @@ warren@wpratt.com
 */
 
 #include "cmcomm.h"
+#include "vacroute.h" // MW0LGE(ai)
 
 #define MAX_EXT_AAMIX	(4)									// maximum number of AAMIXs called from outside wdsp
 __declspec (align (16)) AAMIX paamix[MAX_EXT_AAMIX];		// array of pointers for AAMIXs used EXTERNAL to wdsp
@@ -42,15 +43,19 @@ void mix_main (void *pargs)
 	{
 		WaitForMultipleObjects (a->nactive, a->Aready, TRUE, INFINITE);
 		xaamix (a);
+		if (a->id == 0) VAC_FEED(VAC_SPEAKERS, a->outsize, a->out);
 		(*a->Outbound)(a->outbound_id, a->outsize, a->out);
 		// WriteAudio (30.0, 48000, a->outsize, a->out, 3);
 	}
+	if (a->vac_stopped) SetEvent(a->vac_stopped);
 	_endthread();
 }
 
 void start_mixthread (AAMIX a)
 {
+	if (a->vac_stopped) ResetEvent(a->vac_stopped);
 	HANDLE handle = (HANDLE) _beginthread(mix_main, 0, (void *)a);
+	if (handle == INVALID_HANDLE_VALUE && a->vac_stopped) SetEvent(a->vac_stopped);
 	//SetThreadPriority (handle, THREAD_PRIORITY_HIGHEST);
 }
 
@@ -157,6 +162,7 @@ void* create_aamix (
 	a->rsize = ring_size;
 	a->outrate = outrate;
 	a->Outbound = Outbound;
+	if (Outbound == xvac_out) a->vac_stopped = CreateEvent(NULL, TRUE, TRUE, NULL); // MW0LGE(ai)
 	a->slew.tdelayup = tdelayup;
 	a->slew.tslewup = tslewup;
 	a->slew.tdelaydown = tdelaydown;
@@ -215,7 +221,13 @@ void destroy_aamix (void* ptr, int id)
 	InterlockedBitTestAndReset (&a->run, 0);
 	for (i = 0; i < a->ninputs; i++)
 		ReleaseSemaphore (a->Ready[i], 1, 0);
-	Sleep (2);
+	// MW0LGE(ai) The VAC output callback must be finished before freeing its clock matcher.
+	if (a->vac_stopped)
+	{
+		WaitForSingleObject(a->vac_stopped, INFINITE);
+		CloseHandle(a->vac_stopped);
+	}
+	else Sleep (2);
 	DeleteCriticalSection (&a->cs_out);
 	for (i = 0; i < a->ninputs; i++)
 	{
@@ -428,6 +440,7 @@ void xaamix (AAMIX a)
 	if (!_InterlockedAnd (&a->run, 1)) 
 	{
 		LeaveCriticalSection (&a->cs_out);
+		if (a->vac_stopped) SetEvent(a->vac_stopped);
 		_endthread();
 		return; //MW0LGE_21j
 	}

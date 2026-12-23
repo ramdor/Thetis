@@ -86,7 +86,6 @@ namespace Thetis
         public event EventHandler HideFeedbackChanged;
 
         private Console _console;
-        private bool _mox;
         private bool _psEnabled = false;
         private System.Timers.Timer _psTimer;
         private System.Timers.Timer _warningTimer;
@@ -216,6 +215,7 @@ namespace Thetis
             _psTimer = new System.Timers.Timer();
             _psTimer.AutoReset = false;
             _psTimer.Interval = 50;
+            _psTimer.SynchronizingObject = this; // MW0LGE(ai) Serialise fading with new feedback on the UI thread.
             _psTimer.Elapsed += onTick;
 
             _warningTimer = new System.Timers.Timer();
@@ -452,7 +452,7 @@ namespace Thetis
         private Color _lastColor = Color.SeaGreen;
         private void onTick(object sender, System.Timers.ElapsedEventArgs e)
         {
-            if (!_psEnabled || _shutDown) return;
+            if (_shutDown || _lastColor == Color.DimGray) return; // MW0LGE(ai) Single Cal feedback also fades.
             if (this.IsDisposed || this.Disposing) return;
 
             Color c = lblFB.BackColor;
@@ -504,7 +504,7 @@ namespace Thetis
 
             if (bDone)
             {
-                _feedbackColour = Color.SeaGreen;
+                if (!_psEnabled) lblFB.BackColor = _lastColor = Color.DimGray; // MW0LGE(ai)
                 if (_useSmallFonts)
                     lblFB.Text = "FB";
                 else
@@ -540,6 +540,7 @@ namespace Thetis
             lblWarning.Visible = false;
             _preventClickEvents = false;
             PSAEnabled = false;
+            updatePSCorrection(Color.Black); // MW0LGE(ai)
 
             _frmInfoBarPopup_Button1.SetStates(_button1Actions, _button1Action, _button2Action);
             _frmInfoBarPopup_Button2.SetStates(_button2Actions, _button1Action, _button2Action);
@@ -553,17 +554,7 @@ namespace Thetis
 
         private void OnMoxChangeHandler(int rx, bool oldMox, bool newMox)
         {
-            _mox = newMox;
-            if (!_mox)
-                setPSboolsToFalse();
-
-            updatePSDisplay();
-        }
-        private void setPSboolsToFalse()
-        {
-            _bCalibrationAttemptsChanged = false;
-            _bCorrectionsBeingApplied = false;
-            _bFeedbackLevelOk = false;            
+            if (!newMox) resetPSFeedback(); // MW0LGE(ai) Correction follows Linearity across TX/RX.
         }
         private void chkButton1_CheckedChanged(object sender, EventArgs e)
         {
@@ -799,103 +790,43 @@ namespace Thetis
             if (_currentFlip == flipLayer && lbl != null) toolTip1.SetToolTip(lbl, text);
         }
 
-        private bool _bCorrectionsBeingApplied = false;
-        private bool _bCalibrationAttemptsChanged = false;
-        private bool _bFeedbackLevelOk = false;
-        private Color _feedbackColour = Color.Black;
-        private int _nFeedbackLevel = 0;
-
         public void PSInfo(int level, bool bFeedbackLevelOk, bool bCorrectionsBeingApplied, bool bCalibrationAttemptsChanged, Color feedbackColour)
         {
             if (_shutDown) return;
 
-            _bCalibrationAttemptsChanged = bCalibrationAttemptsChanged;
+            // MW0LGE(ai) A correction change alone must not refresh the feedback level or restart its fade.
+            updatePSCorrection(puresignal.CorrectionColour(level, bCorrectionsBeingApplied));
+            if (!bCalibrationAttemptsChanged) return;
 
-            if (_bCalibrationAttemptsChanged && _mox)
-            {
-                _nFeedbackLevel = level;
-                _feedbackColour = feedbackColour;
-                _bCorrectionsBeingApplied = bCorrectionsBeingApplied;
-                _bFeedbackLevelOk = bFeedbackLevelOk;
+            lblFB.BackColor = _lastColor = feedbackColour;
+            lblFB.Text = _hideFeedback ? (_useSmallFonts ? "FB" : "Feedback") : level.ToString();
+            _psTimer.Start();
+        }
 
-                updatePSDisplay();
-
-                _psTimer.Start();
-            }
+        private void updatePSCorrection(Color colour)
+        {
+            bool applied = colour != Color.Black;
+            Color background = applied ? colour : Color.DimGray;
+            if (lblPS.BackColor == background) return;
+            lblPS.BackColor = background;
+            lblPS.Text = applied ? (_useSmallFonts ? "Correct" : "Correcting") : "PureSignal";
         }
 
         public bool PSAEnabled
         {
             set
-            {                
+            {
                 _psEnabled = value;
-                if (!_psEnabled)
-                    setPSboolsToFalse();
-
-                updatePSDisplay();
+                resetPSFeedback();
             }
         }
 
-        private void updatePSDisplay()
+        private void resetPSFeedback()
         {
-            if (!_psEnabled)
-            {
-                lblFB.BackColor = Color.FromArgb(255, Color.DimGray);
-                lblPS.BackColor = Color.FromArgb(255, Color.DimGray);
-                _lastColor = Color.DimGray;
-                if (_useSmallFonts)
-                    lblFB.Text = "FB";
-                else
-                    lblFB.Text = "Feedback";
-                lblPS.Text = "Pure Signal2";
-            }
-            else
-            {
-                if (_mox)
-                {
-                    if (_bCorrectionsBeingApplied)
-                    {
-                        lblPS.Text = _useSmallFonts ? "Correct" : "Correcting";
-                        lblPS.BackColor = Color.FromArgb(255, Color.Lime);
-                    }
-                    else
-                    {
-                        lblPS.Text = "Pure Signal2";
-                        lblPS.BackColor = Color.FromArgb(255, Color.SeaGreen);
-                    }
-
-                    lblFB.BackColor = _feedbackColour;
-                    _lastColor = _feedbackColour;
-
-                    if (_hideFeedback || !_bCalibrationAttemptsChanged)
-                    {
-                        if (_useSmallFonts)
-                            lblFB.Text = "FB";
-                        else
-                            lblFB.Text = "Feedback";
-                    }
-                    else
-                    {
-                        lblFB.Text = _nFeedbackLevel.ToString();
-                    }
-                }
-                else
-                {
-                    _psTimer.Stop();
-
-                    _lastColor = Color.SeaGreen;
-                    _feedbackColour = Color.SeaGreen;
-
-                    lblPS.Text = "Pure Signal2";
-                    lblPS.BackColor = Color.FromArgb(255, Color.SeaGreen);
-
-                    lblFB.BackColor = Color.SeaGreen;
-                    if (_useSmallFonts)
-                        lblFB.Text = "FB";
-                    else
-                        lblFB.Text = "Feedback";
-                }
-            }
+            if (_shutDown) return;
+            _psTimer.Stop();
+            lblFB.BackColor = _lastColor = _psEnabled ? Color.SeaGreen : Color.DimGray;
+            lblFB.Text = _useSmallFonts ? "FB" : "Feedback";
         }
 
         public CheckBoxTS Button1

@@ -1165,7 +1165,9 @@ namespace Thetis
             eBBBand12,                  // 12m band
             eBBBand10,                  // 10m band
             eBBBand6,                   // 6m band
-            eBBBandLFMF                 // LF/MF band
+            eBBBandLFMF,                // LF/MF band
+            // MW0LGE(ai) Append to preserve all previously saved action IDs.
+            eBBVAC3OnOff, eBBVAC4OnOff, eBBVAC5OnOff, eBBVAC6OnOff, eBBVAC7OnOff, eBBVAC8OnOff, eBBVAC9OnOff, eBBVAC10OnOff, eBBVAC11OnOff, eBBVAC12OnOff, eBBVAC13OnOff, eBBVAC14OnOff, eBBVAC15OnOff, eBBVAC16OnOff
 
         }
 
@@ -1577,6 +1579,8 @@ namespace Thetis
             ButtonComboTable.Rows.Add(EButtonBarActions.eBBBand10, "10m band", "10m band");                                      // select a band
             ButtonComboTable.Rows.Add(EButtonBarActions.eBBBand6, "6m band", "6m band");                                         // select a band
             ButtonComboTable.Rows.Add(EButtonBarActions.eBBBandLFMF, "LFMF band", "LFMF band");                                  // select a band
+            for (int vac = 3; vac <= VacRouter.Count; ++vac)
+                ButtonComboTable.Rows.Add(EButtonBarActions.eBBVAC3OnOff + (vac - 3), "VAC" + vac + " on/off", "VAC" + vac);
             ComboSet.Tables.Add(ButtonComboTable);
 
             // RX override values for pushbuttons
@@ -3754,6 +3758,24 @@ namespace Thetis
                     chkVAC2.Checked = !chkVAC2.Checked;
                     break;
 
+                // MW0LGE(ai)
+                case EButtonBarActions.eBBVAC3OnOff:
+                case EButtonBarActions.eBBVAC4OnOff:
+                case EButtonBarActions.eBBVAC5OnOff:
+                case EButtonBarActions.eBBVAC6OnOff:
+                case EButtonBarActions.eBBVAC7OnOff:
+                case EButtonBarActions.eBBVAC8OnOff:
+                case EButtonBarActions.eBBVAC9OnOff:
+                case EButtonBarActions.eBBVAC10OnOff:
+                case EButtonBarActions.eBBVAC11OnOff:
+                case EButtonBarActions.eBBVAC12OnOff:
+                case EButtonBarActions.eBBVAC13OnOff:
+                case EButtonBarActions.eBBVAC14OnOff:
+                case EButtonBarActions.eBBVAC15OnOff:
+                case EButtonBarActions.eBBVAC16OnOff:
+                    VacRouter.EnableOnUI(this, 2 + (assignedAction - EButtonBarActions.eBBVAC3OnOff), null);
+                    break;
+
                 case EButtonBarActions.eBBAGCStep:                 // step the AGC setting
                     if (UseRX1)
                     {
@@ -4473,6 +4495,24 @@ namespace Thetis
 
                 case EButtonBarActions.eBBVAC2OnOff:                // toggle VAC2 on/off
                     State = chkVAC2.Checked;
+                    break;
+
+                // MW0LGE(ai)
+                case EButtonBarActions.eBBVAC3OnOff:
+                case EButtonBarActions.eBBVAC4OnOff:
+                case EButtonBarActions.eBBVAC5OnOff:
+                case EButtonBarActions.eBBVAC6OnOff:
+                case EButtonBarActions.eBBVAC7OnOff:
+                case EButtonBarActions.eBBVAC8OnOff:
+                case EButtonBarActions.eBBVAC9OnOff:
+                case EButtonBarActions.eBBVAC10OnOff:
+                case EButtonBarActions.eBBVAC11OnOff:
+                case EButtonBarActions.eBBVAC12OnOff:
+                case EButtonBarActions.eBBVAC13OnOff:
+                case EButtonBarActions.eBBVAC14OnOff:
+                case EButtonBarActions.eBBVAC15OnOff:
+                case EButtonBarActions.eBBVAC16OnOff:
+                    State = VacRouter.Enabled(2 + (assignedAction - EButtonBarActions.eBBVAC3OnOff));
                     break;
 
                 case EButtonBarActions.eBBSqlOnOff:                // toggle squelch on/off

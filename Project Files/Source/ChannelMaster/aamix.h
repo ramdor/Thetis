@@ -33,6 +33,7 @@ typedef struct _aamix
 {
 	int id;										// id of this aamixer
 	int outbound_id;							// id to use in the Outbound() call
+	HANDLE vac_stopped;                         // MW0LGE(ai) VAC mixer termination
 	volatile long run;							// thread runs when set to 1
 	volatile long accept[32];					// ring accepts data when set to 1
 	int ringinsize;								// input size to rings, complex samples

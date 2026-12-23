@@ -221,6 +221,8 @@
     <ClInclude Include="cmsetup.h" />
     <ClInclude Include="ilv.h" />
     <ClInclude Include="ivac.h" />
+    <!-- MW0LGE(ai) VAC routing -->
+    <ClInclude Include="vacroute.h" />
     <ClInclude Include="nanotimer.h" />
     <ClInclude Include="network.h" />
     <ClInclude Include="obbuffs.h" />
@@ -251,6 +253,8 @@
     <ClCompile Include="cmsetup.c" />
     <ClCompile Include="ilv.c" />
     <ClCompile Include="ivac.c" />
+    <!-- MW0LGE(ai) VAC routing -->
+    <ClCompile Include="vacroute.c" />
     <ClCompile Include="nanotime.c" />
     <ClCompile Include="netInterface.c" />
     <ClCompile Include="network.c" />

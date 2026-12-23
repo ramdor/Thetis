@@ -1289,7 +1289,10 @@ namespace Thetis
                 case "ZZUY":
                     rtncmd = cmdlist.ZZUY(suffix);
                     break;
-				case "ZZVA":
+				case "ZZYD": // MW0LGE(ai)
+                    rtncmd = cmdlist.ZZYD(suffix);
+                    break;
+                case "ZZVA":
 					rtncmd = cmdlist.ZZVA(suffix);
 					break;
 				case "ZZVB":

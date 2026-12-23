@@ -291,6 +291,7 @@ namespace Thetis
         private static Image m_imgTimer_on = (Image)Properties.Resources.ResourceManager.GetObject("timer_on");
 
         public bool initializing = true;
+        internal bool RestoringTXProfiles { get; private set; } = true; // MW0LGE(ai) Includes the initial band and mode recall.
 
         private int h_delta = 0;
         private int v_delta = 0;
@@ -592,19 +593,12 @@ namespace Thetis
         public Console(string[] args)
         {
             // MW0LGE(ai)
-            DialogResult drr = MessageBox.Show("WARNING \u2014 Please read before continuing\n\n" +
-                "This experimental build of Thetis has undergone a major change to its digital signal processing engine (WDSP). " +
-                "This is the part of the software responsible for processing the signals you receive and transmit.\n\n" +
-                "WDSP has been completely replaced with version 2.2.0. This has required significant changes to Thetis, " +
-                "including noise reduction, audio equalisation, CFC, PureSignal and various other areas. " +
-                "NR3 has been replaced with the new neural network noise reduction system (NNR), and NR4 has been removed.\n\n" +
-                "Now for the interesting bit...\n\n" +
-                "I haven't written a single line of code for this upgrade. GPT-6.3 Astra Extra High has done all of the integration work.\n\n" +
-                "Whilst automated testing has been carried out, I have not personally reviewed the code or performed extensive testing on the radio.\n\n" +
-                "User testing and feedback are therefore essential. Things may be broken, behave unexpectedly or have unintended consequences, " +
-                "particularly when transmitting.\n\n" +
-                "Please back up your database before proceeding.\n\n" +
-                "You use this build entirely at your own risk.\n\n" +
+            DialogResult drr = MessageBox.Show("WARNING \u2014 Experimental Build\n\n" +
+                "This build upgrades Thetis to WDSP 2.2.0, introducing significant changes to noise reduction, EQ, CFC, PureSignal and other features.\n\n" +
+                "GPT-6.3 Astra Extra High has carried out the entire integration. I haven't written any of the code, reviewed it or extensively tested it on the radio.\n\n" +
+                "Automated tests have been performed, but user testing and feedback are essential. Unexpected behaviour is possible, particularly when transmitting.\n\n" +
+                "Please back up your database before continuing.\n\n" +
+                "Use entirely at your own risk.\n\n" +
                 "Richie \u2014 MW0LGE\n\n" +
                 "Do you wish to continue?",
                 "Thetis \u2014 Experimental WDSP 2.2.0 Build",
@@ -830,13 +824,11 @@ namespace Thetis
             //    Array.Resize(ref args, args.Length + 1);
             //    args[args.Length - 1] = "-dbid:HL2";
             //}
-            bool ok = DBMan.LoadDB(args, out string broken_folder);
+            bool ok = DBMan.LoadDB(args, out string database_error); // MW0LGE(ai)
             if (!ok)
             {
-                if (string.IsNullOrEmpty(broken_folder))
-                    MessageBox.Show($"There was an issue loading the database.", "Database Issue", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
-                else
-                    MessageBox.Show($"There was an issue loading the database. The database has been moved to [{AppDataPath}DB\\broken\\{broken_folder}].", "Database Issue", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
+                MessageBox.Show(string.IsNullOrEmpty(database_error) ? "There was an issue loading the database." : database_error,
+                    "Database Issue", MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
 
                 _exitConsoleInDispose = false;
                 Environment.Exit(1);
@@ -909,10 +901,9 @@ namespace Thetis
             {
                 if (ex.Message.Contains("does not belong to table", StringComparison.InvariantCultureIgnoreCase))
                 {
-                    string msg = "The database is incorrectly configured for this version of Thetis.\n\n" +
-                        "This is most likely because the database has not yet been updated.\n\n" +
-                        "Try holding either CTRL key BEFORE Thetis is re-launched,\n" +
-                        "and KEEP IT HELD until you see a message at which point you may release it.";
+                    string msg = $"Thetis could not load a database setting.\n\n{ex.Message}\n\n" + // MW0LGE(ai)
+                        $"Database: {DBMan.DatabaseName}\n{DB.FileName}\n\n" +
+                        "Hold CTRL when starting Thetis to rebuild a copy of this database.";
 
                     MessageBox.Show(msg, "Database Error",
                         MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
@@ -1070,6 +1061,7 @@ namespace Thetis
                 updateStackNumberDisplay(bsf);
             }
 
+            RestoringTXProfiles = false; // MW0LGE(ai)
             if (!IsSetupFormNull)
             {
                 // late start these, to give time for console to resize etc, because
@@ -1554,10 +1546,9 @@ namespace Thetis
                 // could not find exception for column not found //MW0LGE_21k9rc6
                 if (ex.Message.Contains("does not belong to table", StringComparison.InvariantCultureIgnoreCase))
                 {
-                    string msg = "The database is incorrectly configured for this version of Thetis.\n\n" +
-                        "This is most likely because the database has not yet been updated.\n\n" +
-                        "Try holding either CTRL key BEFORE Thetis is re-launched,\n" +
-                        "and KEEP IT HELD until you see a message at which point you may release it.";
+                    string msg = $"Thetis could not load a database setting.\n\n{ex.Message}\n\n" + // MW0LGE(ai)
+                        $"Database: {DBMan.DatabaseName}\n{DB.FileName}\n\n" +
+                        "Hold CTRL when starting Thetis to rebuild a copy of this database.";
 
                     MessageBox.Show(msg, "Database Error",
                         MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
@@ -25704,7 +25695,7 @@ namespace Thetis
                 {
                     bool mic_ptt = (dotdashptt & 0x01) != 0; // PTT from radio
                     bool cw_ptt = CWInput.KeyerPTT && _current_breakin_mode == BreakIn.Semi; // CW serial PTT  //[2.10.3.9]MW0LGE only want to do this on semi breakin
-                    bool vox_ok = !_mic_muted || ((vac_enabled || vac2_enabled) && !_allow_micvox_bypass); // fix for #596
+                    bool vox_ok = VacRouter.AllowVox(_mic_muted, vac_enabled, vac2_enabled, _allow_micvox_bypass); // MW0LGE(ai) #596
                     bool vox_ptt = vox_ok && Audio.VOXActive;
                     bool cat_ptt = (_ptt_bit_bang_enabled && serialPTT != null && serialPTT.isPTT()) | // CAT serial PTT
                                    (!_ptt_bit_bang_enabled && CWInput.CATPTT) | _cat_ptt;
@@ -25727,11 +25718,11 @@ namespace Thetis
                         //VACBypass
                         if (!(ARP.IsBusy && BypassVACWhenPlayingWAV)) // dont change vac bypass if it being used by ARP
                         {
-                            if (chkVAC1.Checked && (((mic_ptt || cw_ptt) && _allow_vac_bypass) || (VOXEnable && _allow_micvox_bypass)))
+                            if (VacRouter.BypassApplies(chkVAC1.Checked) && (((mic_ptt || cw_ptt) && _allow_vac_bypass) || (VOXEnable && _allow_micvox_bypass)))
                             {
                                 if (!Audio.VACBypass) Audio.VACBypass = true;
                             }
-                            else if (chkVAC1.Checked && Audio.VACBypass)
+                            else if (VacRouter.BypassApplies(chkVAC1.Checked) && Audio.VACBypass)
                             {
                                 Audio.VACBypass = false;
                             }
@@ -25849,7 +25840,7 @@ namespace Thetis
                         //VACBypass
                         if (!(ARP.IsBusy && BypassVACWhenPlayingWAV)) // dont change vac bypass if it being used by ARP
                         {
-                            if (chkVAC1.Checked && vac_bypass_disable)
+                            if (VacRouter.BypassApplies(chkVAC1.Checked) && vac_bypass_disable)
                             {
                                 if (Audio.VACBypass) Audio.VACBypass = false;
                             }
@@ -26984,12 +26975,12 @@ namespace Thetis
                                     {                                        
                                         if (chkMOX.Checked)
                                         {
-                                            if (chkVAC1.Checked && allow_space_bypass)
+                                            if (VacRouter.BypassApplies(chkVAC1.Checked) && allow_space_bypass)
                                                 Audio.VACBypass = true;
                                         }
                                         else
                                         {
-                                            if (chkVAC1.Checked && Audio.VACBypass)
+                                            if (VacRouter.BypassApplies(chkVAC1.Checked) && Audio.VACBypass)
                                                 Audio.VACBypass = false;
                                         }
                                     }
@@ -27512,6 +27503,7 @@ namespace Thetis
 
                 if (vac_enabled) VACEnabled = true;  //Don't trigger StopAudioIVAC if the VACs aren't needed now
                 if (vac2_enabled) VAC2Enabled = true;
+                VacRouter.Prepare(); // MW0LGE(ai) Apply selection and gain before starting the radio.
 
                 Thread.Sleep(100); // wait for hardware to settle before starting audio (possible sample rate change)
                 psform.ForcePS();
@@ -27536,6 +27528,7 @@ namespace Thetis
                     chkPower.Checked = false;
                     return;
                 }
+                VacRouter.Power(true); // MW0LGE(ai) Start extra streams after the radio.
                 if (!IsSetupFormNull) SetupForm.BoardWarning = NetworkIO.BoardMismatch; //[2.10.3.9]MW0LGE show warning in setup if board does not match expected
 
                 //MW0LGE_21k9 these two moved after the audio start
@@ -27765,6 +27758,7 @@ namespace Thetis
                 timer_peak_text.Enabled = false;
 
                 //NetworkIO.StopAudio();
+                VacRouter.Power(false); // MW0LGE(ai)
                 Audio.Stop();
 
                 if (vac_enabled)
@@ -28599,7 +28593,7 @@ namespace Thetis
                                                                   // this happens on a DB merge etc.
 
             shutdownLogStringToPath("Before SetupForm.SaveTXProfileData()");
-            if (!IsSetupFormNull && SaveTXProfileOnExit)    // save the tx profile
+            if (!IsSetupFormNull && SaveTXProfileOnExit && !DB.Merged) // MW0LGE(ai) Don't overwrite a newly imported profile on restart.
             {
                 SetupForm.SaveTXProfileData();
             }
@@ -29690,12 +29684,12 @@ namespace Thetis
                 {
                     if (chkMOX.Checked)
                     {
-                        if (chkVAC1.Checked)
+                        if (VacRouter.BypassApplies(chkVAC1.Checked))
                             Audio.VACBypass = true;
                     }
                     else
                     {
-                        if (chkVAC1.Checked && Audio.VACBypass)
+                        if (VacRouter.BypassApplies(chkVAC1.Checked) && Audio.VACBypass)
                             Audio.VACBypass = false;
                     }
                 }
@@ -40095,7 +40089,7 @@ namespace Thetis
                 //psform.RXrcvr = 1;
                 if (chkVFOBTX.Checked) chkVFOBTX.Checked = false;
                 swap_vfo_ab_tx = false;
-                cmaster.SetTXVAC(0, 0);
+                VacRouter.SetLegacyTX(0); // MW0LGE(ai)
 
                 chkVFOATX.BackColor = Color.Red;
                 txtVFOAFreq_LostFocus(this, EventArgs.Empty);
@@ -40161,8 +40155,8 @@ namespace Thetis
                 if (chkVFOATX.Checked) chkVFOATX.Checked = false;
                 chkVFOBTX.BackColor = button_selected_color;
 
-                if (VAC2onSplit && VAC2Enabled) cmaster.SetTXVAC(0, 1);
-                else cmaster.SetTXVAC(0, 0);
+                if (VAC2onSplit && VAC2Enabled) VacRouter.SetLegacyTX(1); // MW0LGE(ai)
+                else VacRouter.SetLegacyTX(0); // MW0LGE(ai)
 
                 swap_vfo_ab_tx = true;
 

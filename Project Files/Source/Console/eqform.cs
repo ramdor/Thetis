@@ -3427,8 +3427,10 @@ namespace Thetis
 
                 string json = ucParametricEq.DecodeProfile(value);
 
-                bool ok = ucParametricEq1.PointsFromJson(
-                    json,
+                // MW0LGE(ai) WDSP 1.29 limited each Q band to at least two filter bins.
+                int size = console?.radio?.GetDSPRX(0, 0)?.FilterSize ?? 2048;
+                bool ok = ucParametricEq1.ReadEQ(
+                    json, 48000.0 / Math.Max(1, size),
                     out f,
                     out g,
                     out q,
@@ -3487,8 +3489,10 @@ namespace Thetis
 
                 string json = ucParametricEq.DecodeProfile(value);
 
-                bool ok = ucParametricEq1.PointsFromJson(
-                    json,
+                // MW0LGE(ai) WDSP 1.29 limited each Q band to at least two filter bins.
+                int size = console?.radio?.GetDSPTX(0)?.FilterSize ?? 4096;
+                bool ok = ucParametricEq1.ReadEQ(
+                    json, 96000.0 / Math.Max(1, size),
                     out f,
                     out g,
                     out q,

@@ -2938,4 +2938,12 @@
 		<ngetparms>0</ngetparms>
 		<nansparms>0</nansparms>
 	</catstruct>
+    <!-- MW0LGE(ai) ZZYDnn or ZZYDnnx, one-based cable numbers. -->
+    <catstruct code="ZZYD">
+        <desc>VAC 01-16 enable</desc>
+        <active>true</active>
+        <nsetparms>3</nsetparms>
+        <ngetparms>2</ngetparms>
+        <nansparms>1</nansparms>
+    </catstruct>
 </catstructs>

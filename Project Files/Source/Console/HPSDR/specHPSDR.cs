@@ -358,6 +358,7 @@ namespace Thetis
         //maximum number of frames of pixels to average
         const int MAX_AV_FRAMES = 60;
 
+        internal int AverageFrames { get; private set; } // MW0LGE(ai) Panadapter time window used by the IMD readout.
         private double tau;                             //time-constant for averaging panadapter
         public double AvTau
         {
@@ -371,6 +372,7 @@ namespace Thetis
                 int display_average = Math.Max(2, (int)Math.Min(MAX_AV_FRAMES, frame_rate * tau));
                 SpecHPSDRDLL.SetDisplayAvBackmult(disp, 0, avb);
                 SpecHPSDRDLL.SetDisplayNumAverage(disp, 0, display_average);
+                AverageFrames = display_average;
             }
         }
 

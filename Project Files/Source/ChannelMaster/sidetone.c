@@ -25,6 +25,7 @@ warren@pratt.one
 */
 
 #include "cmcomm.h"
+#include "vacroute.h" // MW0LGE(ai)
 
 SIDETONE psidetone[cmMAXxmtr];	// Use 'id' 0 through 'cmMAXxmtr - 1'
 
@@ -285,6 +286,8 @@ void xsidetone(int id)
 	}
 	if (!a->run_st && (a->out_st != a->in)) memcpy (a->out_st, a->in, a->size * sizeof(complex));
 	if (!a->run_tx && (a->out_tx != a->in)) memcpy (a->out_tx, a->in, a->size * sizeof(complex));
+	if (vac_sources[VAC_MON] || vac_sources[VAC_CW])
+		vac_pair(VAC_MON, VAC_CW, a->size, a->out_st, a->run_st ? a->out_st : NULL);
 }
 
 void setSidetoneRate(int id, int rate)

@@ -242,8 +242,6 @@ namespace Thetis
 
             EnsureTXAudioOptions(ds.Tables["TXProfile"]); // MW0LGE(ai)
             EnsureTXAudioOptions(ds.Tables["TXProfileDef"]);
-
-            WriteDB();
         }
 
         #region BandStack2
@@ -4302,23 +4300,50 @@ namespace Thetis
         // MW0LGE(ai) Also covers databases created before the new TX options.
         private static void EnsureTXAudioOptions(DataTable table)
         {
-            foreach (string name in new[] { "CFCPhaseRotatorAuto", "ALCTruePeak" })
+            // MW0LGE(ai) Empty routing keeps legacy VAC1/2. Missing curves use the existing band controls.
+            ensureTXOption(table, "EQUseLegacy", true);
+            ensureTXOption(table, "RXParaEQData", "");
+            ensureTXOption(table, "TXParaEQData", "");
+            ensureTXOption(table, "CFCUseLegacy", true);
+            ensureTXOption(table, "CFCParaEQData", "");
+            ensureTXOption(table, VacRouter.Column, "");
+            ensureTXOption(table, "CFCPhaseRotatorAuto", false);
+            ensureTXOption(table, "ALCTruePeak", false);
+        }
+
+        private static void ensureTXOption(DataTable table, string name, object value)
+        {
+            if (!table.Columns.Contains(name))
+                table.Columns.Add(new DataColumn(name, value.GetType()) { DefaultValue = value });
+            else
             {
-                if (!table.Columns.Contains(name))
-                    table.Columns.Add(new DataColumn(name, typeof(bool)) { DefaultValue = false });
-                else
-                {
-                    table.Columns[name].DefaultValue = false;
-                    foreach (DataRow row in table.Rows)
-                        if (row.IsNull(name)) row[name] = false;
-                }
+                table.Columns[name].DefaultValue = value;
+                foreach (DataRow row in table.Rows)
+                    if (row.IsNull(name)) row[name] = value;
             }
         }
 
-        private static void AddTXProfileTable(string sTableName, bool bIndcludeExtraProfiles = false)
+        // MW0LGE(ai) Early builds also used 2.10.4. Profile imports copy columns by position.
+        internal static bool NeedsTXProfileUpgrade()
         {
-            ds.Tables.Add(sTableName);
-            DataTable t = ds.Tables[sTableName];
+            DataTable expected = createTXProfileSchema("TXProfile");
+            foreach (string name in new[] { "TXProfile", "TXProfileDef" })
+            {
+                DataTable table = ds.Tables[name];
+                if (table.Columns.Count != expected.Columns.Count) return true;
+                foreach (DataColumn column in expected.Columns)
+                {
+                    DataColumn actual = table.Columns[column.ColumnName];
+                    if (actual == null || actual.DataType != column.DataType || actual.Ordinal != column.Ordinal)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static DataTable createTXProfileSchema(string name)
+        {
+            DataTable t = new DataTable(name);
 
             t.Columns.Add("Name", typeof(string));
             t.Columns.Add("FilterLow", typeof(int));
@@ -4561,7 +4586,13 @@ namespace Thetis
 
             t.Columns.Add("CFCParaEQData", typeof(string));
             EnsureTXAudioOptions(t); // MW0LGE(ai)
+            return t;
+        }
 
+        private static void AddTXProfileTable(string sTableName, bool bIndcludeExtraProfiles = false)
+        {
+            DataTable t = createTXProfileSchema(sTableName);
+            ds.Tables.Add(t);
             #region Default
 
             DataRow dr = t.NewRow();
@@ -9489,7 +9520,8 @@ namespace Thetis
             _merged = false;
             ds = new DataSet("Data");
             
-            if (File.Exists(_file_name))
+            bool new_database = !File.Exists(_file_name); // MW0LGE(ai) Never rewrite a migration source during loading.
+            if (!new_database)
             {
                 try
                 {
@@ -9532,7 +9564,7 @@ namespace Thetis
             if(changed)
                 SaveVarsDictionary("State", ref d, true);
 
-            return true;
+            return !new_database || WriteDB(_file_name, ds);
         }
 
         public static T ConvertFromDBVal<T>(object obj)
@@ -9547,6 +9579,47 @@ namespace Thetis
             }
         }
 
+        // MW0LGE(ai) Check the actual XML before Database Manager publishes the new selection.
+        internal static void SaveAndVerifyUpgrade()
+        {
+            ds.WriteXml(_file_name, XmlWriteMode.WriteSchema);
+            DataSet saved = new DataSet();
+            saved.ReadXml(_file_name);
+            foreach (DataTable expected in ds.Tables)
+            {
+                DataTable actual = saved.Tables[expected.TableName];
+                if (actual == null || actual.Rows.Count != expected.Rows.Count)
+                    throw new InvalidDataException($"Table {expected.TableName} was not saved completely.");
+
+                foreach (DataColumn column in expected.Columns)
+                    if (actual.Columns[column.ColumnName]?.DataType != column.DataType)
+                        throw new InvalidDataException($"Missing or invalid column {expected.TableName}.{column.ColumnName}.");
+
+                if (expected.TableName == "TXProfile" || expected.TableName == "TXProfileDef")
+                {
+                    for (int i = 0; i < expected.Rows.Count; i++)
+                        foreach (DataColumn column in expected.Columns)
+                            if (!Equals(expected.Rows[i][column], actual.Rows[i][column.ColumnName]))
+                                throw new InvalidDataException($"Saving {expected.TableName}.{column.ColumnName} changed row {i + 1}.");
+                }
+            }
+            foreach (string name in new[] { "State", "Options", "EQForm", "CFCConfig", "VacRouting", "PureSignal" })
+            {
+                DataTable table = saved.Tables[name];
+                if (table == null) continue; // Form tables are created on first use.
+                if (table.Columns["Key"]?.Ordinal != 0 || table.Columns["Value"]?.Ordinal != 1)
+                    throw new InvalidDataException($"Invalid Key or Value column in table {name}.");
+                var keys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (DataRow row in table.Rows)
+                    if (row.IsNull("Key") || !keys.Add((string)row["Key"]))
+                        throw new InvalidDataException($"Missing or duplicate Key in table {name}.");
+            }
+
+            DataRow[] versions = saved.Tables["State"].Select("Key = 'VersionNumber'");
+            if (versions.Length != 1 || (string)versions[0]["Value"] != Common.GetVerNum())
+                throw new InvalidDataException("Invalid State.VersionNumber after migration.");
+            ds = saved;
+        }
         public static void WriteDB()
         {
             WriteDB(_file_name, ds);
@@ -10755,6 +10828,7 @@ namespace Thetis
                     //    break;
 
                     //BandStack2
+                    case "BandStack2HiddenEntries": // MW0LGE(ai) Retain hidden entries across upgrades.
                     case "BandStack2Entries":
                     case "BandStack2Filters":
                     case "BandStack2FilterFrequencies":
@@ -10866,39 +10940,27 @@ namespace Thetis
                         log += "Did not import table <" + current_inuseDB_table.TableName + "> into database.\n";
                         break;
 
-                    case "TXProfile":
-                        // Get table of same name in oldDB   
-                        DataTable tempOldTable = being_importedDB.Tables["TXProfile"].Clone();
-                        tempMergedTable.Clear();
-                        foreach (DataTable t in being_importedDB.Tables)
+                    case "TXProfile": // MW0LGE(ai) Keep customised Default and case-sensitive names.
+                        DataTable profiles = being_importedDB.Tables["TXProfile"];
+                        if (profiles != null) tempMergedTable = expandOldTxProfileTable(profiles);
+                        HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (DataRow row in tempMergedTable.Rows)
                         {
-                            if (t.TableName == current_inuseDB_table.TableName)
-                            {
-                                tempOldTable = t.Copy();
-                                foundTable = true;
-                                break;
-                            }
+                            string name = row["Name"] as string;
+                            if (string.IsNullOrEmpty(name) || !names.Add(name))
+                                throw new InvalidDataException("TXProfile.Name is empty or duplicated: " + name);
                         }
-                        if (!foundTable) break;
-
-                        // First, merge all rows of oldDB.
-                        //tempMergedTable.Merge(tempTable,false,MissingSchemaAction.Add);
-                        DataTable tT = ExpandOldTxProfileTable(tempOldTable);
-                        if (tT != null) tempMergedTable.Merge(tT);
-                        else { tempMergedTable.Merge(current_inuseDB_table); break; } // No default model exists so reject the old TXProfiles
-
-                        // For each row of existingDB, if there is matching key in oldDB, 
-                        // keep that entry, else import new existing one into tempMergedTable.
                         foreach (DataRow row in current_inuseDB_table.Rows)
-                        {
-                            string selector = "Name = '" + row["Name"] + "'";
-                            DataRow[] foundRow = tempMergedTable.Select(selector);
-                            if (foundRow.Length == 0) tempMergedTable.ImportRow(row); // If not in the oldDB, take the new one
-                        }
+                            if (!names.Contains((string)row["Name"])) tempMergedTable.ImportRow(row);
 
-                        // Copy tempTable into mergedDB 
                         newDB.Merge(tempMergedTable);
                         log += "Imported table <" + current_inuseDB_table.TableName + "> into database.\n";
+                        break;
+
+                    case "CFCConfig": // MW0LGE(ai) Keep the saved curves and routing independently of TX profiles.
+                    case "VacRouting":
+                        DataTable saved = being_importedDB.Tables[current_inuseDB_table.TableName];
+                        newDB.Merge(saved != null && saved.Rows.Count > 0 ? saved : current_inuseDB_table);
                         break;
 
                     case "TXProfileDef":
@@ -10907,6 +10969,18 @@ namespace Thetis
                         break;
 
                     // These tables all have Key/Value pairs so can all be processed the same way
+                    case "State" when ignore_merged && being_importedDB.Tables.Contains("State"):
+                        // MW0LGE(ai) An upgrade starts with only the new version entries. Keep every other saved setting.
+                        foreach (DataRow row in being_importedDB.Tables["State"].Rows)
+                        {
+                            string key = (string)row["Key"];
+                            if (key != "VersionNumber" && key != "Version") tempMergedTable.ImportRow(row);
+                        }
+                        foreach (DataRow row in current_inuseDB_table.Rows)
+                            if ((string)row["Key"] == "VersionNumber" || (string)row["Key"] == "Version")
+                                tempMergedTable.ImportRow(row);
+                        newDB.Merge(tempMergedTable);
+                        break;
                     case "State":
                     case "Options":
                     case "EQForm":
@@ -11281,34 +11355,27 @@ namespace Thetis
         }
 
         //-W2PA Expand an old TxProfile table into a newer one with more colunms. Fill in missing ones with default values.
-        private static DataTable ExpandOldTxProfileTable(DataTable oldTable)
+        private static DataTable expandOldTxProfileTable(DataTable old_table)
         {
-            //Get a Default TXProfile to fill in missing columns in an old version
-            DataTable dsTXPDefTable = ds.Tables["TXProfileDef"];
-            DataTable expandedTable = dsTXPDefTable.Clone();
-            DataRow[] DefaultRows = dsTXPDefTable.Select("Name = 'Default'");
-            DataRow DefaultRow;
-            if (DefaultRows.Length > 0) DefaultRow = DefaultRows[0];  // Found a row of default values
-            else return null;
-         
-            foreach (DataRow OldRow in oldTable.Rows)
+            // MW0LGE(ai) Start each row from a fresh copy, never the live factory preset or the last profile.
+            DataTable defaults = ds.Tables["TXProfileDef"];
+            DataTable expanded = defaults.Clone();
+            expanded.TableName = "TXProfile";
+            DataRow template = defaults.Select("Name = 'Default'")[0];
+            foreach (DataRow source in old_table.Rows)
             {
-                DataRow newRow = DefaultRow;
-                foreach (DataColumn col in oldTable.Columns) // Overwrite the subset of columns that were in the old table
+                DataRow row = expanded.NewRow();
+                row.ItemArray = template.ItemArray;
+                row["Name"] = source["Name"];
+                foreach (DataColumn column in old_table.Columns)
                 {
-                    if ((ds.Tables["TXProfile"].Columns).Contains(col.ColumnName))  // Don't import a row having a colummn that's no longer used
-                    {
-                        System.Type oldType = OldRow[col.ColumnName].GetType();
-                        System.Type newType = newRow[col.ColumnName].GetType();
-                        if (newType.FullName == oldType.FullName)  // Don't assign a value of a different type
-                            newRow[col.ColumnName] = OldRow[col.ColumnName];
-                    }                                
+                    string name = column.ColumnName;
+                    if (!expanded.Columns.Contains(name) || source.IsNull(column)) continue;
+                    row[name] = source[column];
                 }
-                if ("Default" != (string)(newRow["Name"]))  // Don't take in the old Default TXProfile at all
-                    expandedTable.ImportRow(newRow);
+                expanded.Rows.Add(row);
             }
-
-            return expandedTable;
+            return expanded;
         }
 
         //-W2PA Write a message to the ImportLog file during the import process

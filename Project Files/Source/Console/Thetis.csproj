@@ -703,6 +703,8 @@
     <Compile Include="dsp.cs">
       <SubType>Code</SubType>
     </Compile>
+    <!-- MW0LGE(ai) WDSP 1.29 profile conversion -->
+    <Compile Include="LegacyCurveFit.cs" />
     <Compile Include="eqform.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -758,6 +760,11 @@
     </Compile>
     <Compile Include="HPSDR\NetworkIO.cs" />
     <Compile Include="ivac.cs" />
+    <!-- MW0LGE(ai) VAC routing -->
+    <Compile Include="VacRouter.cs" />
+    <Compile Include="VacPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="keyboard.cs" />
     <Compile Include="Memory\DXMemList.cs" />
     <Compile Include="Memory\DXMemRecord.cs" />

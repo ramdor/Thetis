@@ -6863,6 +6863,20 @@ namespace Thetis
 			return ans;
 		}
 
+		// MW0LGE(ai) Cable numbers in CAT match the numbers shown on screen.
+        public string ZZYD(string s)
+        {
+            if ((s.Length != 2 && s.Length != 3) || s[0] < '0' || s[0] > '9' || s[1] < '0' || s[1] > '9')
+                return parser.Error1;
+            int id = (s[0] - '0') * 10 + s[1] - '0' - 1;
+            if (id < 0 || id >= VacRouter.Count || VacRouter.Layout.Cables[id] == null) return parser.Error1;
+            if (s.Length == 2) return VacRouter.Enabled(id) ? "1" : "0";
+            if (s[2] != '0' && s[2] != '1') return parser.Error1;
+            bool enabled = s[2] == '1';
+            if (!VacRouter.EnableOnUI(console, id, enabled)) return parser.Error1; // MW0LGE(ai)
+            return "";
+        }
+
 		// Reads or sets the VAC Enable checkbox (Setup Form)
 		public string ZZVA(string s)
 		{

@@ -33,9 +33,36 @@ warren@wpratt.com
 
 #define MAX_EXT_VACS			(16)
 
+// MW0LGE(ai) Keep a write in WDSP's ratio window even when one side stalls.
+// Each counter has a single writer. Unsigned subtraction also handles wrap.
+typedef struct _vac_clock
+{
+	volatile unsigned int reads, written_at;
+	volatile int window;
+} vac_clock;
+
+static __inline void vac_write(vac_clock* clock, void* match, double* data)
+{
+	// Publish only completed writes. A delayed writer cannot credit earlier reads.
+	unsigned int before = clock->reads;
+	xrmatchIN(match, data);
+	clock->written_at = before;
+}
+
+static __inline int vac_readable(vac_clock* clock)
+{
+	// Reserve one slot for the write and one for a read already in flight.
+	unsigned int reads = clock->reads;
+	if (reads - clock->written_at >= (unsigned int)(clock->window - 2)) return 0;
+	clock->reads = reads + 1;
+	return 1;
+}
+
 typedef struct _ivac
 {
-	int run;
+	volatile LONG run, requested; // MW0LGE(ai) Keep the requested TX source when the driver stops.
+	volatile LONG driver_under, driver_over; // MW0LGE(ai) PortAudio flags, independent of WDSP diagnostics.
+	volatile DWORD last_callback;
 	int iq_type;					// 1 if using raw IQ data; 0 for audio
 	int stereo;						// 1 for stereo; 0 otherwise
 	int iq_rate;
@@ -53,6 +80,7 @@ typedef struct _ivac
 
 	void *rmatchIN;
 	void *rmatchOUT;
+	vac_clock in_clock, out_clock; // MW0LGE(ai)
 
 	int INringsize;
 	int OUTringsize;

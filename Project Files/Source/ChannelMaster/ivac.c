@@ -26,12 +26,18 @@ warren@wpratt.com
 */
 
 #include "cmcomm.h"
+#include "vacroute.h" // MW0LGE(ai)
 #include "pa_win_wasapi.h"
 
 __declspec (align (16))			IVAC pvac[MAX_EXT_VACS];
+PORT void StopAudioIVAC(int id);
 
 void create_resamps(IVAC a)
 {
+	// MW0LGE(ai) Match the default feed-forward minimum in create_rmatchV.
+	memset(&a->in_clock, 0, sizeof(vac_clock));
+	memset(&a->out_clock, 0, sizeof(vac_clock));
+	a->in_clock.window = a->out_clock.window = 4096;
 	a->INringsize = (int)(2 * a->mic_rate * a->in_latency);		// FROM VAC to mic
 	a->OUTringsize = (int)(2 * a->vac_rate * a->out_latency);	// TO VAC from rx audio
 
@@ -44,12 +50,6 @@ void create_resamps(IVAC a)
 	forceRMatchVar (a->rmatchOUT, a->OUTforce, a->OUTfvar);
 	a->bitbucket = (double *) malloc0 (getbuffsize (pcm->cmMAXInRate) * sizeof (complex));
 
-	if(a->mono_in_to_stereo_buffer != NULL)
-	{
-		_aligned_free(a->mono_in_to_stereo_buffer);
-		a->mono_in_to_stereo_buffer = NULL;
-		a->mono_in_to_stereo_capacity = 0;
-	}
 }
 
 PORT void create_ivac(
@@ -76,6 +76,7 @@ PORT void create_ivac(
 		exit(EXIT_FAILURE);
 	}
 	a->run = run;
+	a->vac_rx_scale = 1.0; // MW0LGE(ai) Same starting level as the legacy mixer.
 	a->iq_type = iq_type;
 	a->stereo = stereo;
 	a->iq_rate = iq_rate;
@@ -111,9 +112,6 @@ PORT void create_ivac(
 void destroy_resamps(IVAC a)
 {
 	_aligned_free (a->bitbucket);
-	_aligned_free(a->mono_in_to_stereo_buffer);
-	a->mono_in_to_stereo_buffer = NULL;
-	a->mono_in_to_stereo_capacity = 0;
 	destroy_rmatchV (a->rmatchOUT);
 	destroy_rmatchV (a->rmatchIN);
 }
@@ -121,28 +119,48 @@ void destroy_resamps(IVAC a)
 PORT void destroy_ivac(int id)
 {
 	IVAC a = pvac[id];
+	StopAudioIVAC(id); // MW0LGE(ai)
+	destroy_aamix(a->mixer, 0);
 	destroy_resamps(a);
+	_aligned_free(a->mono_in_to_stereo_buffer); // MW0LGE(ai) Owned by the stream, independent of rate changes.
+	pvac[id] = NULL;
 	DeleteCriticalSection(&a->cs_ivac);
 	free (a);
+}
+
+// MW0LGE(ai) A failed or disconnected automatic VAC must not pass the local microphone.
+PORT void SetVacRequested(int id, int enabled)
+{
+	if (id >= 0 && id < 2 && pvac[id]) InterlockedExchange(&pvac[id]->requested, enabled);
 }
 
 PORT void xvacIN(int id, double* in_tx, int bypass)
 {
 	// used for MIC data to TX
 	IVAC a = pvac[id];
-	if (a->run)
-		if (!a->vac_bypass && !bypass)
+	if (!a->run)
+	{
+		if (a->requested && !bypass && !a->vac_bypass)
+			memset(in_tx, 0, a->mic_size * sizeof(complex));
+		return;
+	}
+	if (!vac_readable(&a->in_clock)) // MW0LGE(ai) A paused driver must not poison the TX clock.
+	{
+		if (!a->vac_bypass && !bypass) memset(in_tx, 0, a->mic_size * sizeof(complex));
+		return;
+	}
+	if (!a->vac_bypass && !bypass)
+	{
+		xrmatchOUT (a->rmatchIN, in_tx);
+		if (a->vac_combine_input)
 		{
-			xrmatchOUT (a->rmatchIN, in_tx);
-			if (a->vac_combine_input)
-			{
-				combinebuff(a->mic_size, in_tx, in_tx);// , 3); //[2.10.3.6]MW0LGE new 17.11.0 version of VS started complaining about this 3, has been there 8 months				
-				scalebuff(a->mic_size, in_tx, 0.5, in_tx); //[2.10.3.16]MW0LGE scaled by 0.5 to counteract possible +6dB shift, this is a mono downshift
-			}
-			scalebuff(a->mic_size, in_tx, a->vac_preamp, in_tx);
+			combinebuff(a->mic_size, in_tx, in_tx);// , 3); //[2.10.3.6]MW0LGE new 17.11.0 version of VS started complaining about this 3, has been there 8 months
+			scalebuff(a->mic_size, in_tx, 0.5, in_tx); //[2.10.3.16]MW0LGE scaled by 0.5 to counteract possible +6dB shift, this is a mono downshift
 		}
-		else
-			xrmatchOUT (a->rmatchIN, a->bitbucket);
+		scalebuff(a->mic_size, in_tx, a->vac_preamp, in_tx);
+	}
+	else
+		xrmatchOUT (a->rmatchIN, a->bitbucket);
 }
 
 PORT void xvacOUT(int id, int stream, double* data)
@@ -151,7 +169,7 @@ PORT void xvacOUT(int id, int stream, double* data)
 	// receiver input data (iq_type) -> stream = 0
 	// receiver output data (audio)  -> stream = 1
 	// transmitter output data (mon) -> stream = 2
-	if (a->run)
+	if (a->run && !(vac_matrix & (1 << id))) // MW0LGE(ai)
 	{
 		if (!a->iq_type)
 		{	// call mixer to synchronize the two streams
@@ -161,14 +179,14 @@ PORT void xvacOUT(int id, int stream, double* data)
 				xMixAudio(a->mixer, -1, 1, data);
 		}
 		else if (stream == 0)
-			xrmatchIN (a->rmatchOUT, data);	// i-q data from RX stream
+			vac_write(&a->out_clock, a->rmatchOUT, data);	// i-q data from RX stream
 	}
 }
 
 void xvac_out(int id, int nsamples, double* buff)
 {	// called by the mixer with a buffer of output data
 	IVAC a = pvac[id];
-	xrmatchIN (a->rmatchOUT, buff);		// audio data from mixer
+	vac_write(&a->out_clock, a->rmatchOUT, buff);		// audio data from mixer
 	// if (id == 0) WriteAudio (120.0, 48000, a->audio_size, buff, 3);
 }
 
@@ -179,7 +197,7 @@ void xvac_out(int id, int nsamples, double* buff)
 //	PaStreamCallbackFlags statusFlags,
 //	void *userData)
 //{
-//	int id = (int)userData;		// use 'userData' to pass in the id of this VAC
+//	int id = (int)(intptr_t)userData;		// use 'userData' to pass in the id of this VAC
 //	IVAC a = pvac[id];
 //	double* out_ptr = (double*)output;
 //	double* in_ptr = (double*)input;
@@ -203,34 +221,31 @@ int CallbackIVAC(const void* input,
 	PaStreamCallbackFlags statusFlags,
 	void* userData)
 {
-	int id = (int)userData;
+	int id = (int)(intptr_t)userData;
 	IVAC a = pvac[id];
 	double* out_ptr = (double*)output;
 	double* in_ptr = (double*)input;
 	(void)timeInfo;
-	(void)statusFlags;
+	// MW0LGE(ai) Record driver faults without allocating or logging on the audio thread.
+	a->last_callback = GetTickCount();
+	if (statusFlags & (paInputUnderflow | paOutputUnderflow)) InterlockedIncrement(&a->driver_under);
+	if (statusFlags & (paInputOverflow | paOutputOverflow)) InterlockedIncrement(&a->driver_over);
 
-	if (!a->run) return 0;
-									  // [2.10.3.12]MW0LGE handle mono input devices
-	if (a->inParam.channelCount == 1) // mono, dupe to stereo, some mics are mono only, and we require 2 channels
+	// MW0LGE(ai) Allocate conversion space before starting the stream.
+	if (!a->run || frameCount != (unsigned long)a->vac_size)
 	{
-		unsigned long count = (unsigned long)a->vac_size; // assumes vac_size is always the same as frameCount
+		if (output) memset(output, 0, frameCount * sizeof(complex));
+		return paContinue;
+	}
+	if (id >= 2)
+	{
+		vac_callback(id, in_ptr, out_ptr, (int)frameCount);
+		return paContinue;
+	}
+	if (a->inParam.channelCount == 1)
+	{
+		unsigned long count = frameCount;
 		size_t samples = (size_t)(count * 2u);
-		if (a->mono_in_to_stereo_capacity < samples)
-		{
-			if (a->mono_in_to_stereo_buffer != NULL) 
-			{
-				_aligned_free(a->mono_in_to_stereo_buffer);
-				a->mono_in_to_stereo_buffer = NULL;
-				a->mono_in_to_stereo_capacity = 0;
-			}
-
-			double* p = (double*)malloc0(samples * sizeof(double));
-			if (!p) return paAbort;
-			a->mono_in_to_stereo_buffer = p;
-			a->mono_in_to_stereo_capacity = samples;
-		}
-
 		double* tmp_in = a->mono_in_to_stereo_buffer;
 		if (in_ptr)
 		{
@@ -247,14 +262,13 @@ int CallbackIVAC(const void* input,
 			memset(tmp_in, 0, samples * sizeof(double));
 		}
 
-		xrmatchIN(a->rmatchIN, tmp_in);
-	}
-	else
-	{
-		xrmatchIN(a->rmatchIN, in_ptr);
+		in_ptr = tmp_in;
 	}
 
-	xrmatchOUT(a->rmatchOUT, out_ptr);
+	vac_write(&a->in_clock, a->rmatchIN, in_ptr);
+	if (vac_matrix & (1 << id)) vac_callback(id, NULL, out_ptr, (int)frameCount);
+	else if (vac_readable(&a->out_clock)) xrmatchOUT(a->rmatchOUT, out_ptr);
+	else memset(out_ptr, 0, frameCount * sizeof(complex));
 	// if (id == 0)  WriteAudio (120.0, 48000, a->vac_size, out_ptr, 3); //
 	if (a->iq_type && a->swapIQout)
 	{
@@ -268,15 +282,16 @@ int CallbackIVAC(const void* input,
 PORT int StartAudioIVAC(int id)
 {
 	IVAC a = pvac[id];
+	if (a->Stream) return 1; // MW0LGE(ai) Do not orphan an open stream on a repeated start.
 	int error = 0;
-	int in_dev = Pa_HostApiDeviceIndexToDeviceIndex(a->host_api_index, a->input_dev_index);
-	int out_dev = Pa_HostApiDeviceIndexToDeviceIndex(a->host_api_index, a->output_dev_index);
+	int in_dev = a->input_dev_index < 0 ? -1 : Pa_HostApiDeviceIndexToDeviceIndex(a->host_api_index, a->input_dev_index);
+	int out_dev = a->output_dev_index < 0 ? -1 : Pa_HostApiDeviceIndexToDeviceIndex(a->host_api_index, a->output_dev_index);
 
 	int inChannelCount = 2;
 	int outChannelCount = 2;
 
 	const PaDeviceInfo* inDevInfo = NULL;
-	if (in_dev > 0) 
+	if (in_dev >= 0)
 	{
 		inDevInfo = Pa_GetDeviceInfo(in_dev);
 		if (inDevInfo != NULL) 
@@ -286,7 +301,7 @@ PORT int StartAudioIVAC(int id)
 		}
 	}
 	const PaDeviceInfo* outDevInfo = NULL;
-	if (out_dev > 0) 
+	if (out_dev >= 0)
 	{
 		outDevInfo = Pa_GetDeviceInfo(out_dev);
 
@@ -343,21 +358,30 @@ PORT int StartAudioIVAC(int id)
 	}
 	//
 
-	error = Pa_OpenStream(&a->Stream,
-		&a->inParam,
-		&a->outParam,
-		a->vac_rate,
-		a->vac_size,	//paFramesPerBufferUnspecified, 
-		0,
-		CallbackIVAC,
-		(void*)id);	// pass 'id' as userData
-
-	if (error != 0) return -1;
-
-	error = Pa_StartStream(a->Stream);
-
-	if (error != 0) return -1;
-
+	// MW0LGE(ai) The extra streams can be input-only or output-only.
+	int input = id < 2 || a->input_dev_index >= 0;
+	int output = id < 2 || a->output_dev_index >= 0;
+	if ((input && (!inDevInfo || inChannelCount < 1)) ||
+		(output && (!outDevInfo || outDevInfo->maxOutputChannels < 2))) return paInvalidDevice;
+	if (id < 2 && inChannelCount == 1 && a->mono_in_to_stereo_capacity < 2u * a->vac_size)
+	{
+		_aligned_free(a->mono_in_to_stereo_buffer);
+		a->mono_in_to_stereo_capacity = 2u * a->vac_size;
+		a->mono_in_to_stereo_buffer = malloc0((int)(a->mono_in_to_stereo_capacity * sizeof(double)));
+	}
+	PaStream* stream = NULL;
+	error = Pa_OpenStream(&stream, input ? &a->inParam : NULL, output ? &a->outParam : NULL,
+		a->vac_rate, a->vac_size, 0, CallbackIVAC, (void*)(intptr_t)id);
+	if (error != paNoError) return id < 2 ? -1 : error;
+	a->driver_under = a->driver_over = 0;
+	a->last_callback = GetTickCount();
+	error = Pa_StartStream(stream);
+	if (error != paNoError)
+	{
+		Pa_CloseStream(stream);
+		return id < 2 ? -1 : error;
+	}
+	a->Stream = stream;
 	return 1;
 }
 
@@ -367,10 +391,32 @@ PORT void SetIVACRBReset(int id, int reset)
 	// a->reset = reset;
 }
 
+// MW0LGE(ai) Called from the serialized VAC control path only. Detect stalled drivers as well.
+PORT int VacDriverStats(int id, int* under, int* over, int reset)
+{
+	if (id < 0 || id >= MAX_EXT_VACS || !under || !over) return -1;
+	IVAC a = pvac[id];
+	if (!a || !a->Stream) return -1;
+	if (reset)
+	{
+		InterlockedExchange(&a->driver_under, 0);
+		InterlockedExchange(&a->driver_over, 0);
+	}
+	*under = a->driver_under;
+	*over = a->driver_over;
+	DWORD timeout = 2000 + (DWORD)(4000.0 * a->vac_size / a->vac_rate);
+	DWORD last = a->last_callback;
+	return Pa_IsStreamActive(a->Stream) == 1 && (DWORD)(GetTickCount() - last) <= timeout;
+}
+
 PORT void StopAudioIVAC(int id)
 {
 	IVAC a = pvac[id];
-	Pa_CloseStream(a->Stream);
+	if (!a) return;
+	a->run = 0;
+	if (a->Stream) Pa_CloseStream(a->Stream);
+	a->Stream = NULL;
+	vac_detach(id); // MW0LGE(ai) The callback has stopped.
 }
 
 PORT void SetIVACrun(int id, int run)
@@ -686,6 +732,7 @@ PORT void SetIVACbypass(int id, int bypass)
 {
 	IVAC a = pvac[id];
 	a->vac_bypass = bypass;
+	vac_bypass = bypass; // MW0LGE(ai)
 }
 
 PORT void SetIVACcombine(int id, int combine)
@@ -718,7 +765,8 @@ void getIVACdiags (int id, int type, int* underflows, int* overflows, double* va
 	else
 		a = pvac[id]->rmatchIN;
 	//EnterCriticalSection(&pvac[id]->cs_ivac);
-	getRMatchDiags (a, underflows, overflows, var, ringsize, nring);
+	if (type || !vac_diagnostics(id, underflows, overflows, var, ringsize, nring, 0))
+		getRMatchDiags (a, underflows, overflows, var, ringsize, nring);
 	//LeaveCriticalSection(&pvac[id]->cs_ivac);
 }
 
@@ -741,6 +789,7 @@ void forceIVACvar (int id, int type, int force, double fvar)
 		b->INfvar = fvar;
 	}
 	forceRMatchVar (a, force, fvar);
+	if (!type) vac_adjust(id, 7, force ? fvar : 0.0);
 }
 PORT
 void resetIVACdiags(int id, int type)
@@ -753,6 +802,7 @@ void resetIVACdiags(int id, int type)
 		a = pvac[id]->rmatchIN;
 	EnterCriticalSection(&pvac[id]->cs_ivac);
 	resetRMatchDiags(a);
+	if (!type) vac_diagnostics(id, NULL, NULL, NULL, NULL, NULL, 1);
 	LeaveCriticalSection(&pvac[id]->cs_ivac);
 }
 
@@ -768,6 +818,7 @@ PORT void SetIVACFeedbackGain(int id, int type, double feedback_gain)
 		a = b->rmatchIN;
 	EnterCriticalSection(&b->cs_ivac);
 	setRMatchFeedbackGain(a, feedback_gain);
+	if (!type) vac_adjust(id, 0, feedback_gain);
 	LeaveCriticalSection(&b->cs_ivac);
 }
 PORT void SetIVACSlewTime(int id, int type, double slew_time)
@@ -781,7 +832,8 @@ PORT void SetIVACSlewTime(int id, int type, double slew_time)
 		a = b->rmatchIN;
 	//setRMatchSlewTime(a, slew_time);
 	EnterCriticalSection(&b->cs_ivac);
-	setRMatchSlewTime1(a, slew_time); // preserve all data in various buffers
+	setRMatchSlewTime1(a, slew_time);
+	if (!type) vac_adjust(id, 1, slew_time); // preserve all data in various buffers
 	LeaveCriticalSection(&b->cs_ivac);
 }
 //MW0LGE_21j
@@ -796,6 +848,7 @@ PORT void SetIVACPropRingMin(int id, int type, int prop_min)
 		a = b->rmatchIN;
 	EnterCriticalSection(&b->cs_ivac);
 	setRMatchPropRingMin(a, prop_min);
+	if (!type) vac_adjust(id, 2, prop_min);
 	LeaveCriticalSection(&b->cs_ivac);
 }
 PORT void SetIVACPropRingMax(int id, int type, int prop_max)
@@ -809,6 +862,7 @@ PORT void SetIVACPropRingMax(int id, int type, int prop_max)
 		a = b->rmatchIN;
 	EnterCriticalSection(&b->cs_ivac);
 	setRMatchPropRingMax(a, prop_max);
+	if (!type) vac_adjust(id, 3, prop_max);
 	LeaveCriticalSection(&b->cs_ivac);
 }
 PORT void SetIVACFFRingMin(int id, int type, int ff_ringmin)
@@ -821,7 +875,9 @@ PORT void SetIVACFFRingMin(int id, int type, int ff_ringmin)
 	else
 		a = b->rmatchIN;
 	EnterCriticalSection(&b->cs_ivac);
+	(type ? &b->in_clock : &b->out_clock)->window = ff_ringmin;
 	setRMatchFFRingMin(a, ff_ringmin);
+	if (!type) vac_adjust(id, 4, ff_ringmin);
 	LeaveCriticalSection(&b->cs_ivac);
 }
 PORT void SetIVACFFRingMax(int id, int type, int ff_ringmax)
@@ -835,6 +891,7 @@ PORT void SetIVACFFRingMax(int id, int type, int ff_ringmax)
 		a = b->rmatchIN;
 	EnterCriticalSection(&b->cs_ivac);
 	setRMatchFFRingMax(a, ff_ringmax);
+	if (!type) vac_adjust(id, 5, ff_ringmax);
 	LeaveCriticalSection(&b->cs_ivac);
 }
 PORT void SetIVACFFAlpha(int id, int type, double ff_alpha)
@@ -848,6 +905,7 @@ PORT void SetIVACFFAlpha(int id, int type, double ff_alpha)
 		a = b->rmatchIN;
 	EnterCriticalSection(&b->cs_ivac);
 	setRMatchFFAlpha(a, ff_alpha);
+	if (!type) vac_adjust(id, 6, ff_alpha);
 	LeaveCriticalSection(&b->cs_ivac);
 }
 PORT
@@ -860,7 +918,7 @@ void GetIVACControlFlag(int id, int type, int* control_flag)
 	else
 		a = pvac[id]->rmatchIN;
 	//EnterCriticalSection(&pvac[id]->cs_ivac);
-	getControlFlag(a, control_flag);
+	if (type || !vac_control_flag(id, control_flag)) getControlFlag(a, control_flag); // MW0LGE(ai)
 	//LeaveCriticalSection(&pvac[id]->cs_ivac);
 }
 PORT 

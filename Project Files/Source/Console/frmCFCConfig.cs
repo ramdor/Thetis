@@ -539,14 +539,17 @@ namespace Thetis
             else setCFCProfile();
         }
 
-        private bool ValidPair(string[] pair)
+        // MW0LGE(ai) Read and validate the pair before replacing either curve.
+        private bool readPair(string[] pair, out ucParametricEq.EqJsonState comp, out ucParametricEq.EqJsonState post)
         {
-            return pair?.Length == 2 &&
-                ucCFC_comp.PointsFromJson(pair[0], out var f, out _, out _, out _, out var lo,
-                    out var hi, out var weighted, out var count) &&
-                (count == 5 || count == 10 || count == 18) && hi - lo >= 1000 &&
-                ucCFC_eq.PointsFromJson(pair[1], out var other, out _, out _, out _, out _, out _,
-                    out var otherWeighted, out _) && otherWeighted == weighted && f.SequenceEqual(other);
+            comp = post = null;
+            if (pair?.Length != 2) return false;
+            comp = ucCFC_comp.ReadProfile(pair[0]);
+            post = ucCFC_eq.ReadProfile(pair[1]);
+            return comp != null && post != null && comp.ParametricEQ == post.ParametricEQ &&
+                (comp.BandCount == 5 || comp.BandCount == 10 || comp.BandCount == 18) &&
+                comp.FrequencyMaxHz - comp.FrequencyMinHz >= 1000 &&
+                comp.Points.Select(p => p.FrequencyHz).SequenceEqual(post.Points.Select(p => p.FrequencyHz));
         }
 
         private string SerializePair() => ucCFC_comp.SaveToJson() + "<SEP>" + ucCFC_eq.SaveToJson();
@@ -557,7 +560,7 @@ namespace Thetis
             {
                 string json = SerializePair();
                 if (originalProfile != null && json == baselineProfile) return originalProfile;
-                if (!ValidPair(json.Split(new[] { "<SEP>" }, StringSplitOptions.None))) return null;
+                if (!readPair(json.Split(new[] { "<SEP>" }, StringSplitOptions.None), out _, out _)) return null;
                 return Common.Compress_gzip(json);
             }
             set
@@ -567,7 +570,13 @@ namespace Thetis
                 try
                 {
                     ucCFC_comp.SelectedIndex = ucCFC_eq.SelectedIndex = -1;
-                    if (!ValidPair(pair) || !ucCFC_comp.LoadFromJson(pair[0]) || !ucCFC_eq.LoadFromJson(pair[1]))
+                    if (readPair(pair, out var comp, out var post))
+                    {
+                        LegacyCurveFit.Convert(96000.0 / 2048, comp, post); // MW0LGE(ai) Original CFC FFT bin width.
+                        ucCFC_comp.LoadProfile(comp);
+                        ucCFC_eq.LoadProfile(post);
+                    }
+                    else
                     {
                         // Never leave compression from one TX profile paired with EQ from another.
                         if (!string.IsNullOrEmpty(value))

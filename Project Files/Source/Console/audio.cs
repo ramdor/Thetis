@@ -282,7 +282,7 @@ namespace Thetis
         public static bool RX2Enabled
         {
             get { return rx2_enabled; }
-            set { rx2_enabled = value; }
+            set { rx2_enabled = value; VacRouter.SetVacState(mox ? 1 : 0, value ? 1 : 0); } // MW0LGE(ai)
         }
 
         private static volatile bool wave_playback = false;
@@ -353,6 +353,7 @@ namespace Thetis
             set
             {
                 mox = value;
+                VacRouter.SetVacState(value ? 1 : 0, rx2_enabled ? 1 : 0); // MW0LGE(ai)
 
                 if (mox)
                 {
@@ -460,6 +461,7 @@ namespace Thetis
             set
             {
                 vac_enabled = value;
+                VacRouter.SetVacRequested(0, value ? 1 : 0); // MW0LGE(ai) Preserve TX intent if the stream fails.
                 cmaster.CMSetTXAPanelGain1(WDSP.id(1, 0));
                 cmaster.CMSetAntiVoxSourceWhat();
                 if (console.PowerOn)
@@ -474,6 +476,7 @@ namespace Thetis
             set
             {
                 vac2_enabled = value;
+                VacRouter.SetVacRequested(1, value ? 1 : 0); // MW0LGE(ai) Preserve TX intent if the stream fails.
                 cmaster.CMSetAntiVoxSourceWhat();
                 if (console.PowerOn)
                     EnableVAC2(value);
@@ -783,6 +786,7 @@ namespace Thetis
         private static bool vac2_output_iq = false;
         public static bool VAC2OutputIQ
         {
+            get { return vac2_output_iq; } // MW0LGE(ai)
             set
             {
                 vac2_output_iq = value;
@@ -1594,7 +1598,21 @@ namespace Thetis
             return false;
         }
 
+        // MW0LGE(ai) Device numbers on both original tabs are relative to the chosen host.
+        private static double defaultVacLatency(int host, int device, bool input)
+        {
+            int index = PA19.PA_HostApiDeviceIndexToDeviceIndex(host, device);
+            if (index < 0) return 0; // StartAudioIVAC will report the missing device.
+            var info = PA19.PA_GetDeviceInfo(index);
+            return input ? info.defaultLowInputLatency : info.defaultLowOutputLatency;
+        }
+
         public static void EnableVAC1(bool enable)
+        {
+            lock (VacRouter.Sync) enableVAC1(enable); // MW0LGE(ai)
+        }
+
+        private static void enableVAC1(bool enable)
         {
             bool retval = false;
  
@@ -1604,10 +1622,10 @@ namespace Thetis
                     int num_chan = 1;
                     int sample_rate = sample_rate2;
                     int block_size = block_size_vac;
-                    double in_latency = vac1_latency_manual ? latency2 / 1000.0 : PA19.PA_GetDeviceInfo(input_dev2).defaultLowInputLatency;
-                    double out_latency = vac1_latency_manual_out ? latency2_out / 1000.0 : PA19.PA_GetDeviceInfo(output_dev2).defaultLowOutputLatency;
-                    double pa_in_latency = vac1_latency_pa_in_manual ? latency_pa_in / 1000.0 : PA19.PA_GetDeviceInfo(input_dev2).defaultLowInputLatency;
-                    double pa_out_latency = vac1_latency_pa_out_manual ? latency_pa_out / 1000.0 : PA19.PA_GetDeviceInfo(output_dev2).defaultLowOutputLatency;
+                    double in_latency = vac1_latency_manual ? latency2 / 1000.0 : defaultVacLatency(host2, input_dev2, true);
+                    double out_latency = vac1_latency_manual_out ? latency2_out / 1000.0 : defaultVacLatency(host2, output_dev2, false);
+                    double pa_in_latency = vac1_latency_pa_in_manual ? latency_pa_in / 1000.0 : defaultVacLatency(host2, input_dev2, true);
+                    double pa_out_latency = vac1_latency_pa_out_manual ? latency_pa_out / 1000.0 : defaultVacLatency(host2, output_dev2, false);
                   //  double pa_out_latency = vac1_latency_pa_out_manual ? latency_pa_out / 1000.0 : outp_dev2.;
 
                     if (vac_output_iq)
@@ -1618,6 +1636,7 @@ namespace Thetis
                     }
                     else if (vac_stereo) num_chan = 2;
 
+                    ivac.StopAudioIVAC(0); // MW0LGE(ai) Close any previous stream before reconfiguring it.
                     VACRBReset = true;
 
                     ivac.SetIVAChostAPIindex(0, host2);
@@ -1649,7 +1668,10 @@ namespace Thetis
 
                     try
                     {
-                        retval = ivac.StartAudioIVAC(0) == 1;
+                        // MW0LGE(ai) Legacy device and input settings remain authoritative.
+                        retval = VacRouter.StartLegacy(0, vac_output_iq, new double[] {
+                            vac1_feedbackgainOut, vac1_slewtimeOut, vac1_prop_ringminOut, vac1_prop_ringmaxOut,
+                            vac1_ff_ringminOut, vac1_ff_ringmaxOut, vac1_ff_alphaOut });
                         if (retval && console.PowerOn)
                             ivac.SetIVACrun(0, 1);
                     }
@@ -1672,6 +1694,11 @@ namespace Thetis
 
         public static void EnableVAC2(bool enable)
         {
+            lock (VacRouter.Sync) enableVAC2(enable); // MW0LGE(ai)
+        }
+
+        private static void enableVAC2(bool enable)
+        {
             bool retval = false;
 
             if (enable)
@@ -1681,10 +1708,10 @@ namespace Thetis
                     int sample_rate = sample_rate3;
                     int block_size = block_size_vac2;
 
-                    double in_latency = vac2_latency_manual ? latency3 / 1000.0 : PA19.PA_GetDeviceInfo(input_dev3).defaultLowInputLatency;
-                    double out_latency = vac2_latency_out_manual ? vac2_latency_out / 1000.0 : PA19.PA_GetDeviceInfo(output_dev3).defaultLowOutputLatency;
-                    double pa_in_latency = vac2_latency_pa_in_manual ? vac2_latency_pa_in / 1000.0 : PA19.PA_GetDeviceInfo(input_dev3).defaultLowInputLatency;
-                    double pa_out_latency = vac2_latency_pa_out_manual ? vac2_latency_pa_out / 1000.0 : PA19.PA_GetDeviceInfo(output_dev3).defaultLowOutputLatency;
+                    double in_latency = vac2_latency_manual ? latency3 / 1000.0 : defaultVacLatency(host3, input_dev3, true);
+                    double out_latency = vac2_latency_out_manual ? vac2_latency_out / 1000.0 : defaultVacLatency(host3, output_dev3, false);
+                    double pa_in_latency = vac2_latency_pa_in_manual ? vac2_latency_pa_in / 1000.0 : defaultVacLatency(host3, input_dev3, true);
+                    double pa_out_latency = vac2_latency_pa_out_manual ? vac2_latency_pa_out / 1000.0 : defaultVacLatency(host3, output_dev3, false);
 
                     if (vac2_output_iq)
                     {
@@ -1694,6 +1721,7 @@ namespace Thetis
                     }
                     else if (vac2_stereo) num_chan = 2;
 
+                    ivac.StopAudioIVAC(1); // MW0LGE(ai) Close any previous stream before reconfiguring it.
                     VAC2RBReset = true;
 
                     ivac.SetIVAChostAPIindex(1, host3);
@@ -1725,7 +1753,10 @@ namespace Thetis
 
                     try
                     {
-                        retval = ivac.StartAudioIVAC(1) == 1;
+                        // MW0LGE(ai) Legacy device and input settings remain authoritative.
+                        retval = VacRouter.StartLegacy(1, vac2_output_iq, new double[] {
+                            vac2_feedbackgainOut, vac2_slewtimeOut, vac2_prop_ringminOut, vac2_prop_ringmaxOut,
+                            vac2_ff_ringminOut, vac2_ff_ringmaxOut, vac2_ff_alphaOut });
                         if (retval && console.PowerOn)
                             ivac.SetIVACrun(1, 1);
 

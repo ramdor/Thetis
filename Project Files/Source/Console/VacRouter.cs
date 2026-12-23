@@ -1,0 +1,596 @@
+// MW0LGE(ai) VAC numbers are persistent. Only the first two own legacy Setup controls.
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Linq;
+using System.Runtime.InteropServices;
+using Newtonsoft.Json;
+
+namespace Thetis
+{
+    internal enum VacDirection { Output, Input, Duplex }
+    internal enum VacFormat { Audio, RX1_IQ, RX2_IQ }
+    internal enum VacGate { Off, RX, TX, Both }
+    internal enum VacChannels { Stereo, Mono, Left, Right, Swap }
+    // MW0LGE(ai) Legacy minima are sample counts. Only the maxima must be powers of two.
+    internal enum VacWindow { N1 = 1, N2 = 2, N4 = 4, N8 = 8, N16 = 16, N32 = 32, N64 = 64, N128 = 128,
+        N256 = 256, N512 = 512, N1024 = 1024, N2048 = 2048, N4096 = 4096,
+        N8192 = 8192, N16384 = 16384, N32768 = 32768, N65536 = 65536, N131072 = 131072, N262144 = 262144,
+        N524288 = 524288, N1048576 = 1048576, N2097152 = 2097152, N4194304 = 4194304,
+        N8388608 = 8388608, N16777216 = 16777216 }
+
+    [JsonObject, TypeConverter(typeof(ExpandableObjectConverter))]
+    internal sealed class VacClock
+    {
+        [DisplayName("Feedback gain")] public double Gain { get; set; } = 0.000004;
+        [DisplayName("Slew (ms)")] public double Slew { get; set; } = 3;
+        [DisplayName("Proportional minimum")] public int PropMin { get; set; } = 4096;
+        [DisplayName("Proportional maximum")] public VacWindow PropMax { get; set; } = VacWindow.N16384;
+        [DisplayName("Feed-forward minimum")] public int FFMin { get; set; } = 4096;
+        [DisplayName("Feed-forward maximum")] public VacWindow FFMax { get; set; } = VacWindow.N262144;
+        [DisplayName("Feed-forward alpha")] public double Alpha { get; set; } = 0.01;
+        [DisplayName("Force ratio"), Description("0 for adaptive clock matching.")] public double Ratio { get; set; }
+
+        public override string ToString() { return Ratio == 0 ? "Adaptive" : "Fixed"; }
+
+        internal bool Valid()
+        {
+            return Gain > 0 && Gain <= 1 && Slew >= 0 && Slew <= 10000 &&
+                Alpha >= 0 && Alpha <= 1 && (Ratio == 0 || (Ratio >= 0.98 && Ratio <= 1.02)) &&
+                Enum.IsDefined(typeof(VacWindow), PropMax) && Enum.IsDefined(typeof(VacWindow), FFMax) &&
+                PropMin >= 1 && PropMin <= (int)PropMax && FFMin >= 256 && FFMin <= (int)FFMax;
+        }
+
+        internal bool CheckWindow(int minimum, bool repair)
+        {
+            if (FFMin >= minimum) return true;
+            if (!repair) return false;
+            FFMin = minimum;
+            if ((int)FFMax < minimum) FFMax = (VacWindow)minimum;
+            return true;
+        }
+
+        internal double[] Values()
+        {
+            return new[] { Gain, Slew / 1000, PropMin, (int)PropMax, FFMin, (int)FFMax, Alpha, Ratio };
+        }
+    }
+
+    internal sealed class VacPath
+    {
+        public VacGate When { get; set; }
+        public int Gain { get; set; }
+        public int Pan { get; set; }
+        public VacChannels Channels { get; set; }
+    }
+
+    internal sealed class VacCable
+    {
+        [Browsable(false)] public string Name { get; set; }
+        [Browsable(false)] public bool Enabled { get; set; }
+        [Browsable(false)] public bool Matrix { get; set; }
+        [Browsable(false)] public VacDirection Direction { get; set; }
+        [Browsable(false)] public VacFormat Format { get; set; }
+        [Browsable(false)] public string Host { get; set; } = "";
+        [Browsable(false)] public string Input { get; set; } = "";
+        [Browsable(false)] public string Output { get; set; } = "";
+        [Browsable(false)] public int Rate { get; set; } = 48000;
+        [Browsable(false)] public int Block { get; set; } = 256;
+        [Browsable(false)] public VacPath[] Paths { get; set; } = Enumerable.Range(0, 8).Select(i => new VacPath()).ToArray();
+
+        [Category("Levels"), DisplayName("Output gain (dB)")] public int RXGain { get; set; }
+        [Category("Levels"), DisplayName("TX gain (dB)")] public int TXGain { get; set; }
+        [Category("Levels"), DisplayName("Combine TX input to mono")] public bool Combine { get; set; }
+        [Category("Devices"), DisplayName("Swap IQ")] public bool SwapIQ { get; set; }
+        [Category("Devices"), DisplayName("Exclusive input (WASAPI)")] public bool ExclusiveIn { get; set; }
+        [Category("Devices"), DisplayName("Exclusive output (WASAPI)")] public bool ExclusiveOut { get; set; }
+        [Category("Latency (ms)"), DisplayName("Input buffer"), Description("-1 uses the device default.")] public int InLatency { get; set; } = -1;
+        [Category("Latency (ms)"), DisplayName("Output buffer"), Description("-1 uses the device default.")] public int OutLatency { get; set; } = -1;
+        [Category("Latency (ms)"), DisplayName("PortAudio input"), Description("-1 uses the device default.")] public int PAIn { get; set; } = -1;
+        [Category("Latency (ms)"), DisplayName("PortAudio output"), Description("-1 uses the device default.")] public int PAOut { get; set; } = -1;
+        [Category("Clock matching"), DisplayName("To VAC")] public VacClock OutClock { get; set; } = new VacClock();
+        [Category("Clock matching"), DisplayName("From VAC")] public VacClock InClock { get; set; } = new VacClock();
+
+        internal static VacCable Create(int id)
+        {
+            var cable = new VacCable { Name = "VAC" + (id + 1), Matrix = id >= 2,
+                Direction = id < 2 ? VacDirection.Duplex : VacDirection.Output };
+            cable.Paths[id == 1 ? 2 : 0].When = VacGate.RX;
+            if (id == 0) cable.Paths[1].When = VacGate.RX;
+            return cable;
+        }
+
+        // MW0LGE(ai) An automatic cable can still have old, inactive microphone routes.
+        internal VacCable Duplicate(int source, int id, int tx_af)
+        {
+            bool automatic = source < 2 && !Matrix;
+            var cable = automatic ? Create(source) : VacRouter.Copy(this);
+            cable.Name = "VAC" + (id + 1);
+            cable.Enabled = false;
+            cable.Matrix = true;
+            if (automatic)
+            {
+                // A custom cable snapshots the current split and monitor settings.
+                if ((Audio.RX2Enabled && Audio.VFOBTX) != (source == 1))
+                    foreach (var path in cable.Paths)
+                        if (path.When == VacGate.RX) path.When = VacGate.Both;
+                // MW0LGE(ai) In receive the master AF slider shows RX volume. Use the saved TX level.
+                if (source == 0 && Audio.MON && tx_af > 0)
+                {
+                    cable.Paths[3].When = VacGate.Both;
+                    cable.Paths[3].Gain = Math.Max(-70, Math.Min(40, (int)Math.Round(20 * Math.Log10(tx_af / 100.0))));
+                }
+            }
+            return cable;
+        }
+
+        // MW0LGE(ai) Thetis delivers 750 DSP blocks/second. Keep a full device period
+        // plus clock drift in WDSP's feed-forward window, in either direction.
+        internal int MinimumWindow()
+        {
+            double blocks = 750.0 * Block / Rate;
+            double period = Math.Max(blocks, 1.0 / blocks);
+            int minimum = 256;
+            while (minimum <= 1.05 * period) minimum *= 2;
+            return minimum;
+        }
+
+        internal bool CheckClocks(bool repair)
+        {
+            int minimum = MinimumWindow();
+            if (Direction != VacDirection.Output && !InClock.CheckWindow(minimum, repair)) return false;
+            if (Direction != VacDirection.Input && !OutClock.CheckWindow(minimum, repair)) return false;
+            return true;
+        }
+
+        internal bool Valid(int id)
+        {
+            return !String.IsNullOrWhiteSpace(Name) && Name.Length <= 48 && !Name.Any(Char.IsControl) &&
+                Host != null && Input != null && Output != null && Host.Length <= 256 && Input.Length <= 512 && Output.Length <= 512 &&
+                Enum.IsDefined(typeof(VacDirection), Direction) && Enum.IsDefined(typeof(VacFormat), Format) &&
+                (id >= 2 ? Matrix : (Direction == VacDirection.Duplex && Format == VacFormat.Audio)) &&
+                VacRouter.Rates.Contains(Rate) && VacRouter.Blocks.Contains(Block) &&
+                new[] { InLatency, OutLatency, PAIn, PAOut }.All(x => x >= -1 && x <= 1000) &&
+                RXGain >= -70 && RXGain <= 40 && TXGain >= -70 && TXGain <= 40 &&
+                OutClock != null && InClock != null && InClock.Valid() && OutClock.Valid() &&
+                Paths != null && Paths.Length == 8 && Paths.All(p => p != null && p.Gain >= -70 && p.Gain <= 40 &&
+                    p.Pan >= -100 && p.Pan <= 100 && Enum.IsDefined(typeof(VacGate), p.When) &&
+                    Enum.IsDefined(typeof(VacChannels), p.Channels));
+        }
+    }
+
+    internal sealed class VacLayout
+    {
+        public int TX { get; set; } = -1;
+        public VacCable[] Cables { get; set; } = new VacCable[VacRouter.Count];
+        public VacLayout()
+        {
+            Cables[0] = VacCable.Create(0);
+            Cables[1] = VacCable.Create(1);
+        }
+
+        internal bool Valid()
+        {
+            if (Cables == null || Cables.Length != VacRouter.Count || Cables[0] == null || Cables[1] == null) return false;
+            for (int i = 0; i < Cables.Length; ++i)
+                if (Cables[i] != null && !Cables[i].Valid(i)) return false;
+            return TX >= -2 && TX < Cables.Length && (TX < 0 || (Cables[TX] != null && Cables[TX].Direction != VacDirection.Output));
+        }
+    }
+
+    internal static class VacRouter
+    {
+        internal const int Count = 16;
+        internal const string Column = "VAC_Routing";
+        // MW0LGE(ai) Display names only. Existing settings use the source positions.
+        internal static readonly string[] Sources = { "RX1 Main", "RX1 Sub (MultiRX)", "RX2", "TX Monitor (Processed)",
+            "Mic (Unprocessed)", "TX Input (Selected)", "Speaker Mix", "CW Sidetone (Software)", "RX1 IQ", "RX2 IQ" };
+        internal static readonly int[] Rates = { 6000, 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000, 192000, 384000, 768000, 1536000 };
+        internal static readonly int[] Blocks = { 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192 };
+        private static readonly string[] _status = new string[Count];
+        // MW0LGE(ai) Serialize control operations only. Audio callbacks never enter this monitor.
+        internal static readonly object Sync = new object();
+        private static readonly double[] _default_in = new double[Count];
+        private static readonly double[] _default_out = new double[Count];
+        internal static bool HasSession { get; private set; }
+        private static volatile VacLayout _layout = new VacLayout();
+        private static volatile bool _powered;
+        private static volatile int _legacy_tx; // MW0LGE(ai) Follow the actual VFO/split choice for VOX.
+        private static string _saved = "";
+        private static readonly string _default = encode(new VacLayout());
+
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int OpenVacRoute(int id, int host, int input, int output, int rate, int size,
+            int flags, double[] settings, int[] gate, double[] gains);
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void CloseVacRoute(int id);
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void SetVacTX(int id);
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void SetVacRequested(int id, int enabled);
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void SetVacState(int tx, int second);
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int VacRouteStatsGroup(int id, int source, out int under, out int over, out double var,
+            out int ring, out int fill, out int drops, out int partner, int reset); // MW0LGE(ai) One row per live queue.
+
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int UpdateVacRoute(int id, int flags, double[] settings, int[] gate, double[] gains);
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int VacDriverStats(int id, out int under, out int over, int reset);
+
+        internal static VacLayout Layout { get { return _layout; } }
+        internal static int AutomaticTX { get { return _legacy_tx; } } // MW0LGE(ai) VAC signal flow preview.
+        internal static string Saved { get { return _saved; } }
+        internal static int AntiVoxMask(bool vac1, bool vac2)
+        {
+            int mask = 0;
+            for (int i = 0; i < Count; ++i)
+            {
+                VacCable cable = _layout.Cables[i];
+                if (cable == null || !(i == 0 ? vac1 : i == 1 ? vac2 : cable.Enabled)) continue;
+                if (_powered && _status[i] != "Running") continue;
+                if (!cable.Matrix) { mask |= i == 0 ? 3 : 4; continue; }
+                if (cable.Format != VacFormat.Audio || cable.Direction == VacDirection.Input ||
+                    (i == 0 && Audio.VACOutputIQ) || (i == 1 && Audio.VAC2OutputIQ)) continue;
+                if ((cable.Paths[6].When & VacGate.RX) != 0) mask |= 7;
+                for (int j = 0; j < 3; ++j)
+                    if ((cable.Paths[j].When & VacGate.RX) != 0) mask |= 1 << j;
+            }
+            return mask;
+        }
+
+        internal static bool NeedsTransmitPermission(int id)
+        {
+            var cable = _layout.Cables[id];
+            return cable != null && (id == _layout.TX || (id >= 2 && cable.Direction != VacDirection.Output) ||
+                (cable.Matrix && cable.Paths.Skip(3).Any(p => p.When != VacGate.Off)));
+        }
+
+        internal static void SetLegacyTX(int id)
+        {
+            cmaster.SetTXVAC(0, id);
+            _legacy_tx = id;
+        }
+
+        internal static bool Transmitting(Console console)
+        {
+            return Audio.MOX || (console != null && console.MOX);
+        }
+
+        // MW0LGE(ai) VOX is detected before mic gain/mute. Preserve the original automatic split rules.
+        internal static bool AllowVox(bool muted, bool vac1, bool vac2, bool mic_bypass)
+        {
+            if (!muted) return true;
+            int tx = _layout.TX;
+            if (tx == -1) tx = _legacy_tx;
+            if (tx < 0 || mic_bypass || Audio.VACBypass) return false;
+            return (tx == 0 ? vac1 : tx == 1 ? vac2 : Enabled(tx)) && _status[tx] == "Running";
+        }
+
+        internal static bool BypassApplies(bool legacy) { return _layout.TX == -1 ? legacy : _layout.TX >= 0; }
+        internal static bool UsesVac { get { return _layout.TX == -1 ? Audio.VACEnabled : _layout.TX >= 0; } }
+        internal static event Action Changed;
+        internal static bool Enabled(int id)
+        {
+            return id == 0 ? Audio.VACEnabled : id == 1 ? Audio.VAC2Enabled : _layout.Cables[id]?.Enabled == true;
+        }
+
+        internal static string Status(int id)
+        {
+            if (!Enabled(id)) return "Off";
+            if (!_powered) return "Standby";
+            return _status[id] ?? "Stopped";
+        }
+
+        private static string encode(object value) { return JsonConvert.SerializeObject(value); }
+        internal static T Copy<T>(T value) { return JsonConvert.DeserializeObject<T>(encode(value)); }
+
+        internal static void Load()
+        {
+            string entry = DB.GetVars("VacRouting").FirstOrDefault(v => v.StartsWith("Layout/"));
+            HasSession = entry != null;
+            restore(entry == null ? "" : entry.Substring(7), false);
+        }
+
+        internal static bool ChangesRouting(DataRow row)
+        {
+            return row.Table.Columns.Contains(Column) && row[Column].ToString() != _saved;
+        }
+
+        internal static void Profile(DataRow row)
+        {
+            if (row.Table.Columns.Contains(Column)) restore(row[Column].ToString(), true);
+        }
+
+        private static void restore(string json, bool save)
+        {
+            if (json == _saved) return;
+            try
+            {
+                VacLayout layout = String.IsNullOrEmpty(json) ? new VacLayout() :
+                    JsonConvert.DeserializeObject<VacLayout>(json, new JsonSerializerSettings { MaxDepth = 12 });
+                if (layout == null || !layout.Valid()) throw new JsonException();
+                Apply(layout, save);
+            }
+            catch (JsonException)
+            {
+                LogTool.AddLogEntry("Invalid VAC routing settings. Existing routing retained.");
+            }
+        }
+
+        // MW0LGE(ai) Select the input before radio data starts, open extra devices once it is flowing.
+        internal static void Prepare()
+        {
+            lock (Sync)
+            {
+                SetVacState(Audio.MOX ? 1 : 0, Audio.RX2Enabled ? 1 : 0);
+                SetVacTX(_layout.TX);
+                if (Audio.console != null) cmaster.CMSetTXAPanelGain1(WDSP.id(1, 0));
+            }
+        }
+
+        internal static void Power(bool on)
+        {
+            lock (Sync)
+            {
+                if (on == _powered) return;
+                _powered = on;
+                if (on) Prepare();
+                for (int i = 2; i < Count; ++i)
+                {
+                    if (_layout.Cables[i]?.Enabled != true) continue;
+                    if (on) start(i);
+                    else stop(i);
+                }
+                refreshAntiVox();
+            }
+            Changed?.Invoke();
+        }
+
+        private static void refreshAntiVox()
+        {
+            if (_powered && Audio.console != null) cmaster.CMSetAntiVoxSourceWhat();
+        }
+
+        internal static void LegacyStopped(int id)
+        {
+            _status[id] = null;
+        }
+
+        internal static void CheckDevices()
+        {
+            if (!_powered || !System.Threading.Monitor.TryEnter(Sync)) return;
+            try
+            {
+                bool changed = false;
+                for (int i = 0; i < Count; ++i)
+                {
+                    if (_status[i] != "Running" || VacDriverStats(i, out _, out _, 0) > 0) continue;
+                    if (i < 2) ivac.StopAudioIVAC(i);
+                    else stop(i);
+                    _status[i] = "Disconnected";
+                    LogTool.AddLogEntry("VAC" + (i + 1) + " stopped. Check the audio device and re-enable the cable.");
+                    changed = true;
+                }
+                if (changed) refreshAntiVox();
+            }
+            finally { System.Threading.Monitor.Exit(Sync); }
+        }
+
+        // Only PortAudio stream parameters require a driver restart.
+        private static bool sameStream(VacCable a, VacCable b)
+        {
+            return a.Direction == b.Direction && a.Host == b.Host && a.Rate == b.Rate && a.Block == b.Block &&
+                (a.Direction == VacDirection.Output || (a.Input == b.Input && a.PAIn == b.PAIn && a.ExclusiveIn == b.ExclusiveIn)) &&
+                (a.Direction == VacDirection.Input || (a.Output == b.Output && a.PAOut == b.PAOut && a.ExclusiveOut == b.ExclusiveOut));
+        }
+
+        internal static void Apply(VacLayout next, bool save = true)
+        {
+            lock (Sync)
+            {
+                if (!next.Valid()) throw new ArgumentException("Check VAC levels, latency, clock settings and TX source.");
+                // MW0LGE(ai) Keep old profiles usable if they contain a window that is too short.
+                for (int i = 2; i < Count; ++i) next.Cables[i]?.CheckClocks(true);
+                string json = encode(next);
+                var old = _layout;
+                _layout = next;
+                _saved = json == _default ? "" : json;
+                if (save)
+                {
+                    DB.SaveVars("VacRouting", new List<string> { "Layout/" + _saved });
+                    HasSession = true;
+                }
+                if (_powered)
+                {
+                    // Release all changing endpoints before acquiring any, including exclusive device swaps.
+                    var reopen = new bool[Count];
+                    var update = new bool[Count];
+                    for (int i = 0; i < Count; ++i)
+                    {
+                        var before = old.Cables[i];
+                        var after = next.Cables[i];
+                        if (encode(before) == encode(after)) continue;
+                        if (i < 2)
+                        {
+                            if (!Enabled(i) || (i == 0 ? Audio.VACOutputIQ : Audio.VAC2OutputIQ)) continue;
+                            if (before.Matrix == after.Matrix)
+                            {
+                                update[i] = after.Matrix && _status[i] == "Running";
+                                continue;
+                            }
+                            if (i == 0) Audio.EnableVAC1(false);
+                            else Audio.EnableVAC2(false);
+                            reopen[i] = true;
+                        }
+                        else if (before?.Enabled == true && after?.Enabled == true &&
+                                 _status[i] == "Running" && sameStream(before, after))
+                            update[i] = true;
+                        else
+                        {
+                            if (before?.Enabled == true) stop(i);
+                            reopen[i] = after?.Enabled == true;
+                        }
+                    }
+                    for (int i = 0; i < Count; ++i)
+                    {
+                        if (update[i])
+                        {
+                            if (i < 2) open(i, 0, 0, 0, 0, 0, 0, new double[22], true);
+                            else start(i, true);
+                        }
+                        if (!reopen[i]) continue;
+                        if (i == 0) Audio.EnableVAC1(true);
+                        else if (i == 1) Audio.EnableVAC2(true);
+                        else start(i);
+                    }
+                    SetVacTX(next.TX);
+                    if (old.TX != next.TX && Audio.console != null) cmaster.CMSetTXAPanelGain1(WDSP.id(1, 0));
+                    refreshAntiVox();
+                }
+            }
+            Changed?.Invoke();
+        }
+
+        internal static bool EnableOnUI(Console console, int id, bool? enabled)
+        {
+            if (console.IsDisposed || !console.IsHandleCreated || id < 0 || id >= Count) return false;
+            if (console.InvokeRequired)
+                return (bool)console.Invoke(new Func<bool>(() => EnableOnUI(console, id, enabled)));
+            if (Transmitting(console)) return false;
+            if (id >= 2) return Enable(id, enabled ?? !Enabled(id));
+            if (console.IsSetupFormNull) return false;
+            bool value = enabled ?? !Enabled(id);
+            if (id == 0) console.SetupForm.VACEnable = value;
+            else console.SetupForm.VAC2Enable = value;
+            return true;
+        }
+
+        internal static bool Enable(int id, bool enabled)
+        {
+            lock (Sync)
+            {
+                if (id < 2 || id >= Count || _layout.Cables[id] == null || Audio.MOX) return false;
+                if (Enabled(id) == enabled)
+                {
+                    if (_powered && enabled && _status[id] != "Running")
+                    {
+                        stop(id);
+                        start(id);
+                        refreshAntiVox();
+                        Changed?.Invoke();
+                    }
+                    return true;
+                }
+                var next = Copy(_layout);
+                next.Cables[id].Enabled = enabled;
+                Apply(next);
+                return true;
+            }
+        }
+
+        private static void stop(int id)
+        {
+            CloseVacRoute(id);
+            _status[id] = null;
+        }
+
+        private static int device(int host, string name, bool input, out double latency)
+        {
+            latency = 0;
+            int found = -1;
+            int count = PA19.PA_GetHostApiInfo(host).deviceCount;
+            for (int i = 0; i < count; ++i)
+            {
+                int index = PA19.PA_HostApiDeviceIndexToDeviceIndex(host, i);
+                if (index < 0) continue;
+                var dev = PA19.PA_GetDeviceInfo(index);
+                if (dev.name != name || (input ? dev.maxInputChannels < 1 : dev.maxOutputChannels < 2)) continue;
+                if (found >= 0) throw new InvalidOperationException("Duplicate device name");
+                found = i;
+                latency = input ? dev.defaultLowInputLatency : dev.defaultLowOutputLatency;
+            }
+            if (found < 0) throw new InvalidOperationException(input ? "Input unavailable" : "Output unavailable");
+            return found;
+        }
+
+        private static double latency(int ms, double fallback) { return ms < 0 ? fallback : ms / 1000.0; }
+        private static double scale(int db) { return Math.Pow(10.0, db / 20.0); }
+
+        private static void start(int id, bool update = false)
+        {
+            var cable = _layout.Cables[id];
+            try
+            {
+                // MW0LGE(ai) Live level and routing changes keep the device and its original defaults.
+                int host = -1, input = -1, output = -1;
+                if (!update)
+                {
+                    host = Audio.GetPAHosts().IndexOf(cable.Host);
+                    if (host < 0) throw new InvalidOperationException("Driver unavailable");
+                    _default_in[id] = _default_out[id] = 0;
+                    if (cable.Direction != VacDirection.Output) input = device(host, cable.Input, true, out _default_in[id]);
+                    if (cable.Direction != VacDirection.Input) output = device(host, cable.Output, false, out _default_out[id]);
+                }
+                double input_latency = _default_in[id], output_latency = _default_out[id];
+                var settings = new[] { latency(cable.InLatency, input_latency), latency(cable.OutLatency, output_latency),
+                    latency(cable.PAIn, input_latency), latency(cable.PAOut, output_latency), scale(cable.TXGain), scale(cable.RXGain) }
+                    .Concat(cable.OutClock.Values()).Concat(cable.InClock.Values()).ToArray();
+                int flags = (cable.ExclusiveIn ? 1 : 0) | (cable.ExclusiveOut ? 2 : 0) | (cable.Combine ? 4 : 0);
+                int result = open(id, host, input, output, cable.Rate, cable.Block, flags, settings, update);
+                if (result != 1) throw new InvalidOperationException(PA19.PA_GetErrorText(result) ?? "Device error");
+                _status[id] = "Running";
+            }
+            catch (InvalidOperationException ex)
+            {
+                _status[id] = ex.Message;
+                LogTool.AddLogEntry("VAC" + (id + 1) + " " + ex.Message);
+            }
+        }
+
+        internal static bool StartLegacy(int id, bool iq, double[] tuning)
+        {
+            int result = 1;
+            if (_layout.Cables[id].Matrix && !iq)
+            {
+                var settings = new double[22];
+                Array.Copy(tuning, 0, settings, 6, tuning.Length);
+                result = open(id, 0, 0, 0, 48000, 256, 0, settings);
+            }
+            if (result == 1) result = ivac.StartAudioIVAC(id);
+            if (result != 1) CloseVacRoute(id);
+            _status[id] = result == 1 ? "Running" : "Device error";
+            refreshAntiVox();
+            return result == 1;
+        }
+
+        private static int open(int id, int host, int input, int output, int rate, int size, int flags, double[] settings, bool update = false)
+        {
+            var cable = _layout.Cables[id];
+            int[] gates = new int[Sources.Length];
+            var gains = new double[Sources.Length * 2];
+            if (cable.Format == VacFormat.Audio)
+            {
+                for (int j = 0; j < cable.Paths.Length; ++j)
+                {
+                    var p = cable.Paths[j];
+                    gates[j] = (int)p.When | ((int)p.Channels << 8);
+                    double gain = scale(p.Gain);
+                    gains[2*j] = gain * Math.Min(1, 1 - p.Pan / 100.0);
+                    gains[2*j+1] = gain * Math.Min(1, 1 + p.Pan / 100.0);
+                }
+            }
+            else
+            {
+                int j = cable.Format == VacFormat.RX1_IQ ? 8 : 9;
+                gates[j] = 3;
+                gains[2*j] = 1;
+                gains[2*j+1] = cable.SwapIQ ? -1 : 1;
+            }
+            if (update) return UpdateVacRoute(id, flags, settings, gates, gains);
+            return OpenVacRoute(id, host, input, output, rate, size, flags, settings, gates, gains);
+        }
+    }
+}

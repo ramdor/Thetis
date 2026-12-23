@@ -523,6 +523,37 @@ namespace Midi2Cat.Data
         [CatCommandAttribute("APF Type Bi-Quad", ControlType.Button)] // [2.10.3.12]MW0LGE 
         APFType_biquad = 315,
 
+        // MW0LGE(ai) New IDs leave existing mappings intact.
+        [CatCommandAttribute("VAC 3 On Off", ControlType.Button, true)]
+        VAC3OnOff = 316,
+        [CatCommandAttribute("VAC 4 On Off", ControlType.Button, true)]
+        VAC4OnOff = 317,
+        [CatCommandAttribute("VAC 5 On Off", ControlType.Button, true)]
+        VAC5OnOff = 318,
+        [CatCommandAttribute("VAC 6 On Off", ControlType.Button, true)]
+        VAC6OnOff = 319,
+        [CatCommandAttribute("VAC 7 On Off", ControlType.Button, true)]
+        VAC7OnOff = 320,
+        [CatCommandAttribute("VAC 8 On Off", ControlType.Button, true)]
+        VAC8OnOff = 321,
+        [CatCommandAttribute("VAC 9 On Off", ControlType.Button, true)]
+        VAC9OnOff = 322,
+        [CatCommandAttribute("VAC 10 On Off", ControlType.Button, true)]
+        VAC10OnOff = 323,
+        [CatCommandAttribute("VAC 11 On Off", ControlType.Button, true)]
+        VAC11OnOff = 324,
+        [CatCommandAttribute("VAC 12 On Off", ControlType.Button, true)]
+        VAC12OnOff = 325,
+        [CatCommandAttribute("VAC 13 On Off", ControlType.Button, true)]
+        VAC13OnOff = 326,
+        [CatCommandAttribute("VAC 14 On Off", ControlType.Button, true)]
+        VAC14OnOff = 327,
+        [CatCommandAttribute("VAC 15 On Off", ControlType.Button, true)]
+        VAC15OnOff = 328,
+        [CatCommandAttribute("VAC 16 On Off", ControlType.Button, true)]
+        VAC16OnOff = 329,
+
+
         [CatCommandAttribute("Toggle Wheel to VFOA/VFOB ", ControlType.Button)]  //-W2PA Added a toggle between A/B for main wheel 
         ToggleVFOWheel = 700
     }

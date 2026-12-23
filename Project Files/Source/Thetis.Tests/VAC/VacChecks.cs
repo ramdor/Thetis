@@ -1,0 +1,371 @@
+// MW0LGE(ai) Exercise the built application without starting Thetis, PortAudio or a radio.
+using System;
+using System.Data;
+using System.Reflection;
+using System.Windows.Forms;
+
+internal static class VacChecks
+{
+    private const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+    private static Assembly _app;
+
+    private static Type type(string name) { return _app.GetType("Thetis." + name, true); }
+    private static object call(object obj, string name, params object[] args)
+    {
+        return (obj as Type ?? obj.GetType()).GetMethod(name, flags).Invoke(obj is Type ? null : obj, args);
+    }
+
+    private static object get(object obj, string name) { return obj.GetType().GetProperty(name, flags).GetValue(obj, null); }
+    private static void set(object obj, string name, object value)
+    {
+        var prop = obj.GetType().GetProperty(name, flags);
+        if (prop.PropertyType.IsEnum) value = Enum.ToObject(prop.PropertyType, value);
+        prop.SetValue(obj, value, null);
+    }
+
+    private static void check(bool result, string test)
+    {
+        if (!result) throw new Exception(test);
+    }
+
+    private static DataSet database(string layout)
+    {
+        var data = new DataSet("Data");
+        var table = data.Tables.Add(layout == null ? "Other" : "VacRouting");
+        table.Columns.Add("Key");
+        table.Columns.Add("Value");
+        table.Rows.Add("Layout", layout ?? "");
+        return data;
+    }
+
+    private static void imports()
+    {
+        var db = type("DB");
+        var ds = db.GetField("ds", flags);
+        foreach (var incoming in new[] { "imported", "", null })
+        {
+            ds.SetValue(null, database("local"));
+            database(incoming).WriteXml("input.xml", XmlWriteMode.WriteSchema);
+            check((bool)call(db, "ImportAndMergeDatabase", "input.xml", null, true), "DB import");
+            var result = ((DataSet)ds.GetValue(null)).Tables["VacRouting"];
+            check(result.Rows.Count == 1 && (string)result.Rows[0]["Value"] == (incoming ?? "local"), "DB layout");
+        }
+    }
+
+    // MW0LGE(ai) Migrate customised, sparse profiles without sharing values or altering the factory preset.
+    private static void profileMigration()
+    {
+        var db = type("DB");
+        var ds = db.GetField("ds", flags);
+        var data = new DataSet("Data");
+        ds.SetValue(null, data);
+        call(db, "AddTXProfileTable", "TXProfile", false);
+        call(db, "AddTXProfileTable", "TXProfileDef", true);
+        var old = new DataSet("Data");
+        var table = old.Tables.Add("TXProfile");
+        table.Columns.Add("Name");
+        table.Columns.Add("MicGain", typeof(int));
+        table.Columns.Add("FMMicGain", typeof(int));
+        table.Columns.Add("VAC_Routing");
+        table.Columns.Add("TXParaEQData");
+        table.Columns.Add("CFCParaEQData");
+        table.Rows.Add("Default", 7, 9, "layout", "eq", "cfc");
+        table.Rows.Add("Bob's SSB", DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value);
+        old.WriteXml("profiles.xml", XmlWriteMode.WriteSchema);
+        check((bool)call(db, "ImportAndMergeDatabase", "profiles.xml", null, true), "profile migration");
+        data = (DataSet)ds.GetValue(null);
+        var first = data.Tables["TXProfile"].Select("Name = 'Default'")[0];
+        var next = data.Tables["TXProfile"].Select("Name = 'Bob''s SSB'")[0];
+        var preset = data.Tables["TXProfileDef"].Select("Name = 'Default'")[0];
+        check((int)first["MicGain"] == 7 && (int)first["FMMicGain"] == 9, "custom Default");
+        check((string)first["VAC_Routing"] == "layout" && (string)first["TXParaEQData"] == "eq" &&
+              (string)first["CFCParaEQData"] == "cfc", "profile routing and curves");
+        check((int)preset["MicGain"] != 7 && (bool)next["EQUseLegacy"] && (bool)next["CFCUseLegacy"], "factory defaults");
+        foreach (DataColumn column in data.Tables["TXProfile"].Columns)
+            if (column.ColumnName != "Name") check(Equals(next[column], preset[column.ColumnName]), "profile leak " + column.ColumnName);
+        check(!(bool)call(db, "NeedsTXProfileUpgrade"), "current schema");
+        data.Tables["TXProfileDef"].Columns.Remove("CFCUseLegacy");
+        check((bool)call(db, "NeedsTXProfileUpgrade"), "early 2.10.4 schema");
+    }
+
+    private static void routing()
+    {
+        var router = type("VacRouter");
+        string[] status = (string[])router.GetField("_status", flags).GetValue(null);
+        for (int id = 0; id < 2; ++id)
+        {
+            router.GetField("_legacy_tx", flags).SetValue(null, id);
+            status[1 - id] = "Running";
+            foreach (string state in new[] { "Running", "Disconnected", "Device error", null })
+            {
+                status[id] = state;
+                check((bool)call(router, "AllowVox", true, true, true, false) == (state == "Running"), "automatic VOX");
+                check(!(bool)call(router, "AllowVox", true, id != 0, id != 1, false), "inactive VOX");
+                check(!(bool)call(router, "AllowVox", true, true, true, true), "mic bypass");
+            }
+
+            object source = call(type("VacCable"), "Create", id);
+            set(((Array)get(source, "Paths")).GetValue(4), "When", 3);
+            foreach (bool custom in new[] { false, true })
+            {
+                set(source, "Matrix", custom);
+                object copy = call(source, "Duplicate", id, 3, 50);
+                var paths = (Array)get(copy, "Paths");
+                check(!(bool)get(copy, "Enabled") && (bool)get(copy, "Matrix"), "duplicate state");
+                check((int)get(paths.GetValue(4), "When") == (custom ? 3 : 0), "dormant microphone");
+                check((int)get(paths.GetValue(id == 0 ? 0 : 2), "When") != 0, "receiver retained");
+            }
+        }
+    }
+
+    private static void profiles()
+    {
+        var audio = type("Audio");
+        var router = type("VacRouter");
+        var table = new DataTable();
+        var row = table.Rows.Add();
+        check(!(bool)call(router, "ChangesRouting", row), "pre-routing profile");
+        table.Columns.Add("VAC_Routing");
+        check(!(bool)call(router, "ChangesRouting", row), "empty routing");
+        row[0] = "changed";
+        check((bool)call(router, "ChangesRouting", row), "changed routing");
+        audio.GetField("rx2_enabled", flags).SetValue(null, true);
+        // MW0LGE(ai) The current RX volume must never set the copied TX monitor level.
+        foreach (int tx_af in new[] { 0, 20, 80 })
+        foreach (double rx_af in new[] { 0.0, .2, .8 })
+        foreach (bool split in new[] { false, true })
+        foreach (bool mon in new[] { false, true })
+        {
+            audio.GetField("monitor_volume", flags).SetValue(null, rx_af);
+            audio.GetField("vfob_tx", flags).SetValue(null, split);
+            audio.GetField("mon", flags).SetValue(null, mon);
+            for (int id = 0; id < 2; ++id)
+            {
+                object copy = call(call(type("VacCable"), "Create", id), "Duplicate", id, 3, tx_af);
+                var paths = (Array)get(copy, "Paths");
+                int expected = split == (id == 1) ? 1 : 3;
+                check((int)get(paths.GetValue(id == 0 ? 0 : 2), "When") == expected, "split RX");
+                if (id == 0) check((int)get(paths.GetValue(1), "When") == expected, "split sub");
+                object monitor = paths.GetValue(3);
+                bool audible = mon && id == 0 && tx_af != 0;
+                check((int)get(monitor, "When") == (audible ? 3 : 0), "MON");
+                if (audible) check((int)get(monitor, "Gain") == (tx_af == 20 ? -14 : -2), "TX MON level");
+            }
+        }
+        foreach (bool tx in new[] { true, false })
+        {
+            audio.GetField("mox", flags).SetValue(null, tx);
+            check((bool)call(router, "Transmitting", (object)null) == tx, "transmit guard");
+        }
+    }
+
+    // MW0LGE(ai) Use the real Setup comparisons without constructing a console or opening any device.
+    private static void profileControls()
+    {
+        Type setup = type("Setup"), db = type("DB");
+        var form = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(setup);
+        GC.SuppressFinalize(form);
+        const string controls =
+            "chkVAC1_Force2 chkVAC1_Force chkVAC2_Force2 chkVAC2_Force chkSwapIQVac1 chkSwapIQVac2 " +
+            "chkAudioEnableVAC chkAudioVACAutoEnable udAudioVACGainRX udAudioVACGainTX chkAudio2Stereo " +
+            "comboAudioSampleRate2 comboAudioBuffer2 chkAudioIQtoVAC chkAudioCorrectIQ chkVACAllowBypass " +
+            "chkVACCombine chkAudioLatencyManual2 udAudioLatency2 chkAudioLatencyManual2_Out " +
+            "udAudioLatency2_Out chkAudioLatencyPAInManual udAudioLatencyPAIn chkAudioLatencyPAOutManual " +
+            "udAudioLatencyPAOut comboAudioDriver2 comboAudioInput2 comboAudioOutput2 chkVAC1ExclusiveIn " +
+            "chkVAC1ExclusiveOut chkVAC2Enable chkVAC2AutoEnable udVAC2GainRX udVAC2GainTX chkAudioStereo3 " +
+            "comboAudioSampleRate3 comboAudioBuffer3 chkVAC2DirectIQ chkVAC2DirectIQCal chkVAC2Combine " +
+            "chkVAC2LatencyManual udVAC2Latency chkVAC2LatencyOutManual udVAC2LatencyOut " +
+            "chkVAC2LatencyPAInManual udVAC2LatencyPAIn chkVAC2LatencyPAOutManual udVAC2LatencyPAOut " +
+            "comboAudioDriver3 comboAudioInput3 comboAudioOutput3 chkVAC2ExclusiveIn chkVAC2ExclusiveOut";
+        foreach (string name in controls.Split(' '))
+        {
+            var field = setup.GetField(name, flags);
+            field.SetValue(form, Activator.CreateInstance(field.FieldType));
+        }
+        var data = new DataSet();
+        db.GetField("ds", flags).SetValue(null, data);
+        call(db, "AddTXProfileTable", "TXProfile", false);
+        var row = data.Tables["TXProfile"].NewRow();
+        foreach (DataColumn column in row.Table.Columns)
+        {
+            if (column.DataType == typeof(string)) row[column] = "";
+            else if (column.DataType == typeof(bool)) row[column] = false;
+            else if (column.DataType == typeof(int)) row[column] = 0;
+        }
+        check(!(bool)call(form, "vacProfileChanged", row), "unchanged profile");
+        int tested = 0;
+        foreach (DataColumn column in row.Table.Columns)
+        {
+            string name = column.ColumnName;
+            if (!name.StartsWith("VAC1_") && !name.StartsWith("VAC2_") && name != "VAC_Routing") continue;
+            object initial = row[column];
+            if (initial is bool) row[column] = true;
+            else if (initial is int) row[column] = 1;
+            else row[column] = "changed";
+            check((bool)call(form, "vacProfileChanged", row), name + " transmit/permission guard");
+            row[column] = initial;
+            ++tested;
+        }
+        foreach (string name in controls.Split(' ')) ((IDisposable)setup.GetField(name, flags).GetValue(form)).Dispose();
+        check(tested == 54, "VAC profile coverage");
+        Console.WriteLine(tested + " individual VAC profile checks passed");
+    }
+
+    private static void clocks()
+    {
+        var router = type("VacRouter");
+        object cable = call(type("VacCable"), "Create", 2);
+        set(cable, "Direction", 2);
+        foreach (int rate in (int[])router.GetField("Rates", flags).GetValue(null))
+        foreach (int block in (int[])router.GetField("Blocks", flags).GetValue(null))
+        {
+            set(cable, "Rate", rate);
+            set(cable, "Block", block);
+            foreach (string field in new[] { "InClock", "OutClock" })
+            {
+                object clock = get(cable, field);
+                set(clock, "FFMin", 256);
+                set(clock, "FFMax", 256);
+            }
+            double ratio = 750.0 * block / rate;
+            double limit = 1.05 * Math.Max(ratio, 1.0 / ratio);
+            check((bool)call(cable, "CheckClocks", false) == (limit < 256), "editor guard");
+            call(cable, "CheckClocks", true);
+            check((bool)call(cable, "Valid", 2), "profile repair");
+            foreach (string field in new[] { "InClock", "OutClock" })
+            {
+                object clock = get(cable, field);
+                check((int)get(clock, "FFMin") > limit && (int)get(clock, "FFMax") > limit, "clock period");
+            }
+        }
+    }
+
+    // MW0LGE(ai) Exercise the real dropdown commit and formatting path without showing the dialog.
+    private static void sourceEditor()
+    {
+        var editor = type("VacEditor");
+        object cable = call(type("VacCable"), "Create", 2);
+        using (var host = new Panel())
+        using (var form = (Form)Activator.CreateInstance(editor, flags, null, new object[] { 2, cable, false }, null))
+        {
+            var grid = (DataGridView)editor.GetField("_paths", flags).GetValue(form);
+            var tabs = (TabControl)editor.GetField("_tabs", flags).GetValue(form);
+            grid.DataError += (sender, e) => { e.ThrowException = true; };
+            tabs.SelectedIndex = 1;
+            form.TopLevel = false;
+            host.Controls.Add(form);
+            host.CreateControl();
+            form.Visible = true;
+            foreach (int col in new[] { 1, 4 })
+            {
+                var values = Enum.GetValues(type(col == 1 ? "VacGate" : "VacChannels"));
+                for (int i = 1; i <= values.Length; ++i)
+                {
+                    var cell = grid.Rows[2].Cells[col];
+                    grid.CurrentCell = cell;
+                    check(grid.IsCurrentCellInEditMode || grid.BeginEdit(true), "start RX2 edit");
+                    var combo = (ComboBox)grid.EditingControl;
+                    object choice = values.GetValue(i % values.Length);
+                    combo.SelectedItem = choice;
+                    grid.NotifyCurrentCellDirty(true);
+                    check(grid.EndEdit(), "commit RX2 " + choice);
+                    grid.CurrentCell = grid.Rows[2].Cells[2];
+                    check(choice.Equals(cell.Value) && choice.ToString() == (string)cell.FormattedValue, "RX2 " + choice);
+                }
+            }
+            // MW0LGE(ai) Changing tabs must preview the last edit without applying it to the cable.
+            grid.CurrentCell = grid.Rows[5].Cells[1];
+            check(grid.IsCurrentCellInEditMode || grid.BeginEdit(true), "start TX input edit");
+            ((ComboBox)grid.EditingControl).SelectedItem = Enum.Parse(type("VacGate"), "Both");
+            grid.NotifyCurrentCellDirty(true);
+            tabs.SelectedIndex = 2;
+            check(tabs.SelectedTab.Text == "Signal flow" && (int)call(form, "flowGate", 0) == 1 &&
+                (int)call(form, "flowGate", 5) == 3, "RX1 on receive plus selected input on both");
+            check((int)get(((Array)get(cable, "Paths")).GetValue(5), "When") == 0, "preview left the cable unchanged");
+
+            ((ComboBox)editor.GetField("_format", flags).GetValue(form)).SelectedIndex = 2;
+            check((int)call(form, "flowGate", 9) == 3 && (int)call(form, "flowGate", 5) == 0, "IQ overrides the audio mix");
+            ((ComboBox)editor.GetField("_direction", flags).GetValue(form)).SelectedIndex = 1;
+            check((int)call(form, "flowGate", 9) == 0, "input only has no output");
+        }
+        Console.WriteLine("VAC3 source dropdown edits and signal flow previews passed");
+    }
+
+    // MW0LGE(ai) Round-trip old RX and Both monitor routes through the real editor without a live radio.
+    private static void sourceSettings()
+    {
+        var router = type("VacRouter");
+        var editor = type("VacEditor");
+        foreach (int id in new[] { 0, 1, 2 })
+        foreach (object gate in Enum.GetValues(type("VacGate")))
+        {
+            object cable = call(type("VacCable"), "Create", id);
+            var paths = (Array)get(cable, "Paths");
+            object monitor = paths.GetValue(3);
+            set(monitor, "When", (int)gate);
+            set(monitor, "Gain", -7);
+            set(monitor, "Pan", 25);
+            set(monitor, "Channels", 4);
+            if (id == 1) set(cable, "Matrix", true);
+            string before = (string)call(router, "encode", cable);
+            using (var form = (Form)Activator.CreateInstance(editor, flags, null, new object[] { id, cable, false }, null))
+            {
+                var grid = (DataGridView)editor.GetField("_paths", flags).GetValue(form);
+                grid.DataError += (sender, e) => { e.ThrowException = true; };
+                ((TabControl)editor.GetField("_tabs", flags).GetValue(form)).SelectedIndex = id < 2 ? 0 : 1;
+                grid.CreateControl();
+                check(grid.Columns[1].HeaderText == "Active during" && grid.Columns[5].ReadOnly, "routing headings");
+                foreach (DataGridViewRow row in grid.Rows)
+                {
+                    var cell = (DataGridViewComboBoxCell)row.Cells[1];
+                    check(row.Cells[0].ToolTipText.Length > 0, "source help " + row.Index);
+                    foreach (object choice in Enum.GetValues(type("VacGate")))
+                    {
+                        bool allowed = row.Index != 3 || choice.Equals(gate) || (int)choice == 0 || (int)choice == 2;
+                        check((Array.IndexOf((Array)cell.DataSource, choice) >= 0) == allowed, "source choices " + row.Index + " " + choice);
+                    }
+                }
+                var saved = grid.Rows[3].Cells[1];
+                check((string)saved.FormattedValue == gate.ToString(), "saved monitor choice");
+                if (id != 0)
+                {
+                    grid.CurrentCell = saved;
+                    check(grid.IsCurrentCellInEditMode || grid.BeginEdit(true), "edit monitor");
+                    check(gate.Equals(((ComboBox)grid.EditingControl).SelectedItem), "monitor dropdown " + gate);
+                    foreach (int value in new[] { 2, 0, (int)gate })
+                    {
+                        var choice = Enum.ToObject(type("VacGate"), value);
+                        ((ComboBox)grid.EditingControl).SelectedItem = choice;
+                        grid.NotifyCurrentCellDirty(true);
+                        check(grid.CommitEdit(DataGridViewDataErrorContexts.Commit) && choice.Equals(saved.Value), "monitor " + choice);
+                    }
+                    check(grid.EndEdit(), "commit monitor");
+                }
+                call(form, "save");
+                check(form.DialogResult == DialogResult.OK && before == (string)call(router, "encode", cable),
+                    "unchanged cable " + id + " monitor " + gate);
+            }
+        }
+        Console.WriteLine("VAC1/2/3 source choices, tooltips and all saved monitor settings passed");
+    }
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        try
+        {
+            _app = Assembly.LoadFrom(args[0]);
+            imports();
+            profileMigration();
+            routing();
+            profiles();
+            profileControls();
+            clocks();
+            sourceEditor();
+            sourceSettings();
+            Console.WriteLine("DB merge, legacy VOX, profile guard, split, MON, dormant routes and all clock combinations passed");
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+}

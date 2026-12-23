@@ -3594,6 +3594,28 @@ namespace Thetis
             return CmdState.NoChange;
         }
 
+        // MW0LGE(ai) These methods are looked up by name by Midi2Cat.
+        private CmdState toggleVac(int id, int msg)
+        {
+            if (msg != 127 || !VacRouter.EnableOnUI(console, id, null)) return CmdState.NoChange;
+            return VacRouter.Enabled(id) ? CmdState.On : CmdState.Off;
+        }
+
+        public CmdState VAC3OnOff(int msg, MidiDevice device) { return toggleVac(2, msg); }
+        public CmdState VAC4OnOff(int msg, MidiDevice device) { return toggleVac(3, msg); }
+        public CmdState VAC5OnOff(int msg, MidiDevice device) { return toggleVac(4, msg); }
+        public CmdState VAC6OnOff(int msg, MidiDevice device) { return toggleVac(5, msg); }
+        public CmdState VAC7OnOff(int msg, MidiDevice device) { return toggleVac(6, msg); }
+        public CmdState VAC8OnOff(int msg, MidiDevice device) { return toggleVac(7, msg); }
+        public CmdState VAC9OnOff(int msg, MidiDevice device) { return toggleVac(8, msg); }
+        public CmdState VAC10OnOff(int msg, MidiDevice device) { return toggleVac(9, msg); }
+        public CmdState VAC11OnOff(int msg, MidiDevice device) { return toggleVac(10, msg); }
+        public CmdState VAC12OnOff(int msg, MidiDevice device) { return toggleVac(11, msg); }
+        public CmdState VAC13OnOff(int msg, MidiDevice device) { return toggleVac(12, msg); }
+        public CmdState VAC14OnOff(int msg, MidiDevice device) { return toggleVac(13, msg); }
+        public CmdState VAC15OnOff(int msg, MidiDevice device) { return toggleVac(14, msg); }
+        public CmdState VAC16OnOff(int msg, MidiDevice device) { return toggleVac(15, msg); }
+
         public void IQtoVAC(int msg, MidiDevice device)
         {
             if (msg == 127)

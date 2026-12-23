@@ -4043,6 +4043,7 @@ namespace Thetis
                     }
                     //
 
+                    ImdBox imd_box = default; // MW0LGE(ai) Only keep RX1 readings for this frame.
                     if (!split_display)
                     {
                         m_nRX1DisplayHeight = displayTargetHeight;
@@ -4053,7 +4054,7 @@ namespace Thetis
                                 DrawSpectrumDX2D(1, displayTargetWidth, m_nRX1DisplayHeight, false);
                                 break;
                             case DisplayMode.PANADAPTER:
-                                DrawPanadapterDX2D(0, displayTargetWidth, m_nRX1DisplayHeight, 1, false);
+                                imd_box = DrawPanadapterDX2D(0, displayTargetWidth, m_nRX1DisplayHeight, 1, false);
                                 if (_showTCISpots) drawSpots(1, 0, displayTargetWidth, false);
                                 break;
                             case DisplayMode.SCOPE:
@@ -4080,7 +4081,7 @@ namespace Thetis
                                 {
                                     m_nRX1DisplayHeight = (int)(displayTargetHeight * m_fPanafallSplitPerc);
                                     split_display = PanafallSplitBarPos <= (displayTargetHeight / 2); // add more granularity, TODO change based on avaialble height
-                                    DrawPanadapterDX2D(0, displayTargetWidth, m_nRX1DisplayHeight, 1, false);
+                                    imd_box = DrawPanadapterDX2D(0, displayTargetWidth, m_nRX1DisplayHeight, 1, false);
                                     DrawWaterfallDX2D(PanafallSplitBarPos, displayTargetWidth, displayTargetHeight - m_nRX1DisplayHeight, 1, true);
                                     if (_showTCISpots) drawSpots(1, 0, displayTargetWidth, false);
                                     split_display = false;
@@ -4091,7 +4092,7 @@ namespace Thetis
                                 {
                                     m_nRX1DisplayHeight = displayTargetHeight / 2;
                                     split_display = true;
-                                    DrawPanadapterDX2D(0, displayTargetWidth, m_nRX1DisplayHeight, 1, false);
+                                    imd_box = DrawPanadapterDX2D(0, displayTargetWidth, m_nRX1DisplayHeight, 1, false);
                                     DrawScopeDX2D(displayTargetWidth, m_nRX1DisplayHeight, true);
                                     if (_showTCISpots) drawSpots(1, 0, displayTargetWidth, false);
                                     split_display = false;
@@ -4131,7 +4132,7 @@ namespace Thetis
                                 DrawPhase2DX2D(displayTargetWidth, m_nRX1DisplayHeight, false);
                                 break;
                             case DisplayMode.PANADAPTER:
-                                DrawPanadapterDX2D(0, displayTargetWidth, m_nRX1DisplayHeight, 1, false);
+                                imd_box = DrawPanadapterDX2D(0, displayTargetWidth, m_nRX1DisplayHeight, 1, false);
                                 if (_showTCISpots) drawSpots(1, 0, displayTargetWidth, false);
                                 break;
                             case DisplayMode.WATERFALL:
@@ -4143,7 +4144,7 @@ namespace Thetis
                                 break;
                             case DisplayMode.PANAFALL:
                                 m_nRX1DisplayHeight = displayTargetHeight / 4;
-                                DrawPanadapterDX2D(0, displayTargetWidth, m_nRX1DisplayHeight, 1, false);
+                                imd_box = DrawPanadapterDX2D(0, displayTargetWidth, m_nRX1DisplayHeight, 1, false);
                                 DrawWaterfallDX2D(m_nRX1DisplayHeight, displayTargetWidth, m_nRX1DisplayHeight, 1, true);
                                 if (_showTCISpots) drawSpots(1, 0, displayTargetWidth, false);
                                 break;
@@ -4237,6 +4238,9 @@ namespace Thetis
 #if SNOWFALL
                     if(_snowFall) letItSnow();
 #endif
+
+                    // MW0LGE(ai) Paint outside the panadapter clip, over the splitter and waterfall.
+                    if (imd_box.Readings != null) drawImdBox(imd_box);
 
                     // undo the translate
                     _d2dRenderTarget.Transform = Matrix3x2.Identity;
@@ -4951,7 +4955,6 @@ namespace Thetis
 
         // ExponentialMovingAverage previous values for 2tone calcs
         private static float _ema_dbc = -999; //used as the init state
-        private static int _two_tone_readings_X_offset = 50;
 
         private static float _ema_f0l;
         private static float _ema_f0u;
@@ -4973,8 +4976,15 @@ namespace Thetis
         private static float _ema_oip5;
         //
 
-        unsafe static private bool DrawPanadapterDX2D(int nVerticalShift, int W, int H, int rx, bool bottom)
+        private struct ImdBox
         {
+            public int LeftLimit;
+            public string Readings, Levels, Relative, Frequencies;
+        }
+
+        unsafe static private ImdBox DrawPanadapterDX2D(int nVerticalShift, int W, int H, int rx, bool bottom)
+        {
+            ImdBox imd_box = default;
             //if (grid_control) //[2.10.3.9]MW0LGE raw grid control option now just turns off the grid, all other elements are shown
             //{
                 int centre_x = drawPanadapterAndWaterfallGridDX2D(nVerticalShift, W, H, rx, bottom, out long left_edge, out long right_edge, false);
@@ -5523,15 +5533,6 @@ namespace Thetis
 
                         if (sorted.Length >= 2)
                         {
-                            // the box
-                            RoundedRectangle rr = new RoundedRectangle();
-                            rr.Rect = new RectangleF(_two_tone_readings_X_offset, 50, 260, 180);
-                            rr.RadiusX = 14f;
-                            rr.RadiusY = 14f;
-                            _d2dRenderTarget.FillRoundedRectangle(rr, m_bDX2_m_bHightlightNumberScale);
-                            _d2dRenderTarget.DrawRoundedRectangle(rr, m_bDX2_m_bHightlightNumbers);
-                            //
-
                             int pixel_diff = Math.Abs(sorted[0].X - sorted[1].X);
                             if (pixel_diff > 10)
                             {
@@ -5586,9 +5587,6 @@ namespace Thetis
                                     float imd5dBc = dbc_min - imd5max;
                                     float oip3 = dbc_min + (imd3dBc / 2f);
                                     float oip5 = dbc_min + (imd5dBc / 2f);
-
-                                    _two_tone_readings_X_offset = imd5L_X - (int)(rr.Rect.Right - rr.Rect.Left) - pixel_diff;
-                                    if (_two_tone_readings_X_offset < 50) _two_tone_readings_X_offset = 50;
 
                                     //ExponentialMovingAverage
                                     //previous = alpha * newValue + (1 - alpha) * previous;
@@ -5654,7 +5652,7 @@ namespace Thetis
                                     float worst_imd5 = -_ema_imd5dBc;
 
                                     string readings =
-                                        "    f0 L\n" +
+                                        "\n    f0 L\n" +
                                         "    f0 U\n" +
                                         "IMD3 L\n" +
                                         "IMD3 U\n" +
@@ -5665,7 +5663,7 @@ namespace Thetis
                                         "        OIP3\n" +
                                         "        OIP5";
 
-                                    string val1 =
+                                    string val1 = "dBm\n" +
                                         _ema_f0l.ToString("f2") + "\n" +
                                         _ema_f0u.ToString("f2") + "\n" +
                                         _ema_imd3l.ToString("f2") + "\n" +
@@ -5677,7 +5675,7 @@ namespace Thetis
                                         "    " + _ema_oip3.ToString("f2") + " dB\n" +
                                         "    " + _ema_oip5.ToString("f2") + " dB";
 
-                                    string val2 =
+                                    string val2 = "dBc\n" +
                                         f0l.ToString("f2") + "\n" +
                                         f0u.ToString("f2") + "\n" +
                                         imd3l.ToString("f2") + "\n" +
@@ -5685,32 +5683,32 @@ namespace Thetis
                                         imd5l.ToString("f2") + "\n" +
                                         imd5u.ToString("f2");
 
-                                    string val3 =
+                                    string val3 = "Frequency\n" +
                                         (_ema_f0l_freq * 1e-6).ToString("f6") + " MHz\n" +
                                         (_ema_f0h_freq * 1e-6).ToString("f6") + " MHz\n" +
                                         (_ema_imd3l_freq * 1e-6).ToString("f6") + " MHz\n" +
                                         (_ema_imd3h_freq * 1e-6).ToString("f6") + " MHz\n" +
                                         (_ema_imd5l_freq * 1e-6).ToString("f6") + " MHz\n" +
-                                        (_ema_imd5h_freq * 1e-6).ToString("f6") + " MHz\n\n\n" +
+                                        (_ema_imd5h_freq * 1e-6).ToString("f6") + " MHz\n\n  f0 diff\n" +
                                         "  " + diff.ToString("F3") + " kHz";
 
-                                    _d2dRenderTarget.DrawText("dBm        dBc           frequency", fontDX2d_callout, new RectangleF(_two_tone_readings_X_offset + 70, 54, 200, 120), m_bDX2_PeakBlobText, DrawTextOptions.None);
-                                    _d2dRenderTarget.DrawText(readings, fontDX2d_callout, new RectangleF(_two_tone_readings_X_offset + 10, 70, 200, 120), m_bDX2_PeakBlobText, DrawTextOptions.None);
-                                    _d2dRenderTarget.DrawText(val1, fontDX2d_callout, new RectangleF(_two_tone_readings_X_offset + 64, 70, 200, 120), m_bDX2_PeakBlobText, DrawTextOptions.None);
-                                    _d2dRenderTarget.DrawText(val2, fontDX2d_callout, new RectangleF(_two_tone_readings_X_offset + 114, 70, 200, 120), m_bDX2_PeakBlobText, DrawTextOptions.None);
-                                    _d2dRenderTarget.DrawText(val3, fontDX2d_callout, new RectangleF(_two_tone_readings_X_offset + 170, 70, 200, 120), m_bDX2_PeakBlobText, DrawTextOptions.None);
-                                    _d2dRenderTarget.DrawText("f0 diff", fontDX2d_callout, new RectangleF(_two_tone_readings_X_offset + 190, 166, 200, 120), m_bDX2_PeakBlobText, DrawTextOptions.None);
+                                    imd_box = new ImdBox
+                                    {
+                                        LeftLimit = imd5L_X - pixel_diff,
+                                        Readings = readings,
+                                        Levels = val1,
+                                        Relative = val2,
+                                        Frequencies = val3
+                                    };
                                 }
                                 else
                                 {
-                                    _two_tone_readings_X_offset = 50;
-                                    _d2dRenderTarget.DrawText("Peaks not found !\n\nEnsure that IMD3 lower/upper and\nIMD5 lower/upper are in the display.\n\nTry changing FFT windowing method.", fontDX2d_callout, new RectangleF(_two_tone_readings_X_offset + 10, 54, 200, 120), m_bDX2_PeakBlobText, DrawTextOptions.None);
+                                    imd_box.Readings = "Peaks not found!\n\nEnsure that IMD3 lower/upper and\nIMD5 lower/upper are in the display.\n\nTry changing FFT windowing method.";
                                 }
                             }
                             else
                             {
-                                _two_tone_readings_X_offset = 50;
-                                _d2dRenderTarget.DrawText("Peaks not found !\n\nTry increasing zoom and/or\nchanging sample rate.\n\nFundamental peak separation needs to be increased.\n\nTry changing FFT windowing method.", fontDX2d_callout, new RectangleF(_two_tone_readings_X_offset + 10, 54, 200, 120), m_bDX2_PeakBlobText, DrawTextOptions.None);
+                                imd_box.Readings = "Peaks not found!\n\nTry increasing zoom and/or\nchanging sample rate.\n\nFundamental peak separation\nneeds to be increased.\n\nTry changing FFT windowing method.";
                             }
                         }
                     }
@@ -5726,8 +5724,90 @@ namespace Thetis
                 max_x = local_max_x;
             }            
 
-            return true;
+            return imd_box;
         }
+
+        // MW0LGE(ai) The two-tone test reads RX1 panadapter pixels in duplex, even during TX.
+        private static readonly string[] _imd_windows =
+            { "Rectangular", "Blackman-Harris 4T", "Hann", "Flat-Top", "Hamming", "Kaiser", "Blackman-Harris 7T" };
+        private static readonly string[] _imd_detectors = { "Peak", "Rosenfell", "Average", "Sample", "RMS" };
+        private static readonly string[] _imd_averages = { "Off", "Recursive", "Time Window", "Log Recursive" };
+
+        // MW0LGE(ai) Use the TX forward meter's measured source. The exciter reports mW.
+        private static string imdRadioPower()
+        {
+            if (console == null) return "Unavailable";
+            HPSDRModel model = HardwareSpecific.Model;
+            bool exciter = !(console.AlexPresent || console.ApolloPresent) ||
+                (model == HPSDRModel.ANAN8000D && console.TXXVTRIndex >= 0);
+            float power = exciter ? console.drivepwr : console.calfwdpower;
+            if (power < 0 || float.IsNaN(power) || float.IsInfinity(power)) return "Unavailable";
+
+            // MW0LGE(ai) Use the short radio name in the IMD information list.
+            string reading = $"{power:000.0} {(exciter ? "mW" : "W")}";
+            if (model <= HPSDRModel.FIRST || model >= HPSDRModel.LAST) return reading;
+            string name = model == HPSDRModel.HPSDR || model == HPSDRModel.ORIONMKII
+                ? model.ToString() : HardwareSpecific.EnumModelToString(model).Replace("ANAN-", "");
+            return $"{reading} ({name})";
+        }
+
+        private static string imdAnalyzerSettings(SpecHPSDR spec)
+        {
+            if (spec == null) return "Unavailable\n\n\n\n";
+
+            int fft_size = spec.FFTSize, sample_rate = spec.SampleRate;
+            int window = spec.WindowType, detector = spec.DetTypePan;
+            int mode = spec.AverageOn ? spec.AverageMode : 0;
+            string window_name = (uint)window < _imd_windows.Length ? _imd_windows[window] : "Unknown";
+            string detector_name = (uint)detector < _imd_detectors.Length ? _imd_detectors[detector] : "Unknown";
+            string averaging = (uint)mode < _imd_averages.Length ? _imd_averages[mode] : "Unknown";
+            if (spec.PeakOn) averaging = "Off (Peak Hold)";
+            else if (mode > 0 && mode < _imd_averages.Length)
+            {
+                averaging += $", {spec.AvTau * 1000:F0} ms";
+                if (mode == 2) averaging += $" ({spec.AverageFrames} frames)";
+            }
+
+            string bin_width = fft_size > 0 && sample_rate > 0 ? $"{(double)sample_rate / fft_size:F3} Hz" : "Unavailable";
+            return $"{fft_size} at {sample_rate / 1000.0:0.###} kHz\n{bin_width}\n{window_name}\n{detector_name}\n{averaging}";
+        }
+
+        // MW0LGE(ai) Keep the information below the readings.
+        private static void drawImdBox(ImdBox data)
+        {
+            var font = fontDX2d_callout;
+            float unit = font.FontSize / 12f;
+            const string labels = "RX1 FFT\nBin width\nWindow\nDetector\nAveraging\nRadio power";
+            float box_width = 288 * unit;
+            float readings_height = measureStringDX2D(data.Readings, font).Height + 14 * unit;
+            float settings_height = measureStringDX2D(labels, font).Height + 14 * unit;
+            float x = Math.Max(50, data.LeftLimit - box_width);
+            const float y = 50;
+            var box = new RoundedRectangle
+            {
+                Rect = new RectangleF(x, y, box_width, readings_height + settings_height),
+                RadiusX = 14 * unit,
+                RadiusY = 14 * unit
+            };
+            _d2dRenderTarget.FillRoundedRectangle(box, m_bDX2_m_bHightlightNumberScale);
+            _d2dRenderTarget.DrawRoundedRectangle(box, m_bDX2_m_bHightlightNumbers);
+
+            float pad = 10 * unit, top = y + 7 * unit;
+            drawStringDX2D(data.Readings, font, m_bDX2_PeakBlobText, x + pad, top);
+            if (data.Levels != null)
+            {
+                drawStringDX2D(data.Levels, font, m_bDX2_PeakBlobText, x + 64 * unit, top);
+                drawStringDX2D(data.Relative, font, m_bDX2_PeakBlobText, x + 114 * unit, top);
+                drawStringDX2D(data.Frequencies, font, m_bDX2_PeakBlobText, x + 170 * unit, top);
+            }
+
+            drawLineDX2D(m_bDX2_m_bHightlightNumbers, x + pad, y + readings_height, x + box_width - pad, y + readings_height);
+            top += readings_height;
+            drawStringDX2D(labels, font, m_bDX2_PeakBlobText, x + pad, top);
+            string values = imdAnalyzerSettings(console?.specRX?.GetSpecRX(0)) + "\n" + imdRadioPower();
+            drawStringDX2D(values, font, m_bDX2_PeakBlobText, x + pad + 78 * unit, top);
+        }
+
         private static int findImd(Maximums[] sorted, int imd, int pixel_jump, int offset, bool low, out int X)
         {
             int jump = (imd - 1) / 2;

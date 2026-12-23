@@ -4915,29 +4915,21 @@ namespace Thetis
         // line out to switch vacs
         private void lineOutEnable(int vac_number, bool enable)
         {
-            switch (vac_number)
+            // MW0LGE(ai) Listen-only access must not activate the new TX or microphone routes.
+            if (vac_number < 0 || vac_number >= VacRouter.Count) return;
+            // MW0LGE(ai) Check the current route and apply the change on the same UI turn.
+            if (consoleThreadSafe.InvokeRequired)
             {
-                case 0:
-                    consoleThreadSafe.Invoke(new MethodInvoker(() =>
-                    {
-                        if (consoleThreadSafe.SetupForm.VACEnable != enable)
-                        {
-                            consoleThreadSafe.SetupForm.VACEnable = enable;
-                        }
-                    }));
-                    break;
-                case 1:
-                    consoleThreadSafe.Invoke(new MethodInvoker(() =>
-                    {
-                        if (consoleThreadSafe.SetupForm.VAC2Enable != enable)
-                        {
-                            consoleThreadSafe.SetupForm.VAC2Enable = enable;
-                        }
-                    }));
-                    break;
-                default:
-                    break;
+                consoleThreadSafe.Invoke(new MethodInvoker(() => lineOutEnable(vac_number, enable)));
+                return;
             }
+            if (VacRouter.NeedsTransmitPermission(vac_number) && !hasPermission(TCIpermissions.TX_PTT))
+            {
+                sendTextFrame("permission_denied:" + TCIpermissions.TX_PTT + ";");
+                return;
+            }
+            // MW0LGE(ai) Use the same receive-only guard for automatic, split and explicit TX.
+            VacRouter.EnableOnUI(consoleThreadSafe, vac_number, enable);
         }
 
         private void handleLineOutStart(string[] args)
@@ -12199,9 +12191,15 @@ namespace Thetis
             }
         }
 
+        // MW0LGE(ai) Let the VAC preview read the selection without taking TCI locks on the UI thread.
+        private volatile bool _tx_audio_active;
+        internal bool TxAudioActive => _tx_audio_active;
+
         internal void RefreshTxAudioSourceState()
         {
-            cmaster.SetTXTCIAudioRun(0, UsesActiveTCITxAudio() ? 1 : 0);
+            bool active = UsesActiveTCITxAudio();
+            cmaster.SetTXTCIAudioRun(0, active ? 1 : 0);
+            _tx_audio_active = active;
         }
 
         public void SendTxChrono(int receiver)

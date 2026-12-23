@@ -126,6 +126,10 @@ namespace Thetis
             Size = MinimumSize;
 
             console = c;
+            VacRouter.Load(); // MW0LGE(ai)
+            var vac_page = new TabPage("VAC routing") { Name = "tpVacRouting" };
+            vac_page.Controls.Add(new VacPanel(this));
+            tcAudio.TabPages.Add(vac_page);
             this.Owner = c;
             initWebClient(); // MW0LGE(ai)
 
@@ -1269,6 +1273,7 @@ namespace Thetis
 
         private void getControlList(Control c, ref Dictionary<string, Control> a)
         {
+            if (c is VacPanel) return; // MW0LGE(ai) Routing is saved independently.
             if (c == _web_group) return; // MW0LGE(ai) Store web options separately from the running state.
             // we dont want to recurse into user controls
             if (c.Controls.Count > 0 && !(
@@ -2029,8 +2034,12 @@ namespace Thetis
                 comboTXProfileName.Items.Count > 0)
                 comboTXProfileName.SelectedIndex = 0;
 
-            if (loadTXProfile(comboTXProfileName.Text)) _current_profile = comboTXProfileName.Text;
-            else _current_profile = "";
+            if (initializing) // MW0LGE(ai) Apply the saved limits before either MIC slider is restored.
+            {
+                console.MicGainMax = (int)udMicGainMax.Value;
+                console.MicGainMin = (int)udMicGainMin.Value;
+            }
+            ForceTXProfileUpdate();
 
             //recover discovered radios
             if (a.ContainsKey("discovered_radios"))
@@ -2547,8 +2556,6 @@ namespace Thetis
             udTransmitTunePower_ValueChanged(this, e);
             radMicIn_CheckedChanged(this, e);
             radLineIn_CheckedChanged(this, e);
-            udMicGainMax_ValueChanged(this, e);
-            udMicGainMin_ValueChanged(this, e);
             udLineInBoost_ValueChanged(this, e);
             udTXAMCarrierLevel_ValueChanged(this, e);
             chkLimitExtAmpOnOverload_CheckedChanged(this, e);
@@ -3073,6 +3080,8 @@ namespace Thetis
                 if (isTXProfileSettingDifferent<bool>(dr, "Show_TX_Filter", (bool)console.ShowTXFilter, out sReportOut)) sReport += sReportOut;
             }
 
+            if (dr.Table.Columns.Contains(VacRouter.Column) && dr[VacRouter.Column].ToString() != VacRouter.Saved)
+                sReport += "VAC routing changed\r\n"; // MW0LGE(ai)
             if (isTXProfileSettingDifferent<bool>(dr, "VAC1_On", (bool)chkAudioEnableVAC.Checked, out sReportOut)) sReport += sReportOut;
             if (isTXProfileSettingDifferent<bool>(dr, "VAC1_Auto_On", (bool)chkAudioVACAutoEnable.Checked, out sReportOut)) sReport += sReportOut;
             if (isTXProfileSettingDifferent<int>(dr, "VAC1_RX_GAIN", (int)udAudioVACGainRX.Value, out sReportOut)) sReport += sReportOut;
@@ -3204,6 +3213,23 @@ namespace Thetis
 
             return sReport;
         }
+        // MW0LGE(ai) Include live controls in the TX and permission checks without reopening streams for them.
+        private bool vacClockOrIQChanged(DataRow dr)
+        {
+            if (DB.ConvertFromDBVal<bool>(dr["VAC1_Force_In"]) != (bool)chkVAC1_Force2.Checked) return true;  // note in is force2, and out is force
+            if (DB.ConvertFromDBVal<bool>(dr["VAC1_Force_Out"]) != (bool)chkVAC1_Force.Checked) return true;
+            if (DB.ConvertFromDBVal<bool>(dr["VAC2_Force_In"]) != (bool)chkVAC2_Force2.Checked) return true;
+            if (DB.ConvertFromDBVal<bool>(dr["VAC2_Force_Out"]) != (bool)chkVAC2_Force.Checked) return true;
+            if (DB.ConvertFromDBVal<bool>(dr["VAC1_SwapIQ"]) != (bool)chkSwapIQVac1.Checked) return true;
+            if (DB.ConvertFromDBVal<bool>(dr["VAC2_SwapIQ"]) != (bool)chkSwapIQVac2.Checked) return true;
+            return false;
+        }
+
+        private bool vacProfileChanged(DataRow dr)
+        {
+            return VacRouter.ChangesRouting(dr) || vacClockOrIQChanged(dr) || checkTXProfileChanged2(dr, true);
+        }
+
         private bool checkTXProfileChanged2(DataRow drToCheck = null, bool bOnlyVac = false)
         {
             //bOnlyVac will only consider settings related to VAC
@@ -3277,6 +3303,7 @@ namespace Thetis
                 if (DB.ConvertFromDBVal<bool>(dr["Show_TX_Filter"]) != (bool)console.ShowTXFilter) return true;
             }
 
+            if (!bOnlyVac && dr.Table.Columns.Contains(VacRouter.Column) && dr[VacRouter.Column].ToString() != VacRouter.Saved) return true; // MW0LGE(ai)
             if (DB.ConvertFromDBVal<bool>(dr["VAC1_On"]) != (bool)chkAudioEnableVAC.Checked) return true;
             if (DB.ConvertFromDBVal<bool>(dr["VAC1_Auto_On"]) != (bool)chkAudioVACAutoEnable.Checked) return true;
             if (DB.ConvertFromDBVal<int>(dr["VAC1_RX_GAIN"]) != (int)udAudioVACGainRX.Value) return true;
@@ -3370,12 +3397,7 @@ namespace Thetis
                 if (DB.ConvertFromDBVal<decimal>(dr["FM_RX_AFFilter_High"]) != (decimal)udFMHighCutRX.Value) return true;
                 if (DB.ConvertFromDBVal<decimal>(dr["FM_TX_AFFilter_Low"]) != (decimal)udFMLowCutTX.Value) return true;
                 if (DB.ConvertFromDBVal<decimal>(dr["FM_TX_AFFilter_High"]) != (decimal)udFMHighCutTX.Value) return true;
-                if (DB.ConvertFromDBVal<bool>(dr["VAC1_Force_In"]) != (bool)chkVAC1_Force2.Checked) return true;  // note in is force2, and out is force
-                if (DB.ConvertFromDBVal<bool>(dr["VAC1_Force_Out"]) != (bool)chkVAC1_Force.Checked) return true;
-                if (DB.ConvertFromDBVal<bool>(dr["VAC2_Force_In"]) != (bool)chkVAC2_Force2.Checked) return true;
-                if (DB.ConvertFromDBVal<bool>(dr["VAC2_Force_Out"]) != (bool)chkVAC2_Force.Checked) return true;
-                if (DB.ConvertFromDBVal<bool>(dr["VAC1_SwapIQ"]) != (bool)chkSwapIQVac1.Checked) return true;
-                if (DB.ConvertFromDBVal<bool>(dr["VAC2_SwapIQ"]) != (bool)chkSwapIQVac2.Checked) return true;
+                if (vacClockOrIQChanged(dr)) return true;
                 if (DB.ConvertFromDBVal<bool>(dr["Audio_Disable_Audio_Amp"]) != (bool)chkDisableRearSpeakerJacksAudioAmplifier.Checked) return true;
                 if (DB.ConvertFromDBVal<string>(dr["PA_Profile"]) != (string)comboPAProfile.Text) return true;
                 if (DB.ConvertFromDBVal<bool>(dr["RXEQEnabled"]) != console.EQForm.RXEQEnabled) return true;
@@ -3689,6 +3711,7 @@ namespace Thetis
 
             dr["Show_TX_Filter"] = (bool)console.ShowTXFilter;
 
+            if (dr.Table.Columns.Contains(VacRouter.Column)) dr[VacRouter.Column] = VacRouter.Saved; // MW0LGE(ai)
             dr["VAC1_On"] = (bool)chkAudioEnableVAC.Checked;
             dr["VAC1_Auto_On"] = (bool)chkAudioVACAutoEnable.Checked;
             dr["VAC1_RX_GAIN"] = (int)udAudioVACGainRX.Value;
@@ -5142,6 +5165,69 @@ namespace Thetis
                     console.radio.GetDSPRX(1, 0).Force = false;
                 }
             }
+        }
+
+        // MW0LGE(ai) The two legacy tabs own the actual device settings, not the routing grid.
+        private static string vacDeviceName(int host, ComboBox box)
+        {
+            if (host >= 0 && box.SelectedItem is PADeviceInfo device)
+            {
+                int index = PA19.PA_HostApiDeviceIndexToDeviceIndex(host, device.Index);
+                if (index >= 0) return PA19.PA_GetDeviceInfo(index).name;
+            }
+            return box.Text;
+        }
+
+        internal void CopyVacDevice(int id, VacCable cable)
+        {
+            bool first = id == 0;
+            var host = first ? comboAudioDriver2 : comboAudioDriver3;
+            cable.Host = host.Text;
+            cable.Input = vacDeviceName(host.SelectedIndex, first ? comboAudioInput2 : comboAudioInput3);
+            cable.Output = vacDeviceName(host.SelectedIndex, first ? comboAudioOutput2 : comboAudioOutput3);
+            cable.Direction = VacDirection.Duplex;
+            cable.Rate = first ? Audio.SampleRate2 : Audio.SampleRate3;
+            cable.Block = first ? Audio.BlockSizeVAC : Audio.BlockSizeVAC2;
+            cable.Format = first ? (Audio.VACOutputIQ ? VacFormat.RX1_IQ : VacFormat.Audio) :
+                (Audio.VAC2OutputIQ ? VacFormat.RX2_IQ : VacFormat.Audio);
+            cable.SwapIQ = first ? chkSwapIQVac1.Checked : chkSwapIQVac2.Checked;
+            cable.ExclusiveIn = first ? chkVAC1ExclusiveIn.Checked : chkVAC2ExclusiveIn.Checked;
+            cable.ExclusiveOut = first ? chkVAC1ExclusiveOut.Checked : chkVAC2ExclusiveOut.Checked;
+            cable.RXGain = (int)(first ? udAudioVACGainRX : udVAC2GainRX).Value;
+            cable.TXGain = (int)(first ? udAudioVACGainTX : udVAC2GainTX).Value;
+            cable.Combine = first ? chkVACCombine.Checked : chkVAC2Combine.Checked;
+            cable.InLatency = (first ? chkAudioLatencyManual2 : chkVAC2LatencyManual).Checked ?
+                (int)(first ? udAudioLatency2 : udVAC2Latency).Value : -1;
+            cable.OutLatency = (first ? chkAudioLatencyManual2_Out : chkVAC2LatencyOutManual).Checked ?
+                (int)(first ? udAudioLatency2_Out : udVAC2LatencyOut).Value : -1;
+            cable.PAIn = (first ? chkAudioLatencyPAInManual : chkVAC2LatencyPAInManual).Checked ?
+                (int)(first ? udAudioLatencyPAIn : udVAC2LatencyPAIn).Value : -1;
+            cable.PAOut = (first ? chkAudioLatencyPAOutManual : chkVAC2LatencyPAOutManual).Checked ?
+                (int)(first ? udAudioLatencyPAOut : udVAC2LatencyPAOut).Value : -1;
+            cable.InClock = new VacClock
+            {
+                Gain = (double)(first ? udVAC1FeedbackGainIn : udVAC2FeedbackGainIn).Value,
+                Slew = (double)(first ? udVAC1SlewTimeIn : udVAC2SlewTimeIn).Value * 1000,
+                PropMin = (int)(first ? udVAC1PropMinIn : udVAC2PropMinIn).Value,
+                PropMax = (VacWindow)(first ? udVAC1PropMaxIn : udVAC2PropMaxIn).Value,
+                FFMin = (int)(first ? udVAC1FFMinIn : udVAC2FFMinIn).Value,
+                FFMax = (VacWindow)(first ? udVAC1FFMaxIn : udVAC2FFMaxIn).Value,
+                Alpha = (double)(first ? udVAC1FFAlphaIn : udVAC2FFAlphaIn).Value,
+                Ratio = (first ? chkVAC1_Force2 : chkVAC2_Force2).Checked ?
+                    (double)(first ? udVAC1_Force2 : udVAC2_Force2).Value : 0
+            };
+            cable.OutClock = new VacClock
+            {
+                Gain = (double)(first ? udVAC1FeedbackGainOut : udVAC2FeedbackGainOut).Value,
+                Slew = (double)(first ? udVAC1SlewTimeOut : udVAC2SlewTimeOut).Value * 1000,
+                PropMin = (int)(first ? udVAC1PropMinOut : udVAC2PropMinOut).Value,
+                PropMax = (VacWindow)(first ? udVAC1PropMaxOut : udVAC2PropMaxOut).Value,
+                FFMin = (int)(first ? udVAC1FFMinOut : udVAC2FFMinOut).Value,
+                FFMax = (VacWindow)(first ? udVAC1FFMaxOut : udVAC2FFMaxOut).Value,
+                Alpha = (double)(first ? udVAC1FFAlphaOut : udVAC2FFAlphaOut).Value,
+                Ratio = (first ? chkVAC1_Force : chkVAC2_Force).Checked ?
+                    (double)(first ? udVAC1_Force : udVAC2_Force).Value : 0
+            };
         }
 
         public bool VACEnable
@@ -9370,6 +9456,19 @@ namespace Thetis
                 return false;
             }
 
+            // MW0LGE(ai) Check again after any save prompt, before changing devices or the TX source.
+            if (!initializing && VacRouter.Transmitting(console) && vacProfileChanged(rows[0]))
+            {
+                comboTXProfileName.SelectedIndexChanged -= comboTXProfileName_SelectedIndexChanged;
+                try
+                {
+                    comboTXProfileName.Text = _current_profile;
+                    console.TXProfile = _current_profile;
+                }
+                finally { comboTXProfileName.SelectedIndexChanged += comboTXProfileName_SelectedIndexChanged; }
+                return false;
+            }
+
             applyTXProfile(rows[0]); // MW0LGE(ai)
             console.TXProfile = sProfileName;
             console.LoadedTXProfile();
@@ -9600,6 +9699,11 @@ namespace Thetis
             CFCCOMPEQ = cfceq;
             CFCConfigForm.ConfigData = (string)dr["CFCParaEQData"];
 
+            // MW0LGE(ai) Restore the session on startup and keep it on Cancel. Only a real
+            // profile change (or first load without saved routing) recalls a new layout.
+            if ((!_gettingOptions && !initializing && _current_profile != (string)dr["Name"]) ||
+                (initializing && !VacRouter.HasSession))
+                VacRouter.Profile(dr);
             chkAudioEnableVAC.Checked = (bool)dr["VAC1_On"];    // moved here after setting to off MW0LGE_21k9d
             chkAudioVACAutoEnable.Checked = (bool)dr["VAC1_Auto_On"]; //[2.10.1.0] MW0LGE moved here
             chkVAC2Enable.Checked = (bool)dr["VAC2_On"];    // moved here after setting to off MW0LGE_21k9d
@@ -9639,20 +9743,15 @@ namespace Thetis
         {
             set { grpTCPIPcatServer.Text = "TCP / IP CAT Server (" + value.ToString() + " clients)"; }
         }
-        public void ForceTXProfileUpdate()
-        {
-            comboTXProfileName_SelectedIndexChanged(this, EventArgs.Empty);
-        }
-
         private string _current_profile = "";
         private void comboTXProfileName_SelectedIndexChanged(object sender, System.EventArgs e)
         {
-            if (comboTXProfileName.SelectedIndex < 0 || initializing)
+            if (comboTXProfileName.SelectedIndex < 0 || initializing || _gettingOptions)
                 return;
 
             if (chkAutoSaveTXProfile.Checked)
             {
-                SaveTXProfileData();
+                if (!console.RestoringTXProfiles) SaveTXProfileData(); // MW0LGE(ai) Startup can also recall a different mode's profile.
             }
             else
             {
@@ -9675,11 +9774,17 @@ namespace Thetis
                 }
             }
 
+            ForceTXProfileUpdate();
+        }
+
+        public void ForceTXProfileUpdate() // MW0LGE(ai) Reapply the profile without saving partially restored controls.
+        {
+            if (comboTXProfileName.SelectedIndex < 0) return;
             if (loadTXProfile(comboTXProfileName.Text))
             {
                 _current_profile = comboTXProfileName.Text;
             }
-            else
+            else if (_current_profile != comboTXProfileName.Text) // MW0LGE(ai) Keep a rejected selection intact.
             {
                 _current_profile = "";
             }
@@ -18832,6 +18937,18 @@ namespace Thetis
         [HandleProcessCorruptedStateExceptions]
         private void timer_VAC_Monitor_Tick(object sender, EventArgs e)
         {
+            // MW0LGE(ai) Skip one display tick while a background restore owns the streams.
+            if (!System.Threading.Monitor.TryEnter(VacRouter.Sync)) return;
+            try
+            {
+                VacRouter.CheckDevices();
+                updateVacMonitor();
+            }
+            finally { System.Threading.Monitor.Exit(VacRouter.Sync); }
+        }
+
+        private void updateVacMonitor()
+        {
             bool updateUI;
             double alpha = 0.05; //smothing to use on the % ringbuffer display
 
@@ -23240,7 +23357,8 @@ namespace Thetis
             if (rows.Length != 1) return null;
 
             DataRow row = rows[0];
-            if (!allow_ptt && (bool)row["VOX_On"]) return TCIpermissions.TX_PTT;
+            if (!allow_ptt && ((bool)row["VOX_On"] || vacProfileChanged(row)))
+                return TCIpermissions.TX_PTT; // MW0LGE(ai) A profile can select a different TX device.
             if (!allow_power && chkRecoverPAProfileFromTXProfile.Checked &&
                 comboPAProfile.Items.Contains(row["PA_Profile"]) && PAProfileName != (string)row["PA_Profile"])
                 return TCIpermissions.TX_POWER;

@@ -217,7 +217,7 @@ namespace Thetis
             }
         }
 
-        private sealed class EqJsonState
+        internal sealed class EqJsonState
         {
             [JsonProperty("band_count", Required = Required.Always)]
             public int BandCount { get; set; }
@@ -242,7 +242,7 @@ namespace Thetis
             public List<EqJsonPoint> Points { get; set; }
         }
 
-        private sealed class EqJsonPoint
+        internal sealed class EqJsonPoint
         {
             [JsonProperty("frequency_hz", Required = Required.Always)]
             public double FrequencyHz { get; set; }
@@ -250,8 +250,12 @@ namespace Thetis
             [JsonProperty("gain_db", Required = Required.Always)]
             public double GainDb { get; set; }
 
+            // MW0LGE(ai) Old Q is a bandwidth. Never serialize it as a spline weight.
+            [JsonProperty("q", NullValueHandling = NullValueHandling.Ignore)]
+            public double? LegacyQ { get; set; }
+
             [JsonProperty("weight")]
-            public double Q { get; set; } = 1.0;
+            public double? Weight { get; set; }
         }
 
         private static readonly Color[] _default_band_palette = new Color[]
@@ -1388,7 +1392,7 @@ namespace Thetis
                 EqJsonPoint jp = new EqJsonPoint();
                 jp.FrequencyHz = Math.Round(clamp(F[i], frequency_min_hz, frequency_max_hz), 3);
                 jp.GainDb = Math.Round(clamp(G[i], _db_min, _db_max), 1);
-                jp.Q = Math.Round(clamp(Q[i], _q_min, _q_max), 2);
+                jp.Weight = Math.Round(clamp(Q[i], _q_min, _q_max), 2);
                 pts.Add(jp);
             }
 
@@ -1424,7 +1428,9 @@ namespace Thetis
             {
                 if (p == null || !(p.FrequencyHz >= state.FrequencyMinHz && p.FrequencyHz <= state.FrequencyMaxHz &&
                     Math.Round(p.FrequencyHz, 3) > previous && p.GainDb >= _db_min && p.GainDb <= _db_max &&
-                    p.Q >= _q_min && p.Q <= _q_max)) return false;
+                    (p.Weight ?? 1.0) >= _q_min && (p.Weight ?? 1.0) <= _q_max)) return false;
+                if (state.ParametricEQ && !p.Weight.HasValue && p.LegacyQ.HasValue &&
+                    !(p.LegacyQ.Value > 0 && p.LegacyQ.Value <= Double.MaxValue)) return false;
                 previous = Math.Round(p.FrequencyHz, 3);
             }
             return state.Points[0].FrequencyHz == state.FrequencyMinHz &&
@@ -1440,6 +1446,26 @@ namespace Thetis
         // MW0LGE(ai)
         public bool PointsFromJson(string json, out double[] F, out double[] G, out double[] Q, out double global_gain_db, out double frequency_min_hz, out double frequency_max_hz, out bool parametric_eq, out int band_count, out bool holdEndGains)
         {
+            return ReadEQ(json, 0, out F, out G, out Q, out global_gain_db, out frequency_min_hz,
+                out frequency_max_hz, out parametric_eq, out band_count, out holdEndGains);
+        }
+
+        // MW0LGE(ai) Validate the original before fitting. CFC needs both curves on one frequency grid.
+        internal EqJsonState ReadProfile(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                var state = JsonConvert.DeserializeObject<EqJsonState>(json);
+                return ValidProfile(state) ? state : null;
+            }
+            catch (JsonException) { return null; }
+        }
+
+        internal bool ReadEQ(string json, double bin_hz, out double[] F, out double[] G, out double[] Q,
+            out double global_gain_db, out double frequency_min_hz, out double frequency_max_hz,
+            out bool parametric_eq, out int band_count, out bool holdEndGains)
+        {
             F = null;
             G = null;
             Q = null;
@@ -1450,20 +1476,9 @@ namespace Thetis
             band_count = 0;
             holdEndGains = false; // MW0LGE(ai)
 
-            if (string.IsNullOrWhiteSpace(json)) return false;
-
-            EqJsonState state;
-
-            try
-            {
-                state = JsonConvert.DeserializeObject<EqJsonState>(json);
-            }
-            catch
-            {
-                return false;
-            }
-
-            if (!ValidProfile(state)) return false;
+            var state = ReadProfile(json);
+            if (state == null) return false;
+            if (bin_hz > 0) LegacyCurveFit.Convert(bin_hz, state);
 
             int point_count = state.Points.Count;
 
@@ -1484,7 +1499,7 @@ namespace Thetis
 
                 double point_frequency_hz = clamp(jp.FrequencyHz, state.FrequencyMinHz, state.FrequencyMaxHz);
                 double gain_db = clamp(jp.GainDb, _db_min, _db_max);
-                double q = clamp(jp.Q, _q_min, _q_max);
+                double q = clamp(jp.Weight ?? 1.0, _q_min, _q_max);
 
                 if (i == 0) point_frequency_hz = state.FrequencyMinHz;
                 if (i == point_count - 1) point_frequency_hz = state.FrequencyMaxHz;
@@ -1513,7 +1528,7 @@ namespace Thetis
                 EqJsonPoint jp = new EqJsonPoint();
                 jp.FrequencyHz = Math.Round(p.FrequencyHz, 3);
                 jp.GainDb = Math.Round(p.GainDb, 1);
-                jp.Q = Math.Round(p.Q, 2);
+                jp.Weight = Math.Round(p.Q, 2);
                 pts.Add(jp);
             }
 
@@ -1527,21 +1542,14 @@ namespace Thetis
 
         public bool LoadFromJson(string json)
         {
-            if (string.IsNullOrWhiteSpace(json)) return false;
+            var state = ReadProfile(json);
+            if (state == null) return false;
+            LoadProfile(state);
+            return true;
+        }
 
-            EqJsonState state;
-
-            try
-            {
-                state = JsonConvert.DeserializeObject<EqJsonState>(json);
-            }
-            catch
-            {
-                return false;
-            }
-
-            if (!ValidProfile(state)) return false;
-
+        internal void LoadProfile(EqJsonState state)
+        {
             bool any_changed = false;
 
             if (state.BandCount != _points.Count)
@@ -1581,7 +1589,7 @@ namespace Thetis
                     p.FrequencyHz = clamp(jp.FrequencyHz, _frequency_min_hz, _frequency_max_hz);
 
                 p.GainDb = clamp(jp.GainDb, _db_min, _db_max);
-                p.Q = clamp(jp.Q, _q_min, _q_max);
+                p.Q = clamp(jp.Weight ?? 1.0, _q_min, _q_max);
 
                 if (Math.Abs(p.FrequencyHz - old_f) > 0.000001 || Math.Abs(p.GainDb - old_g) > 0.000001 || Math.Abs(p.Q - old_q) > 0.000001)
                 {
@@ -1597,8 +1605,6 @@ namespace Thetis
                 raiseGlobalGainChanged(false);
                 Invalidate();
             }
-
-            return true;
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -2308,7 +2314,24 @@ namespace Thetis
             g.DrawImageUnscaled(_curveLayer, plot.Location);
         }
 
-        // MW0LGE(ai) WDSP samples each knot span separately. Use its basis for colour only.
+        // MW0LGE(ai) Share the WDSP spline basis between profile conversion and band shading.
+        internal static void SplineBasis(double[] knots, int span, int degree, double u, double[] values)
+        {
+            values[0] = 1;
+            for (int d = 1; d <= degree; d++)
+            {
+                double carry = 0;
+                for (int j = 0; j < d; j++)
+                {
+                    double lo = knots[span + 1 + j - d], hi = knots[span + 1 + j];
+                    double scale = hi > lo ? values[j] / (hi - lo) : 0;
+                    values[j] = carry + (hi - u) * scale;
+                    carry = (u - lo) * scale;
+                }
+                values[d] = carry;
+            }
+        }
+
         private void drawBandShading(Rectangle plot, PointF[] pts, bool weighted)
         {
             int count = _bandState.Length;
@@ -2341,19 +2364,7 @@ namespace Thetis
                 double u = knots[k] + (sample - start) / (end - start) * (knots[k + 1] - knots[k]);
 
                 // Cox-de Boor basis for the two or four points influencing this part of the curve.
-                basis[0] = 1;
-                for (int d = 1; d <= degree; d++)
-                {
-                    double carry = 0;
-                    for (int j = 0; j < d; j++)
-                    {
-                        double lo = knots[k + 1 + j - d], hi = knots[k + 1 + j];
-                        double scale = hi > lo ? basis[j] / (hi - lo) : 0;
-                        basis[j] = carry + (hi - u) * scale;
-                        carry = (u - lo) * scale;
-                    }
-                    basis[d] = carry;
-                }
+                SplineBasis(knots, k, degree, u, basis); // MW0LGE(ai) Shared with profile conversion.
 
                 double r = 0, g = 0, bMix = 0, total = 0, selected = 0;
                 for (int j = 0; j <= degree; j++)

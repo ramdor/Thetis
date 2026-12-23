@@ -948,20 +948,11 @@ namespace Thetis
             int RX2 = WDSP.id(2, 0);
             if (useVAC)   // use VAC audio
             {
-                if (VACEn)
-                {
-                    cmaster.SetAntiVOXSourceWhat(0, RX1,  1);
-                    cmaster.SetAntiVOXSourceWhat(0, RX1S, 1);
-                }
-                else
-                {
-                    cmaster.SetAntiVOXSourceWhat(0, RX1,  0);
-                    cmaster.SetAntiVOXSourceWhat(0, RX1S, 0);
-                }
-                if (VAC2En)
-                    cmaster.SetAntiVOXSourceWhat(0, RX2,  1);
-                else
-                    cmaster.SetAntiVOXSourceWhat(0, RX2,  0);
+                // MW0LGE(ai) Include only receivers routed to a VAC during receive.
+                int mask = VacRouter.AntiVoxMask(VACEn, VAC2En);
+                cmaster.SetAntiVOXSourceWhat(0, RX1, mask & 1);
+                cmaster.SetAntiVOXSourceWhat(0, RX1S, (mask >> 1) & 1);
+                cmaster.SetAntiVOXSourceWhat(0, RX2, (mask >> 2) & 1);
             }
             else         // use audio going to hardware minus MON
             {
@@ -1089,9 +1080,9 @@ namespace Thetis
 
         public static void CMSetTXAPanelGain1(int channel)
         {
-            double gain = 1.0;
+            double gain = 1.0; // MW0LGE(ai) Honour the explicit TX input even with VAC1 off.
             DSPMode mode = Audio.TXDSPMode;
-            if ((!Audio.VACEnabled &&
+            if ((!VacRouter.UsesVac &&
                  (mode == DSPMode.LSB ||
                   mode == DSPMode.USB ||
                   mode == DSPMode.DSB ||
@@ -1100,7 +1091,7 @@ namespace Thetis
                   mode == DSPMode.FM ||
                   mode == DSPMode.DIGL ||
                   mode == DSPMode.DIGU)) ||
-                (Audio.VACEnabled && Audio.VACBypass &&
+                (VacRouter.UsesVac && Audio.VACBypass &&
                  (mode == DSPMode.DIGL ||
                   mode == DSPMode.DIGU ||
                   mode == DSPMode.LSB ||
@@ -1120,7 +1111,7 @@ namespace Thetis
                 }
                 else
                 {
-                    if (!Audio.VACEnabled && (mode == DSPMode.DIGL || mode == DSPMode.DIGU))
+                    if (VacRouter.Layout.TX == -1 && !VacRouter.UsesVac && (mode == DSPMode.DIGL || mode == DSPMode.DIGU))
                         gain = Audio.VACPreamp;
                     else
                         gain = Audio.MicPreamp;

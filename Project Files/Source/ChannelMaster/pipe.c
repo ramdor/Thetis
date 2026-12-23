@@ -25,6 +25,7 @@ warren@wpratt.com
 */
 
 #include "cmcomm.h"
+#include "vacroute.h" // MW0LGE(ai)
 
 pipe pip  = {0};
 PIPE ppip = &pip;
@@ -93,7 +94,7 @@ void create_pipe()
 		ppip->rbuff[i] = (double *) malloc0 (pcm->rcvr[i].ch_outsize * sizeof (complex));
 		(*pip.create_WavePlay)(i);
 		(*pip.create_WaveRecord)(i);
-		create_ivac(
+		if (i < 2) create_ivac( // MW0LGE(ai) Other VACs are opened on demand.
 			i,									// id
 			0,									// run
 			0,									// iq_type
@@ -119,12 +120,13 @@ void create_pipe()
 void destroy_pipe()
 {
 	int i;
+	vac_shutdown();
 	destroy_spc0();
 	destroy_tci();
 	for (i = 0; i < pcm->cmRCVR; i++)
 	{
 		_aligned_free (ppip->rbuff[i]);
-		destroy_ivac (i);
+		if (i < 2) destroy_ivac (i);
 	}
 	_aligned_free (ppip->rbuff);
 	destroy_siphonEXT (0);
@@ -178,7 +180,8 @@ void xpipe (int stream, int pos, double** buffs)
 			xrecordwave(rx, 0, 0, buff);														// wav recorder
 			xsiphonEXT(rx, buff);																// siphon for phase2 display
 			Spectrum0(_InterlockedAnd(&pip.rcvr[0].top_pan3_run, 0xffffffff), rx, 1, 0, buff);	// stitched pan
-			xvacOUT(rx, 0, buff);																// data to VAC
+			if (rx < 2) xvacOUT(rx, 0, buff);
+			if (rx < 2) VAC_FEED(VAC_IQ1 + rx, pcm->xcm_insize[stream], buff);
 			break;
 		case 1: // Audio data
 			memcpy (ppip->rbuff[rx], buffs[0], pcm->rcvr[rx].ch_outsize * sizeof (complex));
@@ -186,7 +189,9 @@ void xpipe (int stream, int pos, double** buffs)
 				for (j = 0; j < 2 * pcm->rcvr[rx].ch_outsize; j++)
 					ppip->rbuff[rx][j] += buffs[i][j];
 			xscope(rx, 0, ppip->rbuff[rx]);														// scope
-			xvacOUT(rx, 1, ppip->rbuff[rx]);													// data to VAC
+			xvacOUT(rx, 1, ppip->rbuff[rx]);
+			if (vac_sources[VAC_MAIN] || vac_sources[VAC_SUB])
+				vac_pair(VAC_MAIN, VAC_SUB, pcm->rcvr[rx].ch_outsize, buffs[0], pcm->cmSubRCVR > 1 ? buffs[1] : NULL);
 			xtciOUT(rx, 1, ppip->rbuff[rx]);													// data to TCI rx audio
 			xrecordwave(rx, 0, 1, ppip->rbuff[rx]);												// wav recorder
 			break;
@@ -201,14 +206,19 @@ void xpipe (int stream, int pos, double** buffs)
 				(*pcm->OutboundTCIRxIQ)(rx, pcm->xcm_insize[stream], buff);						// to TCI
 			xplaywave(rx, 0, buff);																// wav player
 			xrecordwave(rx, 0, 0, buff);														// wav recorder
-			xvacOUT(rx, 0, buff);																// data to VAC
+			if (rx < 2) xvacOUT(rx, 0, buff);
+			if (rx < 2) VAC_FEED(VAC_IQ1 + rx, pcm->xcm_insize[stream], buff);
 			break;
 		case 1: // Audio data
 			memcpy (ppip->rbuff[rx], buffs[0], pcm->rcvr[rx].ch_outsize * sizeof (complex));
 			for (i = 1; i < pcm->cmSubRCVR; i++)
 				for (j = 0; j < 2 * pcm->rcvr[rx].ch_outsize; j++)
 					ppip->rbuff[rx][j] += buffs[i][j];
-			xvacOUT(rx, 1, ppip->rbuff[rx]);													// data to VAC
+			if (rx == 1)
+			{
+				xvacOUT(rx, 1, ppip->rbuff[rx]);
+				VAC_FEED(VAC_RX2, pcm->rcvr[rx].ch_outsize, ppip->rbuff[rx]);
+			}
 			xtciOUT(rx, 1, ppip->rbuff[rx]);													// data to TCI rx audio
 			xrecordwave(rx, 0, 1, ppip->rbuff[rx]);												// wav recorder
 			break;
@@ -223,9 +233,16 @@ void xpipe (int stream, int pos, double** buffs)
 			{
 				xplaywave(0, 1, buff);															// wav player 0
 				xplaywave(1, 1, buff);															// wav player 1
-				if (pip.xmtr[0].txvac == 0)  { xvacIN(0, buff, 0);  xvacIN(1, buff, 1); }
-				if (pip.xmtr[0].txvac == 1)  { xvacIN(1, buff, 0);  xvacIN(0, buff, 1); }
+				// MW0LGE(ai) One TX source. Drain the others, including during TCI TX.
+				int selected = vac_tx;
+				if (selected == -1) selected = pip.xmtr[0].txvac;
+				else if (vac_bypass) selected = -2;
+				else if (selected >= 0) memset(buff, 0, pcm->xcm_insize[stream] * sizeof(complex));
+				xvacIN(0, buff, selected != 0);
+				xvacIN(1, buff, selected != 1);
+				if (vac_inputs) vac_input(selected, pcm->xcm_insize[stream], buff);
 			}
+			else if (vac_inputs) vac_input(-1, pcm->xcm_insize[stream], buff);
 			xrecordwave(0, 1, 0, buff);															// wav recorder 0 //[2.10.3.6]MW0LGE moved after vac
 			xrecordwave(1, 1, 0, buff);															// wav recorder 1
 			break;

@@ -54,7 +54,15 @@ namespace Thetis
         public static extern int StartAudioIVAC(int id);
 
         [DllImport("ChannelMaster.dll", EntryPoint = "StopAudioIVAC", CallingConvention = CallingConvention.Cdecl)] // StopAudioVAC()
-        public static extern void StopAudioIVAC(int id);
+        private static extern void stopAudioIVAC(int id);
+        public static void StopAudioIVAC(int id)
+        {
+            lock (VacRouter.Sync) // MW0LGE(ai) Includes stops from the original latency controls.
+            {
+                stopAudioIVAC(id);
+                VacRouter.LegacyStopped(id);
+            }
+        }
 
         [DllImport("ChannelMaster.dll", EntryPoint = "SetIVACstereo", CallingConvention = CallingConvention.Cdecl)] // SetVACStereo(int enable)
         public static extern void SetIVACstereo(int id, int stereo);

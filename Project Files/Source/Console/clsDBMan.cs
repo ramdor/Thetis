@@ -226,10 +226,13 @@ namespace Thetis
             }
         }
 
-        public static bool LoadDB(string[] args, out string broken_folder)
+        internal static string DatabaseName { get; private set; } // MW0LGE(ai)
+
+        public static bool LoadDB(string[] args, out string error)
         {
             _dbman_settings = null;
-            broken_folder = "";
+            error = "";
+            DatabaseName = "";
 
             if (!Common.IsValidPath(_db_data_path))
             {
@@ -384,12 +387,20 @@ namespace Thetis
                         //
 
                         DB.FileName = db_xml_file;
+                        dbs.TryGetValue(_dbman_settings.ActiveDB_GUID, out DatabaseInfo source);
+                        DatabaseName = source?.Description ?? "";
                         _ignore_written = true;
-                        ok = DB.Init();
-                        _ignore_written = false;
-
-                        //check version
-                        if(ok) checkVersion(made_new, ctrl_key_force_update, updateFile);
+                        try // MW0LGE(ai) A failed upgrade must leave the original selected and available.
+                        {
+                            if (!DB.Init()) throw new InvalidDataException("The database XML could not be read.");
+                            checkVersion(made_new, ctrl_key_force_update, updateFile, source);
+                        }
+                        catch (Exception ex)
+                        {
+                            error = $"Could not load or update {DatabaseName}.\n{db_xml_file}\n\n{ex.Message}\n\nThe original database is still selected.";
+                            return false;
+                        }
+                        finally { _ignore_written = false; }
 
                         if(ok) // note, the TakeBackup above will not prune, as the DB has not been recovered for the flag PruneBackups
                         {
@@ -418,7 +429,7 @@ namespace Thetis
                 // try to move to broken folder
                 if (_dbman_settings != null)
                 {
-                    broken_folder = _dbman_settings.ActiveDB_GUID.ToString();
+                    error = "The database could not be opened. Check the broken folder in " + _db_data_path;
                     moveToBroken(_dbman_settings.ActiveDB_GUID);
                 }
             }
@@ -460,65 +471,64 @@ namespace Thetis
             catch { return false; }
         }
 
-        private static void checkVersion(bool made_new, bool force_upgrade = false, bool force_upgrade_via_file = false)
+        private static void checkVersion(bool made_new, bool force_upgrade, bool force_upgrade_via_file, DatabaseInfo source)
         {
-            string version;
-            Dictionary<string, string> vals = DB.GetVarsDictionary("State");
-            if (vals.ContainsKey("VersionNumber"))
-                version = vals["VersionNumber"];
-            else
-                version = "? version";
+            string version = DB.VersionNumber;
+            if (made_new || (!force_upgrade && Common.GetVerNum() == version && !DB.NeedsTXProfileUpgrade())) return; // MW0LGE(ai)
 
-            if (made_new) return;
-            if (!force_upgrade && Common.GetVerNum() == version) return; // same version, dont need to do anything
+            string reason = force_upgrade ? "A database update was requested." :
+                version == Common.GetVerNum() ? "The saved TX profiles use an older layout." :
+                $"Thetis needs to update your database from {version} to {Common.GetVerNum()}.";
+            MessageBox.Show($"{reason}\n\nThetis will check the updated copy before switching to it. Your original database will be kept.",
+                "Database Manager", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
 
-            string force_info = force_upgrade ? "Force database update requested.\n\n" : "";
-            
-            DialogResult dr = MessageBox.Show(force_info + "This version [" + Common.GetVerNum() + "] of Thetis requires your database [" + version + "] to be updated.\n\n" +
-                "A new updated database will be created, and your old database merged into it. It will be made active.",
-                "Database Manager",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
+            // MW0LGE(ai) Build and validate a separate database before changing this instance's active GUID.
+            string original_file = DB.FileName;
+            string original_version = DB.VersionString;
+            var original_data = DB.ds;
+            string folder = createNewDBFolder(out Guid guid);
+            if (string.IsNullOrEmpty(folder)) throw new IOException("Could not create the database folder.");
 
-            Guid guid_original = _dbman_settings == null ? Guid.Empty : _dbman_settings.ActiveDB_GUID;
+            string log = "";
+            try
+            {
+                DB.FileName = Path.Combine(folder, "database.xml");
+                if (!DB.Init() || !DB.ImportAndMergeDatabase(original_file, out log, true))
+                    throw new InvalidDataException("The database could not be merged. " + log);
 
-            // need to create new fresh db
-            string orginal_db_filename_xml = DB.FileName;
-            bool ok = createNewDB(false, true, out bool _);
-
-            if (ok) {
-                // then import the one we were using into that new fresh one we just created
-                // we need to ignore merged flag so that we can contine to use and save everyting to this database
-                ok = DB.ImportAndMergeDatabase(orginal_db_filename_xml, out string log, true);
-                try
+                DB.SaveAndVerifyUpgrade();
+                var info = new DatabaseInfo
                 {
-                    File.WriteAllText(_app_data_path + "ImportLog_dbupdate.txt", log);
-                }
+                    GUID = guid, FullPath = folder, VersionNumber = DB.VersionNumber, VersionString = DB.VersionString,
+                    Description = (source?.Description ?? "Default") + " (" + DB.VersionNumber + ")",
+                    BackupOnStartup = source?.BackupOnStartup ?? false, BackupOnShutdown = source?.BackupOnShutdown ?? false,
+                    Model = source?.Model ?? HPSDRModel.HERMES
+                };
+                File.WriteAllText(Path.Combine(folder, "dbman.json"), JsonConvert.SerializeObject(info, Newtonsoft.Json.Formatting.Indented));
+                var settings = new DBSettings { ActiveDB_GUID = guid, ActiveDB_File = guid + "\\database.xml" };
+                if (!makeDBActive(guid)) throw new IOException("Could not switch to the updated database.");
+                _dbman_settings = settings;
+                DatabaseName = info.Description;
+            }
+            catch (Exception ex)
+            {
+                DB.ds = original_data;
+                DB.FileName = original_file;
+                DB.VersionNumber = version;
+                DB.VersionString = original_version;
+                moveToBroken(guid);
+                log += "\nDatabase update failed: " + ex.Message;
+                throw;
+            }
+            finally
+            {
+                try { File.WriteAllText(_app_data_path + "ImportLog_dbupdate.txt", log); }
                 catch { }
             }
 
-            if (ok)
-            {
-                DBWritten(); // update json to reflect the merged info, like model etc
-
-                // not sure we want to do this
-                //// then delete the orginal
-                //RemoveDB(guid_original, true);
-
-                if(force_upgrade_via_file) renameUpdatedb();
-
-                dr = MessageBox.Show("The database update was completed sucessfully.",
-                    "Database Manager",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
-            }
-            else
-            {
-                dr = MessageBox.Show("The database update did not complete.",
-                    "Database Manager",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
-            }
+            if (force_upgrade_via_file) renameUpdatedb();
+            MessageBox.Show("The database was updated successfully. The previous database is still available in Database Manager.",
+                "Database Manager", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
         }
         private static void moveToBroken(Guid guid)
         {
@@ -720,35 +730,23 @@ namespace Thetis
         }
         private static bool makeDBActive(Guid guid)
         {
-            bool ok = true;
-
+            // MW0LGE(ai) Write beside the selector so a failed save cannot truncate the previous selection.
+            string path = _db_data_path + _unique_instance_id + "dbman_settings.json";
+            string pending = path + "." + Guid.NewGuid() + ".tmp";
             try
             {
-                string db_filename = _db_data_path + guid.ToString() + "\\database.xml";
-                if (File.Exists(db_filename))
-                {
-                    DBSettings dbs = new DBSettings();
-                    dbs.ActiveDB_GUID = guid;
-                    dbs.ActiveDB_File = guid.ToString() + "\\database.xml";
-
-                    //write json
-                    string jsonString = JsonConvert.SerializeObject(dbs, Newtonsoft.Json.Formatting.Indented);
-                    try
-                    {
-                        string dbman_settings_file = _db_data_path + _unique_instance_id + "dbman_settings.json";
-                        File.WriteAllText(dbman_settings_file, jsonString);
-                    }
-                    catch (Exception)
-                    {
-                        ok = false;
-                    }
-                }
-                else
-                    ok = false;
+                var settings = new DBSettings { ActiveDB_GUID = guid, ActiveDB_File = guid + "\\database.xml" };
+                if (!File.Exists(_db_data_path + settings.ActiveDB_File)) return false;
+                File.WriteAllText(pending, JsonConvert.SerializeObject(settings, Newtonsoft.Json.Formatting.Indented));
+                if (File.Exists(path)) File.Replace(pending, path, null);
+                else File.Move(pending, path);
+                return true;
             }
-            catch { ok = false; }
-
-            return ok;
+            catch
+            {
+                try { File.Delete(pending); } catch { }
+                return false;
+            }
         }
         private static string createNewDBFolder(out Guid guid)
         {
@@ -1408,7 +1406,13 @@ namespace Thetis
                     }
                     if (ok)
                     {
-                        ok = DB.ImportAndMergeDatabase(filename, out string log, false);
+                        string log;
+                        try { ok = DB.ImportAndMergeDatabase(filename, out log, false); }
+                        catch (Exception ex) // MW0LGE(ai) Keep the current database if a profile could not be imported.
+                        {
+                            MessageBox.Show(ex.Message, "Database Import", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            return;
+                        }
                         try
                         {
                             File.WriteAllText(_app_data_path + "ImportLog.txt", log);
