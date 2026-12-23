@@ -2,7 +2,7 @@
 
 This file is part of a program that implements a Software-Defined Radio.
 
-Copyright (C) 2013, 2016 Warren Pratt, NR0V
+Copyright (C) 2013, 2016, 2026 Warren Pratt, NR0V
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
@@ -20,71 +20,47 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 The author can be reached by email at  
 
-warren@wpratt.com
+warren@pratt.one
 
 */
 
 #include "comm.h"
 
-void size_iqc (IQC a)
+typedef struct _iqc
 {
-	int i;
-	a->t =	(double *) malloc0 ((a->ints + 1) * sizeof(double));
-	for (i = 0; i <= a->ints; i++)
-		a->t[i] = (double)i / (double)a->ints;
-	for (i = 0; i < 2; i++)
-	{
-		a->cm[i] = (double *) malloc0 (a->ints * 4 * sizeof(double));
-		a->cc[i] = (double *) malloc0 (a->ints * 4 * sizeof(double));
-		a->cs[i] = (double *) malloc0 (a->ints * 4 * sizeof(double));
-	}
-	a->dog.cpi = (int *) malloc0 (a->ints * sizeof (int));
-	a->dog.count = 0;
-	a->dog.full_ints = 0;
-}
+	NS_Spline   *m_spline[2], *c_spline[2], *s_spline[2];
+	CurveEMA    m_calavg[2], c_calavg[2], s_calavg[2];
+	double      m_prev_y[2], c_prev_y[2], s_prev_y[2];
 
-void desize_iqc (IQC a)
-{
-	int i;
-	_aligned_free (a->dog.cpi);
-	for (i = 0; i < 2; i++)
-	{
-		_aligned_free (a->cm[i]);
-		_aligned_free (a->cc[i]);
-		_aligned_free (a->cs[i]);
-	}
-	_aligned_free (a->t);
-}
+	volatile long run;
+	volatile long busy;
+	int size;
+	double* in;
+	double* out;
+	double rate;
+	int cset;
+	double tup;
+	double* cup;
+	int count;
+	int ntup;
+	int state;
+	double blk_inpk2;						// largest |input|^2 in the last block (publishPeak_iqc ())
+	double blk_outpk2;						// largest |output|^2 in the last block
+	
+} iqc, *IQC;
 
-void calc_iqc (IQC a)
+static void calc_iqc (IQC a)
 {
-	int i;
-	double delta, theta;
 	a->cset = 0;
 	a->count = 0;
 	a->state = 0;
 	a->busy = 0;
 	a->ntup = (int)(a->tup * a->rate);
 	a->cup = (double *) malloc0 ((a->ntup + 1) * sizeof (double));
-	delta = PI / (double)a->ntup;
-	theta = 0.0;
-	for (i = 0; i <= a->ntup; i++)
-	{
-		a->cup[i] = 0.5 * (1.0 - cos (theta));
-		theta += delta;
-	}
-	InitializeCriticalSectionAndSpinCount (&a->dog.cs, 2500);
-	size_iqc (a);
+	cosine_ramp (a->cup, a->ntup, 0.0, 0);
 }
 
-void decalc_iqc (IQC a)
-{
-	desize_iqc (a);
-	DeleteCriticalSection (&a->dog.cs);
-	_aligned_free (a->cup);
-}
-
-IQC create_iqc (int run, int size, double* in, double* out, double rate, int ints, double tup, int spi)
+IQC create_iqc (int run, int size, double* in, double* out, double rate, double tup)
 {
 	IQC a = (IQC) malloc0 (sizeof (iqc));
 	a->run = run;
@@ -92,16 +68,24 @@ IQC create_iqc (int run, int size, double* in, double* out, double rate, int int
 	a->in = in;
 	a->out = out;
 	a->rate = rate;
-	a->ints = ints;
 	a->tup = tup;
-	a->dog.spi = spi;
+	a->m_spline[0] = a->m_spline[1] = NULL;
+	a->c_spline[0] = a->c_spline[1] = NULL;
+	a->s_spline[0] = a->s_spline[1] = NULL;
 	calc_iqc (a);
 	return a;
 }
 
 void destroy_iqc (IQC a)
 {
-	decalc_iqc (a);
+	_aligned_free(a->cup);
+
+	ns_free(a->m_spline[0]); ns_free(a->m_spline[1]);
+	ns_free(a->c_spline[0]); ns_free(a->c_spline[1]);
+	ns_free(a->s_spline[0]); ns_free(a->s_spline[1]);
+	a->m_spline[0] = a->m_spline[1] = NULL;
+	a->c_spline[0] = a->c_spline[1] = NULL;
+	a->s_spline[0] = a->s_spline[1] = NULL;
 	_aligned_free (a);
 }
 
@@ -119,40 +103,32 @@ enum _iqcstate
 	DONE
 };
 
+#define IQC_OUT_MAX 0.999
+
 void xiqc (IQC a)
 {
+	double ipk2 = 0.0, opk2 = 0.0;
 	if (_InterlockedAnd(&a->run, 1))
 	{
-		int i, k, cset, mset;
-		double I, Q, env, dx, ym, yc, ys, PRE0, PRE1;
-		for (i = 0; i < a->size; i++)
+		int cset, altset;
+		double  I, Q, env, ym, yc, ys, PRE0, PRE1;
+		for (int i = 0; i < a->size; i++)
 		{
 			I = a->in[2 * i + 0];
 			Q = a->in[2 * i + 1];
+			if (I * I + Q * Q > ipk2) ipk2 = I * I + Q * Q;
 			env = sqrt (I * I + Q * Q);
-			if ((k = (int)(env * a->ints)) > a->ints - 1) k = a->ints - 1;
-			dx = env - a->t[k];
 			cset = a->cset;
-			ym = a->cm[cset][4 * k + 0] + dx * (a->cm[cset][4 * k + 1] + dx * (a->cm[cset][4 * k + 2] + dx * a->cm[cset][4 * k + 3]));
-			yc = a->cc[cset][4 * k + 0] + dx * (a->cc[cset][4 * k + 1] + dx * (a->cc[cset][4 * k + 2] + dx * a->cc[cset][4 * k + 3]));
-			ys = a->cs[cset][4 * k + 0] + dx * (a->cs[cset][4 * k + 1] + dx * (a->cs[cset][4 * k + 2] + dx * a->cs[cset][4 * k + 3]));
+			ym = get_mag_correction_ema  (&a->m_calavg[cset], env, &a->m_prev_y[cset]);
+			yc = get_phase_correction_ema(&a->c_calavg[cset], env, &a->c_prev_y[cset]);
+			ys = get_phase_correction_ema(&a->s_calavg[cset], env, &a->s_prev_y[cset]);
 			PRE0 = ym * (I * yc - Q * ys);
 			PRE1 = ym * (I * ys + Q * yc);
 
 			switch (a->state)
 			{
 			case RUN:
-				if (a->dog.cpi[k] != a->dog.spi)
-					if (++a->dog.cpi[k] == a->dog.spi)
-						a->dog.full_ints++;
-				if (a->dog.full_ints == a->ints)
-				{
-					EnterCriticalSection (&a->dog.cs);
-					++a->dog.count;
-					LeaveCriticalSection (&a->dog.cs);
-					a->dog.full_ints = 0;
-					memset (a->dog.cpi, 0, a->ints * sizeof (int));
-				}
+			
 				break;
 			case BEGIN:
 				PRE0 = (1.0 - a->cup[a->count]) * I + a->cup[a->count] * PRE0;
@@ -165,16 +141,17 @@ void xiqc (IQC a)
 				}
 				break;
 			case SWAP:
-				mset = 1 - cset;
-				ym = a->cm[mset][4 * k + 0] + dx * (a->cm[mset][4 * k + 1] + dx * (a->cm[mset][4 * k + 2] + dx * a->cm[mset][4 * k + 3]));
-				yc = a->cc[mset][4 * k + 0] + dx * (a->cc[mset][4 * k + 1] + dx * (a->cc[mset][4 * k + 2] + dx * a->cc[mset][4 * k + 3]));
-				ys = a->cs[mset][4 * k + 0] + dx * (a->cs[mset][4 * k + 1] + dx * (a->cs[mset][4 * k + 2] + dx * a->cs[mset][4 * k + 3]));
-				PRE0 = (1.0 - a->cup[a->count]) * ym * (I * yc - Q * ys) + a->cup[a->count] * PRE0;
-				PRE1 = (1.0 - a->cup[a->count]) * ym * (I * ys + Q * yc) + a->cup[a->count] * PRE1;
+				altset = 1 - cset;
+				ym = get_mag_correction_ema(&a->m_calavg[altset], env, &a->m_prev_y[altset]);
+				yc = get_phase_correction_ema(&a->c_calavg[altset], env, &a->c_prev_y[altset]);
+				ys = get_phase_correction_ema(&a->s_calavg[altset], env, &a->s_prev_y[altset]);
+				PRE0 = a->cup[a->count] * ym * (I * yc - Q * ys) + (1.0 - a->cup[a->count]) * PRE0;
+				PRE1 = a->cup[a->count] * ym * (I * ys + Q * yc) + (1.0 - a->cup[a->count]) * PRE1;
 				if (a->count++ == a->ntup)
 				{
 					a->state = RUN;
 					a->count = 0;
+					a->cset = altset;
 					InterlockedBitTestAndReset (&a->busy, 0);
 				}
 				break;
@@ -193,13 +170,55 @@ void xiqc (IQC a)
 				PRE1 = Q;
 				break;
 			}
+
+			{
+				double omag2 = PRE0 * PRE0 + PRE1 * PRE1;
+				if (omag2 > IQC_OUT_MAX * IQC_OUT_MAX) 
+				{
+					double sc = IQC_OUT_MAX / sqrt(omag2);
+					PRE0 *= sc;
+					PRE1 *= sc;
+				}
+			}
+			if (PRE0 * PRE0 + PRE1 * PRE1 > opk2) opk2 = PRE0 * PRE0 + PRE1 * PRE1;
+
 			a->out[2 * i + 0] = PRE0;
 			a->out[2 * i + 1] = PRE1;
-			// print_iqc_values("iqc.txt", a->state, env, PRE0, PRE1, ym, yc, ys, 1.1);
 		}
 	}
-	else if (a->out != a->in)
-		memcpy (a->out, a->in, a->size * sizeof (complex));
+	else
+	{
+		for (int i = 0; i < a->size; i++)
+		{
+			double m2 = a->in[2 * i + 0] * a->in[2 * i + 0] + a->in[2 * i + 1] * a->in[2 * i + 1];
+			if (m2 > ipk2) ipk2 = m2;
+		}
+		opk2 = ipk2;
+		if (a->out != a->in)
+			memcpy (a->out, a->in, a->size * sizeof (complex));
+	}
+	a->blk_inpk2  = ipk2;
+	a->blk_outpk2 = opk2;
+}
+
+static void raise_peak (volatile long* dst, double pk2)
+{
+	double pk = sqrt (pk2);
+	long q, old;
+	if (!(pk < 100.0)) pk = 100.0;
+	q = (long)(pk * IQC_PEAK_SCALE);
+	old = InterlockedAnd (dst, 0x7FFFFFFF);
+	while (q > old)
+	{
+		long seen = InterlockedCompareExchange (dst, q, old);
+		if (seen == old) break;
+		old = seen;
+	}
+}
+void publishPeak_iqc (IQC a, volatile long* in_dst, volatile long* out_dst)
+{
+	raise_peak (in_dst,  a->blk_inpk2);
+	raise_peak (out_dst, a->blk_outpk2);
 }
 
 void setBuffers_iqc (IQC a, double* in, double* out)
@@ -210,7 +229,7 @@ void setBuffers_iqc (IQC a, double* in, double* out)
 
 void setSamplerate_iqc (IQC a, int rate)
 {
-	decalc_iqc (a);
+	_aligned_free(a->cup);
 	a->rate = rate;
 	calc_iqc (a);
 }
@@ -220,96 +239,106 @@ void setSize_iqc (IQC a, int size)
 	a->size = size;
 }
 
-/********************************************************************************************************
-*																										*
-*											TXA Properties												*
-*																										*
-********************************************************************************************************/
-
-PORT
-void GetTXAiqcValues (int channel, double* cm, double* cc, double* cs)
+void clearBusy_iqc (IQC a)
 {
-	IQC a;
+	InterlockedBitTestAndReset (&a->busy, 0);
+}
+
+void GetTXAiqcValues (int channel, NS_Spline** m_spline, CurveEMA* m_calavg, double *m_prev_y,
+	                               NS_Spline** c_spline, CurveEMA* c_calavg, double *c_prev_y,
+	                               NS_Spline** s_spline, CurveEMA* s_calavg, double *s_prev_y)
+{
+	IQC a = txa[channel].iqc.p;
 	EnterCriticalSection (&ch[channel].csDSP);
-	a = txa[channel].iqc.p0;
-	memcpy (cm, a->cm[a->cset], a->ints * 4 * sizeof (double));
-	memcpy (cc, a->cc[a->cset], a->ints * 4 * sizeof (double));
-	memcpy (cs, a->cs[a->cset], a->ints * 4 * sizeof (double));
+	ns_free(*m_spline);
+	*m_spline = ns_copy(a->m_spline[a->cset]);
+	memcpy(m_calavg, &a->m_calavg[a->cset], sizeof(CurveEMA));
+	*m_prev_y = a->m_prev_y[a->cset];
+
+	ns_free(*c_spline);
+	*c_spline = ns_copy(a->c_spline[a->cset]);
+	memcpy(c_calavg, &a->c_calavg[a->cset], sizeof(CurveEMA));
+	*c_prev_y = a->c_prev_y[a->cset];
+
+	ns_free(*s_spline);
+	*s_spline = ns_copy(a->s_spline[a->cset]);
+	memcpy(s_calavg, &a->s_calavg[a->cset], sizeof(CurveEMA));
+	*s_prev_y = a->s_prev_y[a->cset];
+
 	LeaveCriticalSection (&ch[channel].csDSP);
 }
 
-PORT
-void SetTXAiqcValues (int channel, double* cm, double* cc, double* cs)
+void SetTXAiqcSwap (int channel, NS_Spline* m_spline, CurveEMA* m_calavg, double m_prev_y,
+		                         NS_Spline* c_spline, CurveEMA* c_calavg, double c_prev_y,
+	                             NS_Spline* s_spline, CurveEMA* s_calavg, double s_prev_y)
 {
-	IQC a;
+	IQC a = txa[channel].iqc.p;
 	EnterCriticalSection (&ch[channel].csDSP);
-	a = txa[channel].iqc.p0;
-	a->cset = 1 - a->cset;
-	memcpy (a->cm[a->cset], cm, a->ints * 4 * sizeof (double));
-	memcpy (a->cc[a->cset], cc, a->ints * 4 * sizeof (double));
-	memcpy (a->cs[a->cset], cs, a->ints * 4 * sizeof (double));
-	a->state = RUN;
-	LeaveCriticalSection (&ch[channel].csDSP);
-}
+	int altset = 1 - a->cset;
 
-PORT
-void SetTXAiqcSwap (int channel, double* cm, double* cc, double* cs)
-{
-	IQC a = txa[channel].iqc.p1;
-	EnterCriticalSection (&ch[channel].csDSP);
-	a->cset = 1 - a->cset;
-	memcpy (a->cm[a->cset], cm, a->ints * 4 * sizeof (double));
-	memcpy (a->cc[a->cset], cc, a->ints * 4 * sizeof (double));
-	memcpy (a->cs[a->cset], cs, a->ints * 4 * sizeof (double));
+	ns_free(a->m_spline[altset]);
+	a->m_spline[altset] = m_spline;
+	memcpy(&a->m_calavg[altset], m_calavg, sizeof(CurveEMA));
+	a->m_prev_y[altset] = m_prev_y;
+
+	ns_free(a->c_spline[altset]);
+	a->c_spline[altset] = c_spline;
+	memcpy(&a->c_calavg[altset], c_calavg, sizeof(CurveEMA));
+	a->c_prev_y[altset] = c_prev_y;
+
+	ns_free(a->s_spline[altset]);
+	a->s_spline[altset] = s_spline;
+	memcpy(&a->s_calavg[altset], s_calavg, sizeof(CurveEMA));
+	a->s_prev_y[altset] = s_prev_y;
+
 	InterlockedBitTestAndSet (&a->busy, 0);
 	a->state = SWAP;
 	a->count = 0;
 	LeaveCriticalSection (&ch[channel].csDSP);
+
 	while (_InterlockedAnd (&a->busy, 1)) Sleep(1);
 }
 
-PORT
-void SetTXAiqcStart (int channel, double* cm, double* cc, double* cs)
+
+void SetTXAiqcStart (int channel, NS_Spline* m_spline, CurveEMA* m_calavg, double m_prev_y,
+	                              NS_Spline* c_spline, CurveEMA* c_calavg, double c_prev_y,
+	                              NS_Spline* s_spline, CurveEMA* s_calavg, double s_prev_y)
 {
-	IQC a = txa[channel].iqc.p1;
+	IQC a = txa[channel].iqc.p;
 	EnterCriticalSection (&ch[channel].csDSP);
 	a->cset = 0;
-	memcpy (a->cm[a->cset], cm, a->ints * 4 * sizeof (double));
-	memcpy (a->cc[a->cset], cc, a->ints * 4 * sizeof (double));
-	memcpy (a->cs[a->cset], cs, a->ints * 4 * sizeof (double));
+
+	ns_free(a->m_spline[a->cset]);
+	a->m_spline[a->cset] = m_spline;
+	memcpy(&a->m_calavg[a->cset], m_calavg, sizeof(CurveEMA));
+	a->m_prev_y[a->cset] = m_prev_y;
+
+	ns_free(a->c_spline[a->cset]);
+	a->c_spline[a->cset] = c_spline;
+	memcpy(&a->c_calavg[a->cset], c_calavg, sizeof(CurveEMA));
+	a->c_prev_y[a->cset] = c_prev_y;
+
+	ns_free(a->s_spline[a->cset]);
+	a->s_spline[a->cset] = s_spline;
+	memcpy(&a->s_calavg[a->cset], s_calavg, sizeof(CurveEMA));
+	a->s_prev_y[a->cset] = s_prev_y;
 	InterlockedBitTestAndSet (&a->busy, 0);
 	a->state = BEGIN;
 	a->count = 0;
 	LeaveCriticalSection (&ch[channel].csDSP);
-	InterlockedBitTestAndSet   (&txa[channel].iqc.p1->run, 0);
+	InterlockedBitTestAndSet   (&txa[channel].iqc.p->run, 0);
 	while (_InterlockedAnd (&a->busy, 1)) Sleep(1);
 }
 
-PORT
 void SetTXAiqcEnd (int channel)
 {
-	IQC a = txa[channel].iqc.p1;
+	IQC a = txa[channel].iqc.p;
 	EnterCriticalSection (&ch[channel].csDSP);
 	InterlockedBitTestAndSet (&a->busy, 0);
 	a->state = END;
 	a->count = 0;
 	LeaveCriticalSection (&ch[channel].csDSP);
 	while (_InterlockedAnd (&a->busy, 1)) Sleep(1);
-	InterlockedBitTestAndReset (&txa[channel].iqc.p1->run, 0);
+	InterlockedBitTestAndReset (&txa[channel].iqc.p->run, 0);
 }
 
-void GetTXAiqcDogCount (int channel, int* count)
-{
-	IQC a = txa[channel].iqc.p1;
-	EnterCriticalSection (&a->dog.cs);
-	*count = a->dog.count;
-	LeaveCriticalSection (&a->dog.cs);
-}
-
-void SetTXAiqcDogCount (int channel, int count)
-{
-	IQC a = txa[channel].iqc.p1;
-	EnterCriticalSection (&a->dog.cs);
-	a->dog.count = count;
-	LeaveCriticalSection (&a->dog.cs);
-}

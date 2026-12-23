@@ -72,6 +72,7 @@ using SharpDX.DXGI;
 using SharpDX.Mathematics.Interop;
 using Microsoft.Win32;
 
+// MW0LGE(ai) WDSP 2.2.0
 namespace Thetis
 {
     // this enum is similar to MeterRXMode & MeterTXMode
@@ -8713,9 +8714,6 @@ namespace Thetis
                     bit = (bit_group * 32) + bit;
                     SetOn(1, bit, value == 3);
 
-                    (bit_group, bit) = OtherButtonIdHelpers.BitFromID(OtherButtonId.NR4);
-                    bit = (bit_group * 32) + bit;
-                    SetOn(1, bit, value == 4);
                 }
             }
             public override int NB 
@@ -43954,7 +43952,12 @@ namespace Thetis
                 _id = id;
 
                 _disp = cmaster.AllocAnalyzer(0/*99*/, _id, 262144); // must be pow2, 262144 = max size
-                if (!_enabled) cmaster.RunAnalyzer(_disp, 0); // turn it off if not in use
+                if (_disp < 0)
+                {
+                    _enabled = false;
+                    console.DspWarning($"Unable to create RX{rx} meter analyzer ({_disp}).", false);
+                }
+                else if (!_enabled) cmaster.RunAnalyzer(_disp, 0); // turn it off if not in use
 
                 /*
                 // test spectrum, note 99 for the stype above
@@ -43997,6 +44000,7 @@ namespace Thetis
                 UpdateSpecSettings();
 
                 _avg_on = _spec.AverageOn;
+                if (_disp < 0) return;
 
                 _pause_display = false;
                 _display_running = true;
@@ -44014,7 +44018,7 @@ namespace Thetis
                 {                    
                     lock (_new_data_lock)
                     {
-                        if (value != _enabled)
+                        if (_disp >= 0 && value != _enabled)
                         {
                             _enabled = value;
                             int run = _enabled ? 1 : 0;
@@ -44337,7 +44341,7 @@ namespace Thetis
                 _display_running = false;
                 if (_display_thread != null && _display_thread.IsAlive) _display_thread.Join((1000 / _frame_rate) + 100);
 
-                cmaster.FreeAnalyzer(_disp);
+                if (_disp >= 0) cmaster.FreeAnalyzer(_disp);
             }
             public double RXFrequency
             {
@@ -44466,7 +44470,7 @@ namespace Thetis
 
                         double ratio_in_dest = (freq_hz - low_freq_hz) / (double)bw_hz;
 
-                        _spec.PanSlider = ratio_in_dest;
+                        _spec.PanSlider = Math.Max(0.0, Math.Min(1.0, ratio_in_dest)); // MW0LGE(ai)
                     }
                 }
             }

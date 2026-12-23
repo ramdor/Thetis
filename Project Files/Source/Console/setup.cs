@@ -106,6 +106,14 @@ namespace Thetis
         {
             LogTool.AddLogEntry("      Setup init components...", "INITCOMPSETUP");
             InitializeComponent();
+            InitWDSPOptions(); // MW0LGE(ai)
+            this.tpDSPNR.Controls.Add(CreateNNRGroup(1, out chkNNRPremium1, out udNNRFloor1));
+            this.tpDSPNR.Controls.Add(CreateNNRGroup(2, out chkNNRPremium2, out udNNRFloor2));
+            tpDSPNR.Controls.Add(new LabelTS
+            {
+                Name = "lblNNRCW", Left = 495, Top = 327, Width = 218, Height = 65,
+                Text = "CW NNR bypasses EQ, fixed notches, SNB and pre-AGC ANF. Your settings are retained."
+            });
 
             _original_pnlP1_adcs_location = pnlP1_adcs.Location;
 
@@ -1601,8 +1609,6 @@ namespace Thetis
             }
             //
 
-            // store NR3 model file
-            a.Add("nr3_model_file", NR3ModelFile);
 
             // global voice record tag, contains keys mapping
             a.Add("global_voice_playrec_mapping", ((int)_globalPlayRecordInterrupKeybind).ToString());
@@ -1962,8 +1968,6 @@ namespace Thetis
             }
             //
 
-            // get+set NR3 model file
-            if (a.ContainsKey("nr3_model_file")) NR3ModelFile = a["nr3_model_file"];
 
             // global voice record tag, contains keys mapping
             if (a.ContainsKey("global_voice_playrec_mapping"))
@@ -2036,6 +2040,14 @@ namespace Thetis
             }
 
             _gettingOptions = false;
+            if (!initializing) // MW0LGE(ai) Restore complete pairs when cancelling Setup edits.
+            {
+                BroadcastChanged(this, EventArgs.Empty); // MW0LGE(ai)
+                ApplyVacRings();
+                ApplyFilterCuts(udSCFLowCut, udSCFHighCut);
+                ApplyFilterCuts(udFMLowCutRX, udFMHighCutRX);
+                ApplyFilterCuts(udFMLowCutTX, udFMHighCutTX);
+            }
         }
 
         private string KeyToString(Keys k)
@@ -2248,29 +2260,14 @@ namespace Thetis
             udVAC2SlewTimeIn_ValueChanged(this, e);
             udVAC2SlewTimeOut_ValueChanged(this, e);
             // MW0LGE_21j
-            udVAC1PropMinIn_ValueChanged(this, e);
-            udVAC1PropMaxIn_ValueChanged(this, e);
-            udVAC1FFMinIn_ValueChanged(this, e);
-            udVAC1FFMaxIn_ValueChanged(this, e);
+            ApplyVacRings(); // MW0LGE(ai)
             udVAC1FFAlphaIn_ValueChanged(this, e);
             chkVAC1OldVarIn_CheckedChanged(this, e);
-            udVAC1PropMinOut_ValueChanged(this, e);
-            udVAC1PropMaxOut_ValueChanged(this, e);
-            udVAC1FFMinOut_ValueChanged(this, e);
-            udVAC1FFMaxOut_ValueChanged(this, e);
             udVAC1FFAlphaOut_ValueChanged(this, e);
             chkVAC1OldVarOut_CheckedChanged(this, e);
 
-            udVAC2PropMinIn_ValueChanged(this, e);
-            udVAC2PropMaxIn_ValueChanged(this, e);
-            udVAC2FFMinIn_ValueChanged(this, e);
-            udVAC2FFMaxIn_ValueChanged(this, e);
             udVAC2FFAlphaIn_ValueChanged(this, e);
             chkVAC2OldVarIn_CheckedChanged(this, e);
-            udVAC2PropMinOut_ValueChanged(this, e);
-            udVAC2PropMaxOut_ValueChanged(this, e);
-            udVAC2FFMinOut_ValueChanged(this, e);
-            udVAC2FFMaxOut_ValueChanged(this, e);
             udVAC2FFAlphaOut_ValueChanged(this, e);
             chkVAC2OldVarOut_CheckedChanged(this, e);
 
@@ -2412,8 +2409,6 @@ namespace Thetis
             chkAdjustGridMinToNFRX2_CheckedChanged(this, e);
 
             // DSP Tab
-            chkWDSP_cache_impulse_CheckedChanged(this, e);
-            chkWDSP_save_restore_cache_impulse_CheckedChanged(this, e);
 
             udLMSANF_ValueChanged(this, e);
             udLMSNR_ValueChanged(this, e);
@@ -2436,7 +2431,7 @@ namespace Thetis
             udRXAMSQMaxTail_ValueChanged(this, e);
             radANFPreAGC_CheckedChanged(this, e);
             radANF2PreAGC_CheckedChanged(this, e);
-            chkNR3_RNNoiseFixedGain_CheckedChanged(this, e);
+            ApplyNNRSettings();
             chkMNFAutoIncrease_CheckedChanged(this, e);
             udCWEdgeLength_ValueChanged(this, e);
             chkShowAGC_CheckedChanged(this, e);
@@ -2501,10 +2496,8 @@ namespace Thetis
             chkRemoveTone_CheckedChanged(this, e);
             chkFMDetLimON_CheckedChanged(this, e);
             tbDSPDetLimGain_Scroll(this, e);
-            udFMLowCutRX_ValueChanged(this, e);
-            udFMHighCutRX_ValueChanged(this, e);
-            udFMLowCutTX_ValueChanged(this, e);
-            udFMHighCutTX_ValueChanged(this, e);
+            ApplyFilterCuts(udFMLowCutRX, udFMHighCutRX); // MW0LGE(ai)
+            ApplyFilterCuts(udFMLowCutTX, udFMHighCutTX);
 
             // EER Tab
             chkDSPEERon_CheckedChanged(this, e);
@@ -2542,20 +2535,6 @@ namespace Thetis
             radDSPNR2TRNDRX2_CheckedChanged(this, e);
             chkDSPNR2AERX2_CheckedChanged(this, e);
 
-            //nr4
-            nudNR4_red_rx1_ValueChanged(this, e);
-            nudNR4_smo_rx1_ValueChanged(this, e);
-            nudNR4_whi_rx1_ValueChanged(this, e);
-            nudNR4_res_rx1_ValueChanged(this, e);
-            nudNR4_snr_rx1_ValueChanged(this, e);
-
-            nudNR4_red_rx2_ValueChanged(this, e);
-            nudNR4_smo_rx2_ValueChanged(this, e);
-            nudNR4_whi_rx2_ValueChanged(this, e);
-            nudNR4_res_rx2_ValueChanged(this, e);
-            nudNR4_snr_rx2_ValueChanged(this, e);
-
-            setupNR4algorithm();
             //
 
             // Transmit Tab
@@ -2782,6 +2761,10 @@ namespace Thetis
             udPhRotFreq_ValueChanged(this, e);
             udPHROTStages_ValueChanged(this, e);
             chkPHROTReverse_CheckedChanged(this, e);
+            ApplyPhaseAuto(); // MW0LGE(ai)
+            WDSP.SetTXAALCTruePeak(WDSP.id(1, 0), chkALCTruePeak.Checked ? 1 : 0);
+            SpecHPSDRDLL.SetAuxiliaryFrameDemand(chkAuxDemand.Checked);
+            BroadcastChanged(this, e);
 
             // TXEQ
             console.EQForm.SetTXProfile();
@@ -2808,9 +2791,8 @@ namespace Thetis
             udDEXPExpansionRatio_ValueChanged(this, e);
             udDEXPHysteresisRatio_ValueChanged(this, e);
             udDEXPDetTau_ValueChanged(this, e);
+            ApplyFilterCuts(udSCFLowCut, udSCFHighCut); // MW0LGE(ai)
             chkSCFEnable_CheckedChanged(this, e);
-            udSCFLowCut_ValueChanged(this, e);
-            udSCFHighCut_ValueChanged(this, e);
             chkDEXPLookAheadEnable_CheckedChanged(this, e);
             udDEXPLookAhead_ValueChanged(this, e);
             chkAntiVoxEnable_CheckedChanged(this, e);
@@ -3197,6 +3179,8 @@ namespace Thetis
                 if (isTXProfileSettingDifferent<bool>(dr, "CFCUseLegacy", chkCFC_legacy.Checked, out sReportOut)) sReport += sReportOut;
                 if (isTXProfileSettingDifferent<bool>(dr, "CFCEnabled", chkCFCEnable.Checked, out sReportOut)) sReport += sReportOut;
                 if (isTXProfileSettingDifferent<bool>(dr, "CFCPostEqEnabled", chkCFCPeqEnable.Checked, out sReportOut)) sReport += sReportOut;
+                if (isTXProfileSettingDifferent<bool>(dr, "CFCPhaseRotatorAuto", chkPhaseAuto.Checked, out sReportOut)) sReport += sReportOut; // MW0LGE(ai)
+                if (isTXProfileSettingDifferent<bool>(dr, "ALCTruePeak", chkALCTruePeak.Checked, out sReportOut)) sReport += sReportOut; // MW0LGE(ai)
                 if (isTXProfileSettingDifferent<bool>(dr, "CFCPhaseRotatorEnabled", chkPHROTEnable.Checked, out sReportOut)) sReport += sReportOut;
                 if (isTXProfileSettingDifferent<bool>(dr, "CFCPhaseReverseEnabled", chkPHROTReverse.Checked, out sReportOut)) sReport += sReportOut;
                 if (isTXProfileSettingDifferent<int>(dr, "CFCPhaseRotatorFreq", (int)udPhRotFreq.Value, out sReportOut)) sReport += sReportOut;
@@ -3405,6 +3389,8 @@ namespace Thetis
                 if (DB.ConvertFromDBVal<bool>(dr["CFCUseLegacy"]) != chkCFC_legacy.Checked) return true;
                 if (DB.ConvertFromDBVal<bool>(dr["CFCEnabled"]) != chkCFCEnable.Checked) return true;
                 if (DB.ConvertFromDBVal<bool>(dr["CFCPostEqEnabled"]) != chkCFCPeqEnable.Checked) return true;
+                if (DB.ConvertFromDBVal<bool>(dr["CFCPhaseRotatorAuto"]) != chkPhaseAuto.Checked) return true; // MW0LGE(ai)
+                if (DB.ConvertFromDBVal<bool>(dr["ALCTruePeak"]) != chkALCTruePeak.Checked) return true; // MW0LGE(ai)
                 if (DB.ConvertFromDBVal<bool>(dr["CFCPhaseRotatorEnabled"]) != chkPHROTEnable.Checked) return true;
                 if (DB.ConvertFromDBVal<bool>(dr["CFCPhaseReverseEnabled"]) != chkPHROTReverse.Checked) return true;
                 if (DB.ConvertFromDBVal<int>(dr["CFCPhaseRotatorFreq"]) != (int)udPhRotFreq.Value) return true;
@@ -3564,6 +3550,8 @@ namespace Thetis
             Common.HightlightControl(chkCFC_legacy, bHighlight);
             Common.HightlightControl(chkCFCEnable, bHighlight);
             Common.HightlightControl(chkCFCPeqEnable, bHighlight);
+            Common.HightlightControl(chkPhaseAuto, bHighlight); // MW0LGE(ai)
+            Common.HightlightControl(chkALCTruePeak, bHighlight); // MW0LGE(ai)
             Common.HightlightControl(chkPHROTEnable, bHighlight);
             Common.HightlightControl(udPhRotFreq, bHighlight);
             Common.HightlightControl(udPHROTStages, bHighlight);
@@ -3606,15 +3594,50 @@ namespace Thetis
             Common.HightlightControl(udCFC9, bHighlight);
         }
 
-        private void updateTXProfileInDB(DataRow dr)
+        private bool updateTXProfileInDB(DataRow dr)
         {
-            if (dr == null) return;
+            if (dr == null) return false;
 
+            // MW0LGE(ai) Validate and back up the original row before changing any field.
+            string rxCurve = console.EQForm.ParaEQRXData;
+            string txCurve = console.EQForm.ParaEQTXData;
+            string cfcCurve = CFCConfigForm.ConfigData;
+            if (cfcCurve == null)
+            {
+                console.DspWarning("TX profile was not saved. Check the CFC curves and band frequencies.");
+                return false;
+            }
+            bool ReplacesOriginal(string column, string next)
+            {
+                string old = dr[column] as string;
+                if (string.IsNullOrEmpty(old) || old == next) return false;
+                string json = ucParametricEq.DecodeProfile(old);
+                return json == null || !json.Contains("\"weight\"") || json.Contains("\"q\"");
+            }
+            try
+            {
+                if (ReplacesOriginal("RXParaEQData", rxCurve) || ReplacesOriginal("TXParaEQData", txCurve) ||
+                    ReplacesOriginal("CFCParaEQData", cfcCurve))
+                {
+                    string dir = Directory.CreateDirectory(Path.Combine(console.AppDataPath, "WDSP", "OriginalProfiles")).FullName;
+                    using (var backup = dr.Table.Clone())
+                    {
+                        backup.ImportRow(dr);
+                        backup.WriteXml(Path.Combine(dir, Guid.NewGuid().ToString("N") + ".xml"), XmlWriteMode.WriteSchema);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                console.DspWarning("TX profile was not saved. Backup failed. " + ex.Message);
+                return false;
+            }
             dr["FilterLow"] = (int)udTXFilterLow.Value;
             dr["FilterHigh"] = (int)udTXFilterHigh.Value;
             dr["EQUseLegacy"] = console.EQForm.UsingLegacyEQ;
-            dr["RXParaEQData"] = console.EQForm.ParaEQRXData;
-            dr["TXParaEQData"] = console.EQForm.ParaEQTXData;
+            dr["RXParaEQData"] = rxCurve;
+            dr["TXParaEQData"] = txCurve;
+            dr["CFCParaEQData"] = cfcCurve;
             dr["TXEQNumBands"] = console.EQForm.NumBands;
             dr["TXEQEnabled"] = console.EQForm.TXEQEnabled;            
             int[] eq = console.EQForm.TXEQ;
@@ -3770,6 +3793,8 @@ namespace Thetis
             dr["CFCUseLegacy"] = (bool)chkCFC_legacy.Checked;
             dr["CFCEnabled"] = (bool)chkCFCEnable.Checked;
             dr["CFCPostEqEnabled"] = (bool)chkCFCPeqEnable.Checked;
+            dr["CFCPhaseRotatorAuto"] = (bool)chkPhaseAuto.Checked; // MW0LGE(ai)
+            dr["ALCTruePeak"] = (bool)chkALCTruePeak.Checked; // MW0LGE(ai)
             dr["CFCPhaseRotatorEnabled"] = (bool)chkPHROTEnable.Checked;
             dr["CFCPhaseReverseEnabled"] = (bool)chkPHROTReverse.Checked;
             dr["CFCPhaseRotatorFreq"] = (int)udPhRotFreq.Value;
@@ -3783,8 +3808,7 @@ namespace Thetis
                 dr["CFCPostEqGain" + (i - 12).ToString()] = cfceq[i];
             for (int i = 22; i < 32; i++)
                 dr["CFCEqFreq" + (i - 22).ToString()] = cfceq[i];
-
-            dr["CFCParaEQData"] = CFCConfigForm.ConfigData;
+            return true;
         }
 
         public void SaveTXProfileData()
@@ -7013,8 +7037,49 @@ namespace Thetis
 
         private bool m_bForceAudio = false;
 
+        // MW0LGE(ai) On rejection, let the normal DDC, mixer and VAC restart path use the previous rate.
+        private bool revertingRate;
+        private int ApplyReceiverRate(int rx, int rate, int oldRate, bool paired = false)
+        {
+            try
+            {
+                if (rx == 1) console.SampleRateRX1 = rate;
+                if (rx == 2 || paired) console.SampleRateRX2 = rate;
+                return rate;
+            }
+            catch (InvalidOperationException ex)
+            {
+                if (oldRate <= 0) throw;
+                // MW0LGE(ai) Do not restart the stream on a failed WDSP rebuild or partial USB rollback.
+                try
+                {
+                    if (paired && console.SampleRateRX1 != oldRate) console.SampleRateRX1 = oldRate;
+                }
+                catch (InvalidOperationException rollback)
+                {
+                    console.DspWarning("RX rate recovery failed. Receivers remain stopped. " + rollback.Message);
+                    return 0;
+                }
+                revertingRate = true;
+                try
+                {
+                    var combo = rx == 1 ? comboAudioSampleRate1 : comboAudioSampleRateRX2;
+                    combo.SelectedItem = oldRate.ToString();
+                }
+                finally { revertingRate = false; }
+                if (cmaster.CMChannelStatus() < 0)
+                {
+                    console.DspWarning("WDSP recovery failed. Receiver remains stopped. " + ex.Message);
+                    return 0;
+                }
+                console.DspWarning(ex.Message);
+                return oldRate;
+            }
+        }
+
         private void comboAudioSampleRate1_SelectedIndexChanged(object sender, System.EventArgs e)
         {
+            if (revertingRate) return;
             // rx1 f/w sample rate
             if (initializing) return;
             if (comboAudioSampleRate1.SelectedIndex < 0) return;
@@ -7063,7 +7128,8 @@ namespace Thetis
                         // in the property SampleRate1:
                         //    (1) the new samplerate will be sent to the DDC
                         //    (2) SetXcmInrate() is called by Audio.SampleRate1 which is called by console.SampleRate1
-                        console.SampleRateRX1 = new_rate;
+                        new_rate = ApplyReceiverRate(1, new_rate, old_rate);
+                        if (new_rate == 0) return;
 
                         // set the corresponding new buffer size
                         int new_size = cmaster.GetBuffSize(new_rate);
@@ -7130,8 +7196,8 @@ namespace Thetis
 
                         // flush any buffers where these old-rate packets may be stored ... this is done via operations in SetXcmInrate()
                         // in the property SampleRate1:  SetXcmInrate() is called by Audio.SampleRate1 which is called by console.SampleRate1
-                        console.SampleRateRX1 = new_rate;
-                        console.SampleRateRX2 = new_rate;
+                        new_rate = ApplyReceiverRate(1, new_rate, old_rate, true);
+                        if (new_rate == 0) return;
 
                         if (HardwareSpecific.Model == HPSDRModel.REDPITAYA) //DH1KLM
                         {
@@ -7141,7 +7207,7 @@ namespace Thetis
                         {
                             cmaster.PSrate = 192000; //restore incase changed by redpitaya
                         }
-
+                        console.psform.UpdatePSDelay(); // MW0LGE(ai) Recalculate signed limits and applied delay at this feedback rate.
                         // set protocol_1 network software sample rate
                         NetworkIO.SetDDCRate(0, new_rate);
 
@@ -7205,6 +7271,7 @@ namespace Thetis
 
         private void comboAudioSampleRateRX2_SelectedIndexChanged(object sender, System.EventArgs e)
         {
+            if (revertingRate) return;
             // rx2 f/w sample rate
             if (initializing) return;
             if (comboAudioSampleRateRX2.SelectedIndex < 0) return;
@@ -7244,7 +7311,8 @@ namespace Thetis
                 // in the property SampleRateRX2:
                 //    (1) the new samplerate will be sent to the DDC
                 //    (2) SetXcmInrate() is called by Audio.SampleRateRX2 which is called by console.SampleRateRX2
-                console.SampleRateRX2 = new_rate;
+                new_rate = ApplyReceiverRate(2, new_rate, old_rate);
+                if (new_rate == 0) return;
                 // set the corresponding new buffer size
                 int new_size = cmaster.GetBuffSize(new_rate);
                 console.BlockSizeRX2 = new_size;
@@ -8759,10 +8827,6 @@ namespace Thetis
             console.radio.GetDSPRX(0, 0).RXANR2Position = position;
             console.radio.GetDSPRX(0, 1).RXANR2Position = position;
 
-            console.radio.GetDSPRX(0, 0).RXANR3Position = position;
-            console.radio.GetDSPRX(0, 1).RXANR3Position = position;
-            console.radio.GetDSPRX(0, 0).RXANR4Position = position;
-            console.radio.GetDSPRX(0, 1).RXANR4Position = position;
         }
 
         private void radANF2PreAGC_CheckedChanged(object sender, EventArgs e)
@@ -8777,8 +8841,6 @@ namespace Thetis
             console.radio.GetDSPRX(1, 0).RXANRPosition = position;
             console.radio.GetDSPRX(1, 0).RXANR2Position = position;
 
-            console.radio.GetDSPRX(1, 0).RXANR3Position = position;
-            console.radio.GetDSPRX(1, 0).RXANR4Position = position;
         }
 
         #endregion
@@ -9351,6 +9413,7 @@ namespace Thetis
 
             udDSPALCMaximumGain.Value = (int)dr["ALC_MaximumGain"];
             udDSPALCDecay.Value = (int)dr["ALC_Decay"];
+            chkALCTruePeak.Checked = DB.ConvertFromDBVal<bool>(dr["ALCTruePeak"]); // MW0LGE(ai)
 
             chkVOXEnable.Checked = (bool)dr["VOX_On"];
             chkDEXPEnable.Checked = (bool)dr["Dexp_On"];
@@ -9361,9 +9424,8 @@ namespace Thetis
             udDEXPExpansionRatio.Value = (decimal)dr["Dexp_Attenuate"];
             udDEXPHysteresisRatio.Value = (decimal)dr["Dexp_Hysterisis"];
             udDEXPDetTau.Value = (int)dr["Dexp_Tau"];
+            ApplyFilterCuts(udSCFLowCut, udSCFHighCut, profile: dr, prefix: "Dexp_SCF_"); // MW0LGE(ai)
             chkSCFEnable.Checked = (bool)dr["Dexp_SCF_On"];
-            udSCFLowCut.Value = (int)dr["Dexp_SCF_Low"];
-            udSCFHighCut.Value = (int)dr["Dexp_SCF_High"];
             chkDEXPLookAheadEnable.Checked = (bool)dr["Dexp_LookAhead_On"];
             udDEXPLookAhead.Value = (int)dr["Dexp_LookAhead"];
 
@@ -9464,10 +9526,8 @@ namespace Thetis
             console.PureSignalEnabled = (bool)dr["Pure_Signal_Enabled"];
 
             //
-            udFMLowCutRX.Value = (decimal)dr["FM_RX_AFFilter_Low"];
-            udFMHighCutRX.Value = (decimal)dr["FM_RX_AFFilter_High"];
-            udFMLowCutTX.Value = (decimal)dr["FM_TX_AFFilter_Low"];
-            udFMHighCutTX.Value = (decimal)dr["FM_TX_AFFilter_High"];
+            ApplyFilterCuts(udFMLowCutRX, udFMHighCutRX, profile: dr, prefix: "FM_RX_AFFilter_"); // MW0LGE(ai)
+            ApplyFilterCuts(udFMLowCutTX, udFMHighCutTX, profile: dr, prefix: "FM_TX_AFFilter_");
             chkVAC1_Force2.Checked = (bool)dr["VAC1_Force_In"];  // note in is force2, and out is force
             chkVAC1_Force.Checked = (bool)dr["VAC1_Force_Out"];
             chkVAC2_Force2.Checked = (bool)dr["VAC2_Force_In"];
@@ -9503,6 +9563,14 @@ namespace Thetis
 
             udPhRotFreq.Value = Math.Min(Math.Max((int)dr["CFCPhaseRotatorFreq"], udPhRotFreq.Minimum), udPhRotFreq.Maximum);
             udPHROTStages.Value = Math.Min(Math.Max((int)dr["CFCPhaseRotatorStages"], udPHROTStages.Minimum), udPHROTStages.Maximum);
+            // MW0LGE(ai) Start a new search from the profile frequency, even if both profiles use Auto.
+            bool autoPhase = DB.ConvertFromDBVal<bool>(dr["CFCPhaseRotatorAuto"]);
+            if (autoPhase && chkPhaseAuto.Checked)
+            {
+                WDSP.SetTXAPHROTCorner(WDSP.id(1, 0), (double)udPhRotFreq.Value);
+                ApplyPhaseAuto();
+            }
+            else chkPhaseAuto.Checked = autoPhase;
 
             cfceq[0] = (int)dr["CFCPreComp"];
             for (int i = 1; i < 11; i++)
@@ -9658,7 +9726,7 @@ namespace Thetis
             }
             else
             {
-                updateTXProfileInDB(dr); //MW0LGE_21a remove duplication
+                if (!updateTXProfileInDB(dr)) return; // MW0LGE(ai)
             }
 
             if (!comboTXProfileName.Items.Contains(name))
@@ -11103,6 +11171,13 @@ namespace Thetis
         private bool _old_two_tone_state = false;
         private async void chkTestIMD_CheckedChanged(object sender, System.EventArgs e)
         {
+            if (chkTestIMD.Checked && console.BroadcastTxBlocked) // MW0LGE(ai)
+            {
+                chkTestIMD.CheckedChanged -= chkTestIMD_CheckedChanged;
+                chkTestIMD.Checked = false;
+                chkTestIMD.CheckedChanged += chkTestIMD_CheckedChanged;
+                return;
+            }
             if (chkTestIMD.Checked)
             {
                 udTestIMDFreq1.Enabled = false;
@@ -11282,7 +11357,7 @@ namespace Thetis
                         console.radio.GetDSPRX(i, 0).RXPreGenSweepRate = (double)udRXGenSweepRate.Value;
                         break;
                     case "Silence":
-                        console.radio.GetDSPRX(i, 0).RXPreGenMode = -1;
+                        console.radio.GetDSPRX(i, 0).RXPreGenMode = 99; // MW0LGE(ai)
                         break;
                 }
             }
@@ -11303,7 +11378,10 @@ namespace Thetis
         {
             if (cmboSigGenTXMode.SelectedIndex < 0) return;
             console.radio.GetDSPTX(0).TXPreGenRun = 0;
-
+            bool wave = cmboSigGenTXMode.Text == "Sawtooth" || cmboSigGenTXMode.Text == "Triangle"; // MW0LGE(ai)
+            udTXGenFreq.DecimalPlaces = wave ? 2 : 0;
+            udTXGenFreq.Minimum = wave ? 0.01m : 0m;
+            if (!wave) udTXGenFreq.Value = decimal.Round(udTXGenFreq.Value);
             switch (cmboSigGenTXMode.Text)
             {
                 case "Radio":
@@ -11349,7 +11427,7 @@ namespace Thetis
                     console.radio.GetDSPTX(0).TXPreGenRun = 1;
                     break;
                 case "Silence":
-                    console.radio.GetDSPTX(0).TXPreGenMode = -1;
+                    console.radio.GetDSPTX(0).TXPreGenMode = 99; // MW0LGE(ai)
                     console.radio.GetDSPTX(0).TXPreGenRun = 1;
                     break;
             }
@@ -11957,6 +12035,9 @@ namespace Thetis
         {
             toolTip1.Active = !chkDisableToolTips.Checked;
             console.DisableToolTips = chkDisableToolTips.Checked;
+            // MW0LGE(ai) Respect the same preference in the separate EQ and CFC editors.
+            if (console.EQForm != null && !console.EQForm.IsDisposed) console.EQForm.ToolTip.Active = toolTip1.Active;
+            if (_frmCfcConfig != null && !_frmCfcConfig.IsDisposed) _frmCfcConfig.ToolTip.Active = toolTip1.Active;
         }
 
         private void comboColorPalette_SelectedIndexChanged(object sender, EventArgs e)
@@ -16316,8 +16397,6 @@ namespace Thetis
                 console.radio.GetDSPRX(0, 0).RXCBLRun = false;
                 console.radio.GetDSPRX(0, 1).RXCBLRun = false;
             }
-            console.radio.GetDSPRX(0, 0).RXCBLPosition = chkCBlock_after_rx1.Checked ? 1 : 0;
-            console.radio.GetDSPRX(0, 1).RXCBLPosition = chkCBlock_after_rx1.Checked ? 1 : 0;
         }
 
         private void chkRX2CBlock_CheckedChanged(object sender, EventArgs e)
@@ -16333,33 +16412,8 @@ namespace Thetis
                 console.radio.GetDSPRX(1, 0).RXCBLRun = false;
                 console.radio.GetDSPRX(1, 1).RXCBLRun = false;
             }
-            console.radio.GetDSPRX(1, 0).RXCBLPosition = chkCBlock_after_rx2.Checked ? 1 : 0;
-            console.radio.GetDSPRX(1, 1).RXCBLPosition = chkCBlock_after_rx2.Checked ? 1 : 0;
         }
 
-        private void chkCBlock_before_rx1_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing || !chkCBlock_before_rx1.Checked) return;
-            chkCBlock_CheckedChanged(this, EventArgs.Empty);
-        }
-
-        private void chkCBlock_after_rx1_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing || !chkCBlock_after_rx1.Checked) return;
-            chkCBlock_CheckedChanged(this, EventArgs.Empty);
-        }
-
-        private void chkCBlock_before_rx2_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing || !chkCBlock_before_rx2.Checked) return;
-            chkRX2CBlock_CheckedChanged(this, EventArgs.Empty);
-        }
-
-        private void chkCBlock_after_rx2_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing || !chkCBlock_after_rx2.Checked) return;
-            chkRX2CBlock_CheckedChanged(this, EventArgs.Empty);
-        }
 
         private void btnConfigure_Click(object sender, EventArgs e)
         {
@@ -17687,13 +17741,89 @@ namespace Thetis
 
         #region MultiNotchFilter
 
-        int numnotches = 0;
+        // MW0LGE(ai) The manual notch list is shared by RX1, its subreceiver and RX2.
+        internal enum NotchAction { Add, Edit, Delete }
+        private readonly object _notchLock = new object();
+        private bool notchRestoreFailed;
+
+        internal unsafe bool TryGetNotchCount(out int count)
+        {
+            int n = -1;
+            WDSP.RXANBPGetNumNotches(WDSP.id(0, 0), &n);
+            count = n;
+            if (n < 0) console.DspWarning("WDSP could not read the manual notch count.", false);
+            return n >= 0;
+        }
+
+        internal unsafe MNotch ReadNotch(int index, int channel = 0)
+        {
+            double centre, width;
+            int active;
+            if (WDSP.RXANBPGetNotch(channel, index, &centre, &width, &active) == 0)
+                return new MNotch(centre, width, active != 0);
+
+            console.DspWarning($"WDSP could not read notch {index} on channel {channel}.", false);
+            return null;
+        }
+
+        internal bool TryChangeNotch(NotchAction action, int index, double centre = 0, double width = 0, bool active = false)
+        {
+            lock (_notchLock)
+            {
+                if (notchRestoreFailed)
+                {
+                    console.DspWarning("Manual notch list could not be restored. Saved notches have been preserved.");
+                    return false;
+                }
+                int[] channels = { WDSP.id(0, 0), WDSP.id(0, 1), WDSP.id(2, 0) };
+                MNotch[] old = new MNotch[channels.Length];
+                if (action != NotchAction.Add)
+                {
+                    for (int i = 0; i < channels.Length; ++i)
+                        if ((old[i] = ReadNotch(index, channels[i])) == null) return false;
+                }
+
+                for (int i = 0; i < channels.Length; ++i)
+                {
+                    int rc = action == NotchAction.Add ? WDSP.RXANBPAddNotch(channels[i], index, centre, width, active) :
+                        action == NotchAction.Edit ? WDSP.RXANBPEditNotch(channels[i], index, centre, width, active) :
+                        WDSP.RXANBPDeleteNotch(channels[i], index);
+                    if (rc == 0) continue;
+
+                    // MW0LGE(ai) Undo the channels already changed before notifying the UI.
+                    bool restored = true;
+                    for (int j = i - 1; j >= 0; --j)
+                    {
+                        MNotch n = old[j];
+                        restored &= (action == NotchAction.Add ? WDSP.RXANBPDeleteNotch(channels[j], index) :
+                            action == NotchAction.Edit ? WDSP.RXANBPEditNotch(channels[j], index, n.FCenter, n.FWidth, n.Active) :
+                            WDSP.RXANBPAddNotch(channels[j], index, n.FCenter, n.FWidth, n.Active)) == 0;
+                    }
+                    if (!restored) notchRestoreFailed = true;
+                    console.DspWarning($"WDSP rejected notch {index} ({action}) on channel {channels[i]}." +
+                        (restored ? "" : " Could not restore all channels."), !restored);
+                    return false;
+                }
+                return true;
+            }
+        }
+
+        private void ShowNotch(int index)
+        {
+            MNotch notch = ReadNotch(index);
+            if (notch == null) return;
+            udMNFFreq.Value = (decimal)(notch.FCenter / 1.0e6);
+            udMNFWidth.Value = (decimal)notch.FWidth;
+            chkMNFActive.Checked = notch.Active;
+        }
+
         bool AddActive = false;
         bool EditActive = false;
 
         // accept input for a notch to be added
         private void btnMNFAdd_Click(object sender, EventArgs e)
         {
+            if (!TryGetNotchCount(out int numnotches)) return;
             btnMNFAdd.BackColor = Color.Bisque;
             udMNFFreq.BackColor = Color.Bisque;
             udMNFWidth.BackColor = Color.Bisque;
@@ -17707,13 +17837,6 @@ namespace Thetis
             {
                 EditActive = false;
                 btnMNFEdit.BackColor = SystemColors.Control;
-            }
-            // get the current number of notches
-            unsafe
-            {
-                int nn;
-                WDSP.RXANBPGetNumNotches(WDSP.id(0, 0), &nn);
-                numnotches = nn;
             }
             // if there are any notches already
             if (numnotches > 0)
@@ -17766,14 +17889,12 @@ namespace Thetis
 
             if (AddActive)
             {
+                if (!TryChangeNotch(NotchAction.Add, notch_index, 1.0e6 * (double)udMNFFreq.Value, (double)udMNFWidth.Value, chkMNFActive.Checked)) return;
                 AddActive = false;
                 btnMNFAdd.BackColor = SystemColors.Control;
                 udMNFFreq.BackColor = SystemColors.Control;
                 udMNFWidth.BackColor = SystemColors.Control;
                 chkMNFActive.BackColor = SystemColors.Control;
-                WDSP.RXANBPAddNotch(WDSP.id(0, 0), notch_index, 1.0e6 * (double)udMNFFreq.Value, (double)udMNFWidth.Value, chkMNFActive.Checked);
-                WDSP.RXANBPAddNotch(WDSP.id(0, 1), notch_index, 1.0e6 * (double)udMNFFreq.Value, (double)udMNFWidth.Value, chkMNFActive.Checked);
-                WDSP.RXANBPAddNotch(WDSP.id(2, 0), notch_index, 1.0e6 * (double)udMNFFreq.Value, (double)udMNFWidth.Value, chkMNFActive.Checked);
                 // we have at least one notch; enable the 'Delete' button
                 btnMNFDelete.Enabled = true;
 
@@ -17781,15 +17902,13 @@ namespace Thetis
             }
             if (EditActive)
             {
+                if (!TryChangeNotch(NotchAction.Edit, notch_index, 1.0e6 * (double)udMNFFreq.Value, (double)udMNFWidth.Value, chkMNFActive.Checked)) return;
                 EditActive = false;
                 btnMNFEdit.BackColor = SystemColors.Control;
                 udMNFNotch.BackColor = SystemColors.Control;
                 udMNFFreq.BackColor = SystemColors.Control;
                 udMNFWidth.BackColor = SystemColors.Control;
                 chkMNFActive.BackColor = SystemColors.Control;
-                WDSP.RXANBPEditNotch(WDSP.id(0, 0), notch_index, 1.0e6 * (double)udMNFFreq.Value, (double)udMNFWidth.Value, chkMNFActive.Checked);
-                WDSP.RXANBPEditNotch(WDSP.id(0, 1), notch_index, 1.0e6 * (double)udMNFFreq.Value, (double)udMNFWidth.Value, chkMNFActive.Checked);
-                WDSP.RXANBPEditNotch(WDSP.id(2, 0), notch_index, 1.0e6 * (double)udMNFFreq.Value, (double)udMNFWidth.Value, chkMNFActive.Checked);
 
                 console.NotchChangedHandlers?.Invoke(notch_index, -1, (double)udMNFWidth.Value, chkMNFActive.Checked, -1, 1.0e6 * (double)udMNFFreq.Value, false, false);
             }
@@ -17804,11 +17923,9 @@ namespace Thetis
         }
 
         // cancel the Add or Edit operation
-        unsafe private void btnMNFCancel_Click(object sender, EventArgs e)
+        private void btnMNFCancel_Click(object sender, EventArgs e)
         {
-            int nn;
-            WDSP.RXANBPGetNumNotches(WDSP.id(0, 0), &nn);
-            numnotches = nn;
+            if (!TryGetNotchCount(out int numnotches)) return;
             if (AddActive)
             {
                 AddActive = false;
@@ -17821,18 +17938,7 @@ namespace Thetis
             }
             EditActive = false;
             // reset the controls to the values for the displayed notch, if any
-            if (numnotches > 0)
-            {
-                double fcenter, fwidth;
-                int active;
-                WDSP.RXANBPGetNotch(WDSP.id(0, 0), (int)udMNFNotch.Value, &fcenter, &fwidth, &active);
-                udMNFFreq.Value = (decimal)(fcenter / 1.0e6);
-                udMNFWidth.Value = (decimal)fwidth;
-                if (active != 0)
-                    chkMNFActive.Checked = true;
-                else
-                    chkMNFActive.Checked = false;
-            }
+            if (numnotches > 0) ShowNotch((int)udMNFNotch.Value);
             btnMNFEdit.BackColor = SystemColors.Control;
             btnMNFAdd.BackColor = SystemColors.Control;
             udMNFNotch.BackColor = SystemColors.Control;
@@ -17851,51 +17957,14 @@ namespace Thetis
         {
             int notch_index = (int)udMNFNotch.Value;
 
-            // delete the notch
-            WDSP.RXANBPDeleteNotch(WDSP.id(0, 0), notch_index);
-            WDSP.RXANBPDeleteNotch(WDSP.id(0, 1), notch_index);
-            WDSP.RXANBPDeleteNotch(WDSP.id(2, 0), notch_index);
-            // get the number of remaining notches, 'numnotches'
-            unsafe
+            if (!TryChangeNotch(NotchAction.Delete, notch_index)) return;
+            if (!TryGetNotchCount(out int numnotches)) return;
+
+            if (numnotches > 0)
             {
-                int nn;
-                WDSP.RXANBPGetNumNotches(WDSP.id(0, 0), &nn);
-                numnotches = nn;
+                udMNFNotch.Value = Math.Min(notch_index, numnotches - 1);
+                ShowNotch((int)udMNFNotch.Value);
             }
-            // if the notch number still points to a valid notch, get the notch information
-            if ((int)udMNFNotch.Value < numnotches)
-            {
-                unsafe
-                {
-                    double fcenter, fwidth;
-                    int active;
-                    WDSP.RXANBPGetNotch(WDSP.id(0, 0), notch_index, &fcenter, &fwidth, &active);
-                    udMNFFreq.Value = (decimal)(fcenter / 1.0e6);
-                    udMNFWidth.Value = (decimal)fwidth;
-                    if (active != 0)
-                        chkMNFActive.Checked = true;
-                    else
-                        chkMNFActive.Checked = false;
-                }
-            }
-            // if the deleted notch was the 'top' notch, get the next notch moving down
-            else if (numnotches > 0)
-            {
-                unsafe
-                {
-                    double fcenter, fwidth;
-                    int active;
-                    WDSP.RXANBPGetNotch(WDSP.id(0, 0), notch_index - 1, &fcenter, &fwidth, &active);
-                    udMNFNotch.Value -= 1;
-                    udMNFFreq.Value = (decimal)(fcenter / 1.0e6);
-                    udMNFWidth.Value = (decimal)fwidth;
-                    if (active != 0)
-                        chkMNFActive.Checked = true;
-                    else
-                        chkMNFActive.Checked = false;
-                }
-            }
-            // if there are no remaining notches
             else
             {
                 udMNFNotch.Value = 0;
@@ -17918,31 +17987,14 @@ namespace Thetis
 
         private void udMNFNotch_ValueChanged(object sender, EventArgs e)
         {
-            unsafe
+            if (!TryGetNotchCount(out int numnotches)) return;
+            if ((int)udMNFNotch.Value < numnotches)
+                ShowNotch((int)udMNFNotch.Value);
+            else
             {
-                int nn;
-                WDSP.RXANBPGetNumNotches(WDSP.id(0, 0), &nn);
-                numnotches = nn;
-                // if there's a valid notch at the new value, restore it
-                if ((int)udMNFNotch.Value < numnotches)
-                {
-                    double fcenter, fwidth;
-                    int active;
-                    WDSP.RXANBPGetNotch(WDSP.id(0, 0), (int)udMNFNotch.Value, &fcenter, &fwidth, &active);
-                    udMNFFreq.Value = (decimal)(fcenter / 1.0e6);
-                    udMNFWidth.Value = (decimal)fwidth;
-                    if (active != 0)
-                        chkMNFActive.Checked = true;
-                    else
-                        chkMNFActive.Checked = false;
-                }
-                // else, this must be an Add operation
-                else
-                {
-                    udMNFFreq.Value = 0;
-                    udMNFWidth.Value = 0;
-                    chkMNFActive.Checked = true;
-                }
+                udMNFFreq.Value = 0;
+                udMNFWidth.Value = 0;
+                chkMNFActive.Checked = true;
             }
         }
 
@@ -17955,47 +18007,34 @@ namespace Thetis
             WDSP.RXANBPSetAutoIncrease(WDSP.id(2, 0), chkMNFAutoIncrease.Checked);
         }
 
-        private readonly object _notchLock = new object();
-        unsafe public void SaveNotchesToDatabase()
+        public void SaveNotchesToDatabase()
         {
             lock (_notchLock)
             {
-                // get the number of notches that exist
-                int nn;
-                WDSP.RXANBPGetNumNotches(WDSP.id(0, 0), &nn);
-                numnotches = nn;
-                // HERE:  SAVE 'numnotches', THE NUMBER OF NOTCHES, TO THE DATABASE
-                MNotchDB.Clear();
-                for (int i = 0; i < numnotches; i++)
+                // MW0LGE(ai) Preserve the saved list on an incomplete restore or read.
+                if (notchRestoreFailed || !TryGetNotchCount(out int count)) return;
+                var notches = new List<MNotch>(count);
+                for (int i = 0; i < count; i++)
                 {
-                    double fcenter, fwidth;
-                    int active;
-                    // get fcenter, fwidth, and active for a notch
-                    WDSP.RXANBPGetNotch(WDSP.id(0, 0), i, &fcenter, &fwidth, &active);
-                    // HERE:  SAVE fcenter, fwidth, and active FOR THIS NOTCH TO THE DATABASE
-                    MNotchDB.Add(new MNotch(fcenter, fwidth, Convert.ToBoolean(active)));
+                    MNotch notch = ReadNotch(i);
+                    if (notch == null) return;
+                    notches.Add(notch);
                 }
+                MNotchDB.Clear();
+                foreach (MNotch notch in notches) MNotchDB.Add(notch);
             }
         }
 
-        unsafe public void UpdateNotchDisplay()
+        public void UpdateNotchDisplay()
         {
             // sets max limits, and selects first notch if one exists
-            numnotches = MNotchDB.Count;
+            int numnotches = MNotchDB.Count;
             udMNFNotch.Value = 0;
             udMNFNotch.Maximum = 0;
             if (numnotches > 0)
             {
                 udMNFNotch.Maximum = numnotches - 1;
-                double fcenter, fwidth;
-                int active;
-                WDSP.RXANBPGetNotch(WDSP.id(0, 0), (int)udMNFNotch.Value, &fcenter, &fwidth, &active);
-                udMNFFreq.Value = (decimal)(fcenter / 1.0e6);
-                udMNFWidth.Value = (decimal)fwidth;
-                if (active != 0)
-                    chkMNFActive.Checked = true;
-                else
-                    chkMNFActive.Checked = false;
+                ShowNotch((int)udMNFNotch.Value);
 
                 btnMNFDelete.Enabled = true;
                 btnMNFEdit.Enabled = true; //MW0LGE
@@ -18011,22 +18050,17 @@ namespace Thetis
             }
         }
 
-        unsafe public void RestoreNotchesFromDatabase()
+        public void RestoreNotchesFromDatabase()
         {
             // HERE:  Read the number of notches, 'numnotches' from the database
             for (int i = 0; i < MNotchDB.Count; i++)
             {
-                double fcenter = 0.0, fwidth = 0.0;
-                bool active = false;
-
-                // HERE:  READ VALUES OF fcenter, fwidth, and active FOR NOTCH[i] FROM THE DATABASE
-                fcenter = MNotchDB.NotchFromIndex(i).FCenter;
-                fwidth = MNotchDB.NotchFromIndex(i).FWidth;
-                active = MNotchDB.NotchFromIndex(i).Active;
-
-                WDSP.RXANBPAddNotch(WDSP.id(0, 0), i, fcenter, fwidth, active);
-                WDSP.RXANBPAddNotch(WDSP.id(0, 1), i, fcenter, fwidth, active);
-                WDSP.RXANBPAddNotch(WDSP.id(2, 0), i, fcenter, fwidth, active);
+                MNotch n = MNotchDB.NotchFromIndex(i);
+                if (!TryChangeNotch(NotchAction.Add, i, n.FCenter, n.FWidth, n.Active))
+                {
+                    notchRestoreFailed = true;
+                    return;
+                }
             }
 
             UpdateNotchDisplay(); // sets max limits, and selects first notch if one exists MW0LGE
@@ -18454,7 +18488,10 @@ namespace Thetis
             {
                 fixed (double* Fptr = &F[0], Gptr = &G[0], Eptr = &E[0])
                 {
-                    WDSP.SetTXACFCOMPprofile(WDSP.id(1, 0), nfreqs, Fptr, Gptr, Eptr, null, null);
+                    int channel = WDSP.id(1, 0);
+                    WDSP.SetTXACFCOMPCompCurve(channel, 0, 0, 0);
+                    WDSP.SetTXACFCOMPPeqCurve(channel, 0, 0, 0);
+                    WDSP.SetTXACFCOMPprofile(channel, nfreqs, Fptr, Gptr, Eptr);
                 }
             }
 
@@ -18487,6 +18524,181 @@ namespace Thetis
             console.SetGeneralSetting(0, OtherButtonId.CFC_EQ, chkCFCPeqEnable.Checked);
         }
 
+        // MW0LGE(ai) WDSP 2.2.0. Leave manual TX settings and continuous display updates as the defaults.
+        private CheckBoxTS chkPhaseAuto, chkALCTruePeak, chkAuxDemand;
+        private ButtonTS btnPhaseReset;
+        private LabelTS lblPhaseState, lblPhaseIn, lblPhaseOut;
+
+        // MW0LGE(ai) CFC setup, legacy sliders and phase rotation.
+        private void InitCFCToolTips(LabelTS asymmetry)
+        {
+            void Tip(string text, params Control[] controls)
+            {
+                foreach (Control control in controls) toolTip1.SetToolTip(control, text);
+            }
+
+            Tip("Even out your transmitted voice by compressing louder sounds at different frequencies.", chkCFCEnable);
+            Tip("Adjust the tone of your voice after compression using the Post-EQ controls.", chkCFCPeqEnable);
+            Tip("Tick to use the original sliders. Untick to edit the compression and post-EQ curves in CFC Config.", chkCFC_legacy);
+            Tip("Open the graphs for editing compression and post-EQ together.", btnCFCConfig);
+            Tip("See how much compression is applied at each frequency as you speak.", picCFC);
+            Tip("Change the vertical scale of the compression display. This does not affect your audio.", udCFCPicDBPerLine, labelTS606, labelTS607);
+            Tip("Set the frequency in Hz shared by the compression slider above and the post-EQ slider below.",
+                lblCFCFreq, udCFC0, udCFC1, udCFC2, udCFC3, udCFC4, udCFC5, udCFC6, udCFC7, udCFC8, udCFC9);
+            Tip("Set the starting amount of compression for all frequencies.", lblCFCPRECOMP, lblCFCPC15, lblCFCPC0);
+            Tip("Add compression at individual frequencies to even out louder sounds.", lblCFCComp, lblCFC15dB, lblCFC0dB);
+            Tip("Set the overall level after compression when Post-CFC EQ is enabled.", lblCFCPEG, lblCFCPEG15, lblCFCPEG0);
+            Tip("Boost or reduce individual frequencies after compression.", lblCFCEQPOST, lblCFCEQ10dB, lblCFCEQ0dB);
+            foreach (Control control in pnlCFC_legacy.Controls) setDBtip(control);
+            foreach (Control control in pnlPostCFCEQ.Controls) setDBtip(control);
+
+            Tip("Make the positive and negative peaks of your voice more even before compression.", grpPhRot, chkPHROTEnable);
+            Tip("Choose the frequency in Hz for manual phase rotation. Turn Auto frequency off to edit it.", udPhRotFreq, lblPHROTFreq);
+            Tip("Set how many times the phase is rotated. Start with 8 and compare the In and Out readings.", udPHROTStages, lblPHROTStages);
+            Tip("Flip the microphone signal so positive peaks become negative and vice versa.", chkPHROTReverse);
+            Tip("Enable phase rotation and speak normally. Allow about 4.5 to 18 minutes of TX audio.\r\n" +
+                "Releasing PTT restarts the current 15-second period. Completed periods are kept.\r\n" +
+                "Turn Auto off to return to your manual frequency.", chkPhaseAuto);
+            Tip("Start a new search at 338 Hz. Your manual frequency is kept.", btnPhaseReset);
+            Tip("Searching means the frequency is still being tested. Locked means the search has finished.", lblPhaseState);
+            Tip("Compare In and Out while speaking. A lower percentage means more even voice peaks.", asymmetry);
+            Tip("How uneven your voice peaks are before phase rotation.", lblPhaseIn);
+            Tip("How uneven your voice peaks are after phase rotation. Look for a lower number than In.", lblPhaseOut);
+        }
+
+        private void InitWDSPOptions()
+        {
+            chkALCTruePeak = new CheckBoxTS { Name = "chkALCTruePeak", Text = "True peak", AutoSize = true, Left = 9, Top = 19 };
+            grpDSPALC.Controls.Add(chkALCTruePeak);
+            toolTip1.SetToolTip(chkALCTruePeak, "Allow the ALC to catch peaks between audio samples. Most useful with a wide transmit filter.");
+            chkALCTruePeak.CheckedChanged += (s, e) =>
+            {
+                if (!initializing) WDSP.SetTXAALCTruePeak(WDSP.id(1, 0), chkALCTruePeak.Checked ? 1 : 0);
+            };
+
+            grpPhRot.SetBounds(452, 214, 261, 185);
+            chkPhaseAuto = new CheckBoxTS { Name = "chkPhaseAuto", Text = "Auto frequency", AutoSize = true, Left = 128, Top = 19 };
+            btnPhaseReset = new ButtonTS { Name = "btnPhaseReset", Text = "Reset search", Left = 127, Top = 42, Width = 122, Height = 24 };
+            lblPhaseState = new LabelTS { Left = 127, Top = 72, Width = 128, Height = 41 };
+            lblPhaseIn = new LabelTS { Left = 8, Top = 147, Width = 116, Height = 22 };
+            lblPhaseOut = new LabelTS { Left = 127, Top = 147, Width = 126, Height = 22 };
+            var asymmetry = new LabelTS { Left = 8, Top = 123, Width = 245, Text = "Voice asymmetry (lower is better)" };
+            grpPhRot.Controls.AddRange(new Control[] { chkPhaseAuto, btnPhaseReset, lblPhaseState, lblPhaseIn, lblPhaseOut, asymmetry });
+            InitCFCToolTips(asymmetry); // MW0LGE(ai)
+            chkPhaseAuto.CheckedChanged += (s, e) => ApplyPhaseAuto();
+            btnPhaseReset.Click += (s, e) => WDSP.SetTXAPHROTAutoReset(WDSP.id(1, 0));
+
+            chkAuxDemand = new CheckBoxTS { Name = "chkAuxDemand", Text = "On-demand FFTs", AutoSize = true, Left = 122, Top = 114 };
+            grpDisplayRefreshRates.Controls.Add(chkAuxDemand);
+            toolTip1.SetToolTip(chkAuxDemand, "Calculate MiniSpec and TCI spectrum frames only when needed.\r\nThe main spectrum and waterfall keep their normal timing.");
+            chkAuxDemand.CheckedChanged += (s, e) =>
+            {
+                if (!initializing) SpecHPSDRDLL.SetAuxiliaryFrameDemand(chkAuxDemand.Checked);
+            };
+
+            InitBroadcastFM();
+            var meter = new System.Windows.Forms.Timer(components) { Interval = 250 };
+            meter.Tick += (s, e) =>
+            {
+                if (initializing || console == null || console.IsDisposed || console.Disposing) return;
+                if (grpPhRot.Visible) ShowPhaseRotation();
+                if (tpDSPFM.Visible) ShowBroadcastFM();
+            };
+            grpPhRot.VisibleChanged += (s, e) => meter.Enabled = grpPhRot.Visible || tpDSPFM.Visible;
+            tpDSPFM.VisibleChanged += (s, e) => meter.Enabled = grpPhRot.Visible || tpDSPFM.Visible;
+        }
+
+        private void ApplyPhaseAuto() // MW0LGE(ai)
+        {
+            if (initializing) return;
+            int tx = WDSP.id(1, 0);
+            bool auto = chkPhaseAuto.Checked;
+            udPhRotFreq.Enabled = !auto;
+            btnPhaseReset.Enabled = auto && chkPHROTEnable.Checked;
+            WDSP.SetTXAPHROTAutoMode(tx, auto ? 1 : 0);
+            if (!auto) WDSP.SetTXAPHROTCorner(tx, (double)udPhRotFreq.Value);
+        }
+
+        private void ShowPhaseRotation() // MW0LGE(ai)
+        {
+            if (!chkPHROTEnable.Checked || !console.PowerOn)
+            {
+                lblPhaseState.Text = "Off";
+                lblPhaseIn.Text = "In   -";
+                lblPhaseOut.Text = "Out   -";
+                return;
+            }
+            WDSP.GetTXAPHROTAsymmetry(WDSP.id(1, 0), out _, out _, out double input,
+                out _, out _, out double output, out double frequency, out double step);
+            string state = step < 0 ? "Locked" : step > 0 ? "Searching" : "Manual";
+            lblPhaseState.Text = $"{frequency:F0} Hz\r\n{state}";
+            lblPhaseIn.Text = $"In   {input * 100:F1}%";
+            lblPhaseOut.Text = $"Out   {output * 100:F1}%";
+        }
+
+        // MW0LGE(ai) Broadcast FM is an RX option within FM. Never assign its mode number to TX.
+        private CheckBoxTS chkBroadcast1, chkBroadcast2, chkBroadcast384, chkBroadcast50;
+        private NumericUpDownTS udBroadcastSQ;
+        private LabelTS lblBroadcast1, lblBroadcast2;
+
+        private void InitBroadcastFM()
+        {
+            var group = new GroupBoxTS { Name = "grpBroadcastFM", Text = "Broadcast FM stereo (receive only)", Left = 446, Top = 8, Width = 267, Height = 282 };
+            chkBroadcast1 = new CheckBoxTS { Name = "chkBroadcast1", Text = "RX1", AutoSize = true, Left = 10, Top = 25 };
+            chkBroadcast2 = new CheckBoxTS { Name = "chkBroadcast2", Text = "RX2", AutoSize = true, Left = 10, Top = 54 };
+            lblBroadcast1 = new LabelTS { Left = 70, Top = 26, Width = 191 };
+            lblBroadcast2 = new LabelTS { Left = 70, Top = 55, Width = 191 };
+            chkBroadcast384 = new CheckBoxTS { Name = "chkBroadcast384", Text = "Use 384 kHz when available", Checked = true, AutoSize = true, Left = 10, Top = 87 };
+            chkBroadcast50 = new CheckBoxTS { Name = "chkBroadcast50", Text = "50 \u00b5s de-emphasis (Europe)", AutoSize = true, Left = 10, Top = 114 };
+            udBroadcastSQ = new NumericUpDownTS { Name = "udBroadcastSQ", Left = 170, Top = 142, Width = 62, Minimum = -10, Maximum = 50, Value = 8 };
+            group.Controls.AddRange(new Control[] { chkBroadcast1, chkBroadcast2, lblBroadcast1, lblBroadcast2,
+                chkBroadcast384, chkBroadcast50, udBroadcastSQ,
+                new LabelTS { Text = "Squelch quality (dB)", Left = 10, Top = 145, Width = 158 },
+                new LabelTS { Text = "Select FM on a checked receiver to listen to broadcasts. Set its input rate to at least 192 kHz.\r\n\r\nUncheck it to use normal FM and transmit.", Left = 10, Top = 176, Width = 243, Height = 100 } });
+            tpDSPFM.Controls.Add(group);
+            foreach (var option in new[] { chkBroadcast1, chkBroadcast2, chkBroadcast384, chkBroadcast50 })
+                option.CheckedChanged += BroadcastChanged;
+            udBroadcastSQ.ValueChanged += BroadcastChanged;
+            toolTip1.SetToolTip(chkBroadcast1, "Use broadcast stereo instead of normal FM on RX1 and its subreceiver.");
+            toolTip1.SetToolTip(chkBroadcast2, "Use broadcast stereo instead of normal FM on RX2.");
+            toolTip1.SetToolTip(chkBroadcast384, "Use 384 kHz for better stereo separation. Untick for 192 kHz and lower CPU use.");
+            toolTip1.SetToolTip(chkBroadcast50, "Tick for 50 microseconds (Europe). Untick for 75 microseconds (North America).");
+            toolTip1.SetToolTip(udBroadcastSQ, "Reduce weak broadcasts to 5% volume. Higher values require a cleaner signal.\r\nUse -10 to keep it open.");
+        }
+
+        private void BroadcastChanged(object sender, EventArgs e)
+        {
+            if (initializing || _gettingOptions || console == null) return;
+            if (sender is CheckBoxTS check && (check == chkBroadcast1 || check == chkBroadcast2) && console.MOX)
+            {
+                check.CheckedChanged -= BroadcastChanged;
+                check.Checked = !check.Checked;
+                check.CheckedChanged += BroadcastChanged;
+                return;
+            }
+            int rate = chkBroadcast384.Checked ? 384000 : 192000;
+            console.SetBroadcastFM(chkBroadcast1.Checked ? rate : 0, chkBroadcast2.Checked ? rate : 0,
+                chkBroadcast50.Checked, (double)udBroadcastSQ.Value);
+            ShowBroadcastFM();
+        }
+
+        private void ShowBroadcastFM()
+        {
+            string Status(int rx, bool enabled)
+            {
+                if (!enabled) return "Normal FM";
+                if (!console.PowerOn || (rx == 1 && !console.RX2Enabled)) return "Receiver off";
+                var receiver = console.radio.GetDSPRX(rx, 0);
+                if (receiver.DSPMode != DSPMode.FM) return "Select FM";
+                if (receiver.BroadcastRate == 0) return (rx == 0 ? console.SampleRateRX1 : console.SampleRateRX2) < 192000 ? "Need 192 kHz or higher" : "WFM unavailable";
+                int channel = WDSP.id((uint)rx * 2, 0);
+                string stereo = WDSP.GetRXAWBFMStereoIndicator(channel) != 0 ? "Stereo" : "Mono";
+                return $"{receiver.BroadcastRate / 1000} kHz   {stereo}   {WDSP.GetRXAWBFMSignalQuality(channel):F1} dB";
+            }
+            lblBroadcast1.Text = Status(0, chkBroadcast1.Checked);
+            lblBroadcast2.Text = Status(1, chkBroadcast2.Checked);
+        }
+
         private void chkPHROTEnable_CheckedChanged(object sender, EventArgs e)
         {
             if (initializing) return;
@@ -18494,6 +18706,7 @@ namespace Thetis
             if (chkPHROTEnable.Checked) run = 1;
             else run = 0;
             WDSP.SetTXAPHROTRun(WDSP.id(1, 0), run);
+            btnPhaseReset.Enabled = chkPhaseAuto.Checked && run != 0; // MW0LGE(ai)
 
             console.SetGeneralSetting(0, OtherButtonId.PHASE_ROT, chkPHROTEnable.Checked);
         }
@@ -19004,14 +19217,12 @@ namespace Thetis
 
         private void udSCFLowCut_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            cmaster.SetDEXPLowCut(0, (double)udSCFLowCut.Value);
+            ApplyFilterCuts(udSCFLowCut, udSCFHighCut, sender); // MW0LGE(ai)
         }
 
         private void udSCFHighCut_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            cmaster.SetDEXPHighCut(0, (double)udSCFHighCut.Value);
+            ApplyFilterCuts(udSCFLowCut, udSCFHighCut, sender);
         }
 
         private void chkDEXPLookAheadEnable_CheckedChanged(object sender, EventArgs e)
@@ -21273,10 +21484,10 @@ namespace Thetis
             udVAC1FeedbackGainIn.Value = udVAC1FeedbackGainOut.Value = (decimal)4.0e-6;
             udVAC1SlewTimeIn.Value = udVAC1SlewTimeOut.Value = (decimal)0.003;
 
+            udVAC1PropMaxIn.Value = udVAC1PropMaxOut.Value = 16384; // MW0LGE(ai)
             udVAC1PropMinIn.Value = udVAC1PropMinOut.Value = 4096;
-            udVAC1PropMaxIn.Value = udVAC1PropMaxOut.Value = 16384;
-            udVAC1FFMinIn.Value = udVAC1FFMinOut.Value = 4096;
             udVAC1FFMaxIn.Value = udVAC1FFMaxOut.Value = 262144;
+            udVAC1FFMinIn.Value = udVAC1FFMinOut.Value = 4096;
 
             udVAC1FFAlphaIn.Value = udVAC1FFAlphaOut.Value = (decimal)0.01;
 
@@ -21311,10 +21522,10 @@ namespace Thetis
             udVAC2FeedbackGainIn.Value = udVAC2FeedbackGainOut.Value = (decimal)4.0e-6;
             udVAC2SlewTimeIn.Value = udVAC2SlewTimeOut.Value = (decimal)0.003;
 
+            udVAC2PropMaxIn.Value = udVAC2PropMaxOut.Value = 16384; // MW0LGE(ai)
             udVAC2PropMinIn.Value = udVAC2PropMinOut.Value = 4096;
-            udVAC2PropMaxIn.Value = udVAC2PropMaxOut.Value = 16384;
-            udVAC2FFMinIn.Value = udVAC2FFMinOut.Value = 4096;
             udVAC2FFMaxIn.Value = udVAC2FFMaxOut.Value = 262144;
+            udVAC2FFMinIn.Value = udVAC2FFMinOut.Value = 4096;
 
             udVAC2FFAlphaIn.Value = udVAC2FFAlphaOut.Value = (decimal)0.01;
 
@@ -21433,73 +21644,68 @@ namespace Thetis
             ucVAC2VARGrapherOut.PlusMinusSwing = ucVAC2VARGrapherIn.PlusMinusSwing = (double)udVAC2GrapherSwing.Value;
         }
 
-        private bool isPowerOfTwo(int x)
+        private bool settingVacRing; // MW0LGE(ai)
+
+        private void ApplyVacRings()
         {
-            return (x != 0) && ((x & (x - 1)) == 0);
+            udVAC1PropMaxIn_ValueChanged(this, EventArgs.Empty);
+            udVAC1FFMaxIn_ValueChanged(this, EventArgs.Empty);
+            udVAC1PropMaxOut_ValueChanged(this, EventArgs.Empty);
+            udVAC1FFMaxOut_ValueChanged(this, EventArgs.Empty);
+            udVAC2PropMaxIn_ValueChanged(this, EventArgs.Empty);
+            udVAC2FFMaxIn_ValueChanged(this, EventArgs.Empty);
+            udVAC2PropMaxOut_ValueChanged(this, EventArgs.Empty);
+            udVAC2FFMaxOut_ValueChanged(this, EventArgs.Empty);
+        }
+
+        private void ApplyVacRing(NumericUpDownTS minControl, NumericUpDownTS maxControl, bool feedForward,
+            int oldMin, int oldMax, Action<int> setMin, Action<int> setMax)
+        {
+            if (initializing || _gettingOptions || settingVacRing) return;
+            // MW0LGE(ai) At 6000 Hz one 2048-sample VAC block spans 256 radio blocks.
+            int floor = feedForward ? 512 : 1;
+            int max = (int)maxControl.Value;
+            if (max <= 0) max = feedForward ? 262144 : 16384;
+            max = Math.Max(floor, max);
+            max = max > oldMax ? Common.FindNextPowerOf2(max) : Common.FindPreviousPowerOf2(max);
+            int min = Math.Max(floor, Math.Min(max, (int)minControl.Value));
+
+            settingVacRing = true;
+            try
+            {
+                minControl.Minimum = maxControl.Minimum = floor;
+                maxControl.Value = max;
+                minControl.Value = min;
+            }
+            finally { settingVacRing = false; }
+
+            if (max > oldMax) setMax(max);
+            if (min != oldMin) setMin(min);
+            if (max < oldMax) setMax(max);
         }
 
         private void udVAC1PropMinIn_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            Audio.VAC1PropRingMinIn = (int)udVAC1PropMinIn.Value;
+            udVAC1PropMaxIn_ValueChanged(sender, e); // MW0LGE(ai)
         }
 
         private void udVAC1PropMaxIn_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            int tmp = (int)udVAC1PropMaxIn.Value;
-            int old = Audio.VAC1PropRingMaxIn;
-
-            if (!isPowerOfTwo(tmp))
-            {
-                if (tmp > old)
-                {
-                    // inc
-                    tmp = Common.FindNextPowerOf2(tmp);
-                    udVAC1PropMaxIn.Value = tmp;
-                    return;
-                }
-                else if (tmp < old)
-                {
-                    // dec
-                    tmp = Common.FindPreviousPowerOf2(tmp);
-                    udVAC1PropMaxIn.Value = tmp;
-                    return;
-                }
-            }
-            Audio.VAC1PropRingMaxIn = (int)udVAC1PropMaxIn.Value;
+            ApplyVacRing(udVAC1PropMinIn, udVAC1PropMaxIn, false,
+                Audio.VAC1PropRingMinIn, Audio.VAC1PropRingMaxIn,
+                min => Audio.VAC1PropRingMinIn = min, max => Audio.VAC1PropRingMaxIn = max);
         }
 
         private void udVAC1FFMinIn_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            Audio.VAC1FFRingMinIn = (int)udVAC1FFMinIn.Value;
+            udVAC1FFMaxIn_ValueChanged(sender, e); // MW0LGE(ai)
         }
 
         private void udVAC1FFMaxIn_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            int tmp = (int)udVAC1FFMaxIn.Value;
-            int old = Audio.VAC1FFRingMaxIn;
-
-            if (!isPowerOfTwo(tmp))
-            {
-                if (tmp > old)
-                {
-                    // inc
-                    tmp = Common.FindNextPowerOf2(tmp);
-                    udVAC1FFMaxIn.Value = tmp;
-                    return;
-                }
-                else if (tmp < old)
-                {
-                    // dec
-                    tmp = Common.FindPreviousPowerOf2(tmp);
-                    udVAC1FFMaxIn.Value = tmp;
-                    return;
-                }
-            }
-            Audio.VAC1FFRingMaxIn = (int)udVAC1FFMaxIn.Value;
+            ApplyVacRing(udVAC1FFMinIn, udVAC1FFMaxIn, true,
+                Audio.VAC1FFRingMinIn, Audio.VAC1FFRingMaxIn,
+                min => Audio.VAC1FFRingMinIn = min, max => Audio.VAC1FFRingMaxIn = max);
         }
 
         private void udVAC1FFAlphaIn_ValueChanged(object sender, EventArgs e)
@@ -21516,66 +21722,26 @@ namespace Thetis
 
         private void udVAC1PropMinOut_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            Audio.VAC1PropRingMinOut = (int)udVAC1PropMinOut.Value;
+            udVAC1PropMaxOut_ValueChanged(sender, e); // MW0LGE(ai)
         }
 
         private void udVAC1PropMaxOut_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            int tmp = (int)udVAC1PropMaxOut.Value;
-            int old = Audio.VAC1PropRingMaxOut;
-
-            if (!isPowerOfTwo(tmp))
-            {
-                if (tmp > old)
-                {
-                    // inc
-                    tmp = Common.FindNextPowerOf2(tmp);
-                    udVAC1PropMaxOut.Value = tmp;
-                    return;
-                }
-                else if (tmp < old)
-                {
-                    // dec
-                    tmp = Common.FindPreviousPowerOf2(tmp);
-                    udVAC1PropMaxOut.Value = tmp;
-                    return;
-                }
-            }
-            Audio.VAC1PropRingMaxOut = (int)udVAC1PropMaxOut.Value;
+            ApplyVacRing(udVAC1PropMinOut, udVAC1PropMaxOut, false,
+                Audio.VAC1PropRingMinOut, Audio.VAC1PropRingMaxOut,
+                min => Audio.VAC1PropRingMinOut = min, max => Audio.VAC1PropRingMaxOut = max);
         }
 
         private void udVAC1FFMinOut_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            Audio.VAC1FFRingMinOut = (int)udVAC1FFMinOut.Value;
+            udVAC1FFMaxOut_ValueChanged(sender, e); // MW0LGE(ai)
         }
 
         private void udVAC1FFMaxOut_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            int tmp = (int)udVAC1FFMaxOut.Value;
-            int old = Audio.VAC1FFRingMaxOut;
-
-            if (!isPowerOfTwo(tmp))
-            {
-                if (tmp > old)
-                {
-                    // inc
-                    tmp = Common.FindNextPowerOf2(tmp);
-                    udVAC1FFMaxOut.Value = tmp;
-                    return;
-                }
-                else if (tmp < old)
-                {
-                    // dec
-                    tmp = Common.FindPreviousPowerOf2(tmp);
-                    udVAC1FFMaxOut.Value = tmp;
-                    return;
-                }
-            }
-            Audio.VAC1FFRingMaxOut = (int)udVAC1FFMaxOut.Value;
+            ApplyVacRing(udVAC1FFMinOut, udVAC1FFMaxOut, true,
+                Audio.VAC1FFRingMinOut, Audio.VAC1FFRingMaxOut,
+                min => Audio.VAC1FFRingMinOut = min, max => Audio.VAC1FFRingMaxOut = max);
         }
 
         private void udVAC1FFAlphaOut_ValueChanged(object sender, EventArgs e)
@@ -21606,66 +21772,26 @@ namespace Thetis
 
         private void udVAC2PropMinIn_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            Audio.VAC2PropRingMinIn = (int)udVAC2PropMinIn.Value;
+            udVAC2PropMaxIn_ValueChanged(sender, e); // MW0LGE(ai)
         }
 
         private void udVAC2PropMaxIn_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            int tmp = (int)udVAC2PropMaxIn.Value;
-            int old = Audio.VAC2PropRingMaxIn;
-
-            if (!isPowerOfTwo(tmp))
-            {
-                if (tmp > old)
-                {
-                    // inc
-                    tmp = Common.FindNextPowerOf2(tmp);
-                    udVAC2PropMaxIn.Value = tmp;
-                    return;
-                }
-                else if (tmp < old)
-                {
-                    // dec
-                    tmp = Common.FindPreviousPowerOf2(tmp);
-                    udVAC2PropMaxIn.Value = tmp;
-                    return;
-                }
-            }
-            Audio.VAC2PropRingMaxIn = (int)udVAC2PropMaxIn.Value;
+            ApplyVacRing(udVAC2PropMinIn, udVAC2PropMaxIn, false,
+                Audio.VAC2PropRingMinIn, Audio.VAC2PropRingMaxIn,
+                min => Audio.VAC2PropRingMinIn = min, max => Audio.VAC2PropRingMaxIn = max);
         }
 
         private void udVAC2FFMinIn_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            Audio.VAC2FFRingMinIn = (int)udVAC2FFMinIn.Value;
+            udVAC2FFMaxIn_ValueChanged(sender, e); // MW0LGE(ai)
         }
 
         private void udVAC2FFMaxIn_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            int tmp = (int)udVAC2FFMaxIn.Value;
-            int old = Audio.VAC2FFRingMaxIn;
-
-            if (!isPowerOfTwo(tmp))
-            {
-                if (tmp > old)
-                {
-                    // inc
-                    tmp = Common.FindNextPowerOf2(tmp);
-                    udVAC2FFMaxIn.Value = tmp;
-                    return;
-                }
-                else if (tmp < old)
-                {
-                    // dec
-                    tmp = Common.FindPreviousPowerOf2(tmp);
-                    udVAC2FFMaxIn.Value = tmp;
-                    return;
-                }
-            }
-            Audio.VAC2FFRingMaxIn = (int)udVAC2FFMaxIn.Value;
+            ApplyVacRing(udVAC2FFMinIn, udVAC2FFMaxIn, true,
+                Audio.VAC2FFRingMinIn, Audio.VAC2FFRingMaxIn,
+                min => Audio.VAC2FFRingMinIn = min, max => Audio.VAC2FFRingMaxIn = max);
         }
 
         private void udVAC2FFAlphaIn_ValueChanged(object sender, EventArgs e)
@@ -21682,66 +21808,26 @@ namespace Thetis
 
         private void udVAC2PropMinOut_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            Audio.VAC2PropRingMinOut = (int)udVAC2PropMinOut.Value;
+            udVAC2PropMaxOut_ValueChanged(sender, e); // MW0LGE(ai)
         }
 
         private void udVAC2PropMaxOut_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            int tmp = (int)udVAC2PropMaxOut.Value;
-            int old = Audio.VAC2PropRingMaxOut;
-
-            if (!isPowerOfTwo(tmp))
-            {
-                if (tmp > old)
-                {
-                    // inc
-                    tmp = Common.FindNextPowerOf2(tmp);
-                    udVAC2PropMaxOut.Value = tmp;
-                    return;
-                }
-                else if (tmp < old)
-                {
-                    // dec
-                    tmp = Common.FindPreviousPowerOf2(tmp);
-                    udVAC2PropMaxOut.Value = tmp;
-                    return;
-                }
-            }
-            Audio.VAC2PropRingMaxOut = (int)udVAC2PropMaxOut.Value;
+            ApplyVacRing(udVAC2PropMinOut, udVAC2PropMaxOut, false,
+                Audio.VAC2PropRingMinOut, Audio.VAC2PropRingMaxOut,
+                min => Audio.VAC2PropRingMinOut = min, max => Audio.VAC2PropRingMaxOut = max);
         }
 
         private void udVAC2FFMinOut_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            Audio.VAC2FFRingMinOut = (int)udVAC2FFMinOut.Value;
+            udVAC2FFMaxOut_ValueChanged(sender, e); // MW0LGE(ai)
         }
 
         private void udVAC2FFMaxOut_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            int tmp = (int)udVAC2FFMaxOut.Value;
-            int old = Audio.VAC2FFRingMaxOut;
-
-            if (!isPowerOfTwo(tmp))
-            {
-                if (tmp > old)
-                {
-                    // inc
-                    tmp = Common.FindNextPowerOf2(tmp);
-                    udVAC2FFMaxOut.Value = tmp;
-                    return;
-                }
-                else if (tmp < old)
-                {
-                    // dec
-                    tmp = Common.FindPreviousPowerOf2(tmp);
-                    udVAC2FFMaxOut.Value = tmp;
-                    return;
-                }
-            }
-            Audio.VAC2FFRingMaxOut = (int)udVAC2FFMaxOut.Value;
+            ApplyVacRing(udVAC2FFMinOut, udVAC2FFMaxOut, true,
+                Audio.VAC2FFRingMinOut, Audio.VAC2FFRingMaxOut,
+                min => Audio.VAC2FFRingMinOut = min, max => Audio.VAC2FFRingMaxOut = max);
         }
 
         private void udVAC2FFAlphaOut_ValueChanged(object sender, EventArgs e)
@@ -22196,7 +22282,7 @@ namespace Thetis
             Graphics g = e.Graphics;
             g.Clear(Color.Black);
 
-            const float binsPerHz = 1025 / 48000f;
+            const float binsPerHz = 1024 / 48000f;
 
             Point[] linePoints;
             int height = picCFC.Height;
@@ -22770,7 +22856,12 @@ namespace Thetis
                 default:
                     return;
             }
-            toolTip1.SetToolTip(tb, ((int)db).ToString() + " dB");
+            // MW0LGE(ai) Preserve the current value as the controls move.
+            string help = tb == tbCFCPRECOMP ? "Set the starting amount of compression for all frequencies." :
+                tb == tbCFCPEQGAIN ? "Raise or lower the overall level after compression." :
+                tb.Parent == pnlPostCFCEQ ? "Boost or reduce this frequency after compression." :
+                "Increase compression at this frequency to even out louder sounds.";
+            toolTip1.SetToolTip(tb, $"{(int)db} dB. {help}");
         }
 
         private void chkNoFadeOverUnderWarning_CheckedChanged(object sender, EventArgs e)
@@ -28378,48 +28469,85 @@ namespace Thetis
             if (tcSetup.SelectedTab == tpCATControl && tcCAT.SelectedTab == tpMultiMetersIO) updateVariableList();
         }
 
+        private bool settingFilterCuts; // MW0LGE(ai)
+        private double appliedSCFHigh = 2000; // ChannelMaster create_dexp
+
+        private void ApplyFilterCuts(NumericUpDownTS low, NumericUpDownTS high, object edited = null,
+            DataRow profile = null, string prefix = null, bool reset = false)
+        {
+            if (settingFilterCuts || (edited != null && (initializing || _gettingOptions))) return;
+            decimal lo = low.Value, hi = high.Value;
+            if (profile != null)
+            {
+                lo = Math.Max(low.Minimum, Math.Min(low.Maximum, Convert.ToDecimal(profile[prefix + "Low"])));
+                hi = Math.Max(high.Minimum, Math.Min(high.Maximum, Convert.ToDecimal(profile[prefix + "High"])));
+            }
+
+            if (lo >= hi && edited == low) lo = hi - 1;
+            if (lo >= hi && edited == high) hi = lo + 1;
+            if (lo > hi) (lo, hi) = (hi, lo);
+            if (reset || lo == hi)
+            {
+                lo = low == udSCFLowCut ? 500 : 300;
+                hi = low == udSCFLowCut ? 1500 : 3000;
+            }
+
+            settingFilterCuts = true;
+            try
+            {
+                low.Value = lo;
+                high.Value = hi;
+                if (profile != null)
+                {
+                    if (Convert.ToDecimal(profile[prefix + "Low"]) != lo) profile[prefix + "Low"] = lo;
+                    if (Convert.ToDecimal(profile[prefix + "High"]) != hi) profile[prefix + "High"] = hi;
+                }
+            }
+            finally { settingFilterCuts = false; }
+            if (initializing || _gettingOptions) return;
+
+            if (low == udSCFLowCut)
+            {
+                // MW0LGE(ai) WDSP rebuilds the filter on each call. Open the upper edge first if needed.
+                bool highFirst = (double)lo >= appliedSCFHigh;
+                if (highFirst) cmaster.SetDEXPHighCut(0, (double)hi);
+                if (edited != high) cmaster.SetDEXPLowCut(0, (double)lo);
+                if (!highFirst && edited != low) cmaster.SetDEXPHighCut(0, (double)hi);
+                appliedSCFHigh = (double)hi;
+            }
+            else if (low == udFMLowCutRX)
+            {
+                console.radio.GetDSPRX(0, 0).SetRXFMAudioFilter((double)lo, (double)hi);
+                console.radio.GetDSPRX(0, 1).SetRXFMAudioFilter((double)lo, (double)hi);
+                console.radio.GetDSPRX(1, 0).SetRXFMAudioFilter((double)lo, (double)hi);
+                if (console.RX1DSPMode == DSPMode.FM) console.UpdateRX1Filters((int)lo, (int)hi);
+                if (console.RX2DSPMode == DSPMode.FM) console.UpdateRX2Filters((int)lo, (int)hi);
+            }
+            else
+            {
+                console.radio.GetDSPTX(0).SetTXFMAudioFilter((double)lo, (double)hi);
+                if (console.RX1DSPMode == DSPMode.FM) console.SetTXFilters(DSPMode.FM, (int)lo, (int)hi);
+            }
+        }
+
         private void udFMLowCutRX_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            if (udFMLowCutRX.Value > udFMHighCutRX.Value) return;
-            console.radio.GetDSPRX(0, 0).RXFMLowCut = (double)udFMLowCutRX.Value; //main rx1
-            console.radio.GetDSPRX(0, 1).RXFMLowCut = (double)udFMLowCutRX.Value; //sub rx1
-            console.radio.GetDSPRX(1, 0).RXFMLowCut = (double)udFMLowCutRX.Value; //rx2
-            if (console.RX1DSPMode == DSPMode.FM)
-                console.UpdateRX1Filters((int)console.radio.GetDSPRX(0, 0).RXFMLowCut, (int)console.radio.GetDSPTX(0).TXFMHighCut);
-            if (console.RX2DSPMode == DSPMode.FM)
-                console.UpdateRX2Filters((int)console.radio.GetDSPRX(1, 0).RXFMLowCut, (int)console.radio.GetDSPTX(0).TXFMHighCut);
+            ApplyFilterCuts(udFMLowCutRX, udFMHighCutRX, sender);
         }
 
         private void udFMHighCutRX_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            if (udFMHighCutRX.Value < udFMLowCutRX.Value) return;
-            console.radio.GetDSPRX(0, 0).RXFMHighCut = (double)udFMHighCutRX.Value;
-            console.radio.GetDSPRX(0, 1).RXFMHighCut = (double)udFMHighCutRX.Value;
-            console.radio.GetDSPRX(1, 0).RXFMHighCut = (double)udFMHighCutRX.Value;
-            if (console.RX1DSPMode == DSPMode.FM)
-                console.UpdateRX1Filters((int)console.radio.GetDSPRX(0, 0).RXFMLowCut, (int)console.radio.GetDSPTX(0).TXFMHighCut);
-            if (console.RX2DSPMode == DSPMode.FM)
-                console.UpdateRX2Filters((int)console.radio.GetDSPRX(1, 0).RXFMLowCut, (int)console.radio.GetDSPTX(0).TXFMHighCut);
+            ApplyFilterCuts(udFMLowCutRX, udFMHighCutRX, sender);
         }
 
         private void udFMLowCutTX_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            if (udFMLowCutTX.Value > udFMHighCutTX.Value) return;
-            console.radio.GetDSPTX(0).TXFMLowCut = (double)udFMLowCutTX.Value;
-            if (console.RX1DSPMode == DSPMode.FM)
-                console.SetTXFilters(DSPMode.FM, (int)console.radio.GetDSPTX(0).TXFMLowCut, (int)console.radio.GetDSPTX(0).TXFMHighCut);
+            ApplyFilterCuts(udFMLowCutTX, udFMHighCutTX, sender);
         }
 
         private void udFMHighCutTX_ValueChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
-            if (udFMHighCutTX.Value < udFMLowCutTX.Value) return;
-            console.radio.GetDSPTX(0).TXFMHighCut = (double)udFMHighCutTX.Value;
-            if (console.RX1DSPMode == DSPMode.FM)
-                console.SetTXFilters(DSPMode.FM, (int)console.radio.GetDSPTX(0).TXFMLowCut, (int)console.radio.GetDSPTX(0).TXFMHighCut);
+            ApplyFilterCuts(udFMLowCutTX, udFMHighCutTX, sender);
         }
 
         private void chkSwapIQVac1_CheckedChanged(object sender, EventArgs e)
@@ -34409,17 +34537,6 @@ namespace Thetis
             return ret.Equals("f8a6fa7f548a43a8c8d7aa6443fe73aa");
         }
 
-        private void chkWDSP_cache_impulse_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            RadioDSP.CacheImpulse = chkWDSP_cache_impulse.Checked;
-        }
-
-        private void chkWDSP_save_restore_cache_impulse_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            RadioDSP.CacheImpulseSaveRestore = chkWDSP_save_restore_cache_impulse.Checked;
-        }
 
         private void btnTwoToneF_defaults_Click(object sender, EventArgs e)
         {
@@ -34635,256 +34752,42 @@ namespace Thetis
             if (initializing) return;
             Display.SpotFlashColour = clrbtnSpotFlashColour.Color;
         }
-        public float NR4RedcutionAmmountRX1
+
+        // MW0LGE(ai) WDSP 2.2.0
+        private CheckBoxTS chkNNRPremium1, chkNNRPremium2;
+        private readonly LabelTS[] nnrStatus = new LabelTS[2];
+
+        internal void UpdateNNRStatus()
         {
-            get
+            for (int rx = 0; rx < nnrStatus.Length; rx++)
+                if (nnrStatus[rx] != null)
+                    nnrStatus[rx].Text = "Active model - " + console.radio.GetDSPRX(rx, 0).NNRStatus;
+        }
+        private NumericUpDownTS udNNRFloor1, udNNRFloor2;
+
+        private GroupBoxTS CreateNNRGroup(int rx, out CheckBoxTS premium, out NumericUpDownTS floor)
+        {
+            var group = new GroupBoxTS { Name = "grpNNR" + rx, Text = "NR3 - Neural NR RX" + rx };
+            group.SetBounds(483, rx == 1 ? 8 : 165, 235, 150);
+            premium = new CheckBoxTS { Name = "chkNNRPremium" + rx, Text = "Premium model", AutoSize = true, Left = 12, Top = 24 };
+            floor = new NumericUpDownTS { Name = "udNNRFloor" + rx, Minimum = -50, Maximum = -10, Value = -25, Left = 145, Top = 53, Width = 70 };
+            group.Controls.Add(premium);
+            group.Controls.Add(floor);
+            group.Controls.Add(new LabelTS { AutoSize = true, Text = "Mask floor (dB)", Left = 12, Top = 56 });
+            group.Controls.Add(new LabelTS { AutoSize = true, Text = "CW in CWL/CWU, voice otherwise.\nPosition is automatic.", Left = 12, Top = 84 });
+            nnrStatus[rx - 1] = new LabelTS { AutoSize = true, Left = 12, Top = 121 };
+            group.Controls.Add(nnrStatus[rx - 1]);
+            premium.CheckedChanged += (sender, e) => { if (!initializing) ApplyNNRSettings(); };
+            floor.ValueChanged += (sender, e) => { if (!initializing) ApplyNNRSettings(); };
+            return group;
+        }
+
+        private void ApplyNNRSettings()
+        {
+            for (int sub = 0; sub < 2; sub++)
             {
-                return (float)nudNR4_red_rx1.Value;
-            }
-            set
-            {
-                //used by console/cat/midi to set the nr4 reduction
-                if (value < 0) value = 0;
-                if (value > 20) value = 20;
-
-                nudNR4_red_rx1.Value = (decimal)value;
-            }
-        }
-        public float NR4RedcutionAmmountRX2
-        {
-            get
-            {
-                return (float)nudNR4_red_rx2.Value;
-            }
-            set
-            {
-                //used by console/cat/midi to set the nr4 reduction
-                if (value < 0) value = 0;
-                if (value > 20) value = 20;
-
-                nudNR4_red_rx2.Value = (decimal)value;
-            }
-        }
-        private void nudNR4_red_rx1_ValueChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            console.radio.GetDSPRX(0, 0).RXASBNRreductionAmount = (float)nudNR4_red_rx1.Value;
-            console.radio.GetDSPRX(0, 1).RXASBNRreductionAmount = (float)nudNR4_red_rx1.Value;
-        }
-
-        private void nudNR4_smo_rx1_ValueChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            console.radio.GetDSPRX(0, 0).RXASBNRsmoothingFactor = (float)nudNR4_smo_rx1.Value;
-            console.radio.GetDSPRX(0, 1).RXASBNRsmoothingFactor = (float)nudNR4_smo_rx1.Value;
-        }
-
-        private void nudNR4_whi_rx1_ValueChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            console.radio.GetDSPRX(0, 0).RXASBNRwhiteningFactor = (float)nudNR4_whi_rx1.Value;
-            console.radio.GetDSPRX(0, 1).RXASBNRwhiteningFactor = (float)nudNR4_whi_rx1.Value;
-        }
-
-        private void nudNR4_res_rx1_ValueChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            console.radio.GetDSPRX(0, 0).RXASBNRnoiseRescale = (float)nudNR4_res_rx1.Value;
-            console.radio.GetDSPRX(0, 1).RXASBNRnoiseRescale = (float)nudNR4_res_rx1.Value;
-        }
-
-        private void nudNR4_snr_rx1_ValueChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            console.radio.GetDSPRX(0, 0).RXASBNRpostFilterThreshold = (float)nudNR4_snr_rx1.Value;
-            console.radio.GetDSPRX(0, 1).RXASBNRpostFilterThreshold = (float)nudNR4_snr_rx1.Value;
-        }
-        private void setupNR4algorithm()
-        {
-            radNR4_algo1_CheckedChanged(this, EventArgs.Empty);
-            radNR4_algo2_CheckedChanged(this, EventArgs.Empty);
-            radNR4_algo3_CheckedChanged(this, EventArgs.Empty);
-            radNR4_algo1_rx2_CheckedChanged(this, EventArgs.Empty);
-            radNR4_algo2_rx2_CheckedChanged(this, EventArgs.Empty);
-            radNR4_algo3_rx2_CheckedChanged(this, EventArgs.Empty);
-        }
-        private void radNR4_algo1_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            if (!radNR4_algo1.Checked) return;
-            console.radio.GetDSPRX(0, 0).RXASBNRnoiseScalingType = 0;
-            console.radio.GetDSPRX(0, 1).RXASBNRnoiseScalingType = 0;
-        }
-
-        private void radNR4_algo2_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            if (!radNR4_algo2.Checked) return;
-            console.radio.GetDSPRX(0, 0).RXASBNRnoiseScalingType = 1;
-            console.radio.GetDSPRX(0, 1).RXASBNRnoiseScalingType = 1;
-        }
-
-        private void radNR4_algo3_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            if (!radNR4_algo3.Checked) return;
-            console.radio.GetDSPRX(0, 0).RXASBNRnoiseScalingType = 2;
-            console.radio.GetDSPRX(0, 1).RXASBNRnoiseScalingType = 2;
-        }
-
-        private void nudNR4_red_rx2_ValueChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            console.radio.GetDSPRX(1, 0).RXASBNRreductionAmount = (float)nudNR4_red_rx2.Value;
-            console.radio.GetDSPRX(1, 1).RXASBNRreductionAmount = (float)nudNR4_red_rx2.Value;
-        }
-
-        private void nudNR4_smo_rx2_ValueChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            console.radio.GetDSPRX(1, 0).RXASBNRsmoothingFactor = (float)nudNR4_smo_rx2.Value;
-            console.radio.GetDSPRX(1, 1).RXASBNRsmoothingFactor = (float)nudNR4_smo_rx2.Value;
-        }
-
-        private void nudNR4_whi_rx2_ValueChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            console.radio.GetDSPRX(1, 0).RXASBNRwhiteningFactor = (float)nudNR4_whi_rx2.Value;
-            console.radio.GetDSPRX(1, 1).RXASBNRwhiteningFactor = (float)nudNR4_whi_rx2.Value;
-        }
-
-        private void nudNR4_res_rx2_ValueChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            console.radio.GetDSPRX(1, 0).RXASBNRnoiseRescale = (float)nudNR4_res_rx2.Value;
-            console.radio.GetDSPRX(1, 1).RXASBNRnoiseRescale = (float)nudNR4_res_rx2.Value;
-        }
-
-        private void nudNR4_snr_rx2_ValueChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            console.radio.GetDSPRX(1, 0).RXASBNRpostFilterThreshold = (float)nudNR4_snr_rx2.Value;
-            console.radio.GetDSPRX(1, 1).RXASBNRpostFilterThreshold = (float)nudNR4_snr_rx2.Value;
-        }
-
-        private void radNR4_algo1_rx2_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            if (!radNR4_algo1_rx2.Checked) return;
-            console.radio.GetDSPRX(1, 0).RXASBNRnoiseScalingType = 0;
-            console.radio.GetDSPRX(1, 1).RXASBNRnoiseScalingType = 0;
-        }
-
-        private void radNR4_algo2_rx2_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            if (!radNR4_algo2_rx2.Checked) return;
-            console.radio.GetDSPRX(1, 0).RXASBNRnoiseScalingType = 1;
-            console.radio.GetDSPRX(1, 1).RXASBNRnoiseScalingType = 1;
-        }
-
-        private void radNR4_algo3_rx2_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-            if (!radNR4_algo3_rx2.Checked) return;
-            console.radio.GetDSPRX(1, 0).RXASBNRnoiseScalingType = 2;
-            console.radio.GetDSPRX(1, 1).RXASBNRnoiseScalingType = 2;
-        }
-
-        private string _nr3_model_file = "";
-        private string NR3ModelFile
-        {
-            get { return _nr3_model_file; }
-            set
-            {
-                _nr3_model_file = value;
-                setNR3Model();
-            }
-        }
-        private void btnNR3_model_default_Click(object sender, EventArgs e)
-        {
-            NR3ModelFile = "";
-        }
-
-        private void btnNR3_model_load_Click(object sender, EventArgs e)
-        {
-            using (OpenFileDialog fd = new OpenFileDialog())
-            {
-                fd.Filter = "model binary files(*.bin)|*.bin";
-                if (fd.ShowDialog() == DialogResult.OK)
-                {
-                    NR3ModelFile = fd.FileName;
-                }
-            }
-        }
-        private void setNR3Model()
-        {
-            if (!File.Exists(_nr3_model_file))
-            {
-                _nr3_model_file = string.Empty;
-            }
-
-            if (!string.IsNullOrEmpty(_nr3_model_file))
-            {
-                bool ok = validateRnnoiseModel(_nr3_model_file);
-                if (!ok)
-                {
-                    _nr3_model_file = string.Empty;
-
-                    MessageBox.Show(
-                        "Warning: model file is invalid or corrupted.\n\nSince v0.1.1 of RNnoise a binary 'machine endian' format is required. Using an incorrect file/format may cause unexpected behaviour or crashes.\n\nThis file will not be used !",
-                        "RNnoise: Invalid Model File",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST
-                    );
-                }
-                else
-                {
-                    lblNR3Model.Text = Path.GetFileName(_nr3_model_file);
-                }
-            }
-
-            if (string.IsNullOrEmpty(_nr3_model_file))
-            {
-                lblNR3Model.Text = "Default (large)";
-            }
-
-            // empty string will use NULL (default) model in rnnoise
-            WDSP.RNNRloadModel(_nr3_model_file);
-        }
-
-        //[2.10.3.12]MW0LGE this is a mirror the the rnnoise parse code from parse_lpcnet_weights.c
-        //implemented here to ensure that a model file is valid
-        private const int WEIGHT_BLOCK_SIZE = 64;
-        private bool validateRnnoiseModel(string path)
-        {
-            using (FileStream stream = File.OpenRead(path))
-            {
-                long remaining = stream.Length;
-                if (remaining % WEIGHT_BLOCK_SIZE != 0)
-                    return false;
-
-                byte[] header = new byte[WEIGHT_BLOCK_SIZE];
-                while (remaining > 0)
-                {
-                    int read = stream.Read(header, 0, WEIGHT_BLOCK_SIZE);
-                    if (read != WEIGHT_BLOCK_SIZE)
-                        return false;
-
-                    int size = BitConverter.ToInt32(header, 12);
-                    int blockSize = BitConverter.ToInt32(header, 16);
-                    if (size < 0 || blockSize < size)
-                        return false;
-                    if (blockSize > remaining - WEIGHT_BLOCK_SIZE)
-                        return false;
-                    if (header[20 + 44 - 1] != 0)
-                        return false;
-
-                    stream.Seek(blockSize, SeekOrigin.Current);
-                    remaining -= WEIGHT_BLOCK_SIZE + blockSize;
-                }
-
-                return remaining == 0;
+                console.radio.GetDSPRX(0, sub).ConfigureNNR(chkNNRPremium1.Checked, (double)udNNRFloor1.Value);
+                console.radio.GetDSPRX(1, sub).ConfigureNNR(chkNNRPremium2.Checked, (double)udNNRFloor2.Value);
             }
         }
 
@@ -35699,16 +35602,6 @@ namespace Thetis
                 _frmBandwidth.Close();
                 _frmBandwidth = null;
             }
-        }
-
-        private void chkNR3_RNNoiseFixedGain_CheckedChanged(object sender, EventArgs e)
-        {
-            if (initializing) return;
-
-            int fixed_gain = chkNR3_RNNoiseFixedGain.Checked ? 1 : 0;
-            console.radio.GetDSPRX(0, 0).RXANR3FixedGain = fixed_gain;
-            console.radio.GetDSPRX(0, 1).RXANR3FixedGain = fixed_gain;
-            console.radio.GetDSPRX(1, 0).RXANR3FixedGain = fixed_gain;
         }
 
         private void pbCMasio_InOut_Info_Click(object sender, EventArgs e)
@@ -36677,13 +36570,11 @@ namespace Thetis
 
         private void btnResetFMAF_rx_Click(object sender, EventArgs e)
         {
-            udFMLowCutRX.Value = 300;
-            udFMHighCutRX.Value = 3000;
+            ApplyFilterCuts(udFMLowCutRX, udFMHighCutRX, reset: true); // MW0LGE(ai)
         }
         private void btnResetFMAF_tx_Click(object sender, EventArgs e)
         {
-            udFMLowCutTX.Value = 300;
-            udFMHighCutTX.Value = 3000;
+            ApplyFilterCuts(udFMLowCutTX, udFMHighCutTX, reset: true); // MW0LGE(ai)
         }
 
         #region VOICE_SLOTS
@@ -37382,6 +37273,7 @@ namespace Thetis
                 if (_frmCfcConfig == null || _frmCfcConfig.IsDisposed)
                 {
                     _frmCfcConfig = new frmCFCConfig();
+                    _frmCfcConfig.ToolTip.Active = toolTip1.Active; // MW0LGE(ai)
                 }
                 return _frmCfcConfig;
             }

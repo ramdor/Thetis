@@ -88,7 +88,7 @@ namespace Thetis
         NR1,
         NR2,
         NR3,
-        NR4,
+        ReservedNR4, // MW0LGE(ai) preserve saved IDs
         NB1,
         NB2,
         SPECTRUM,
@@ -548,8 +548,7 @@ namespace Thetis
             (OtherButtonId.NR,             1, 0, "NR", "", "", "Cycle through NR's"),
             (OtherButtonId.NR1,            1, 1, "NR1", "", "", "NR1 on/off"),
             (OtherButtonId.NR2,            1, 2, "NR2", "", "", "NR2 on/off"),
-            (OtherButtonId.NR3,            1, 3, "NR3", "", "", "NR3 on/off"),
-            (OtherButtonId.NR4,            1, 4, "NR4", "", "", "NR4 on/off"),
+            (OtherButtonId.NR3,            1, 3, "NR3", "", "", "NR3 (NNR) on/off"),
             (OtherButtonId.ANF,            1, 5, "ANF", "", "", "Auto notch filter"),
             (OtherButtonId.NB,             1, 6, "NB", "", "", "Cycle through noise blankers"),
             (OtherButtonId.NB1,            1, 7, "NB1", "", "", "NB1 on/off"),

@@ -57,6 +57,7 @@
 
 using Midi2Cat.Data; //-W2PA Necessary for Behringer MIDI changes
 
+// MW0LGE(ai) WDSP 2.2.0
 namespace Thetis
 {
     using RawInput_dll;
@@ -590,13 +591,23 @@ namespace Thetis
         // ======================================================
         public Console(string[] args)
         {
-            DialogResult drr = MessageBox.Show("WARNING: This dev version is in a state of flux.\n" +
-                "Things are probably broken and may have undesired side effects. " +
-                "Continue entirely at your own risk.\n\n" +
-                "This github dev branch version is being used primarily as a code backup store for ongoing work.\n\n" +
-                "9th Sept'26 - Richie - MW0LGE\n\n" +
-                "Continue?",
-                "Eeeeeeek",
+            // MW0LGE(ai)
+            DialogResult drr = MessageBox.Show("WARNING \u2014 Please read before continuing\n\n" +
+                "This experimental build of Thetis has undergone a major change to its digital signal processing engine (WDSP). " +
+                "This is the part of the software responsible for processing the signals you receive and transmit.\n\n" +
+                "WDSP has been completely replaced with version 2.2.0. This has required significant changes to Thetis, " +
+                "including noise reduction, audio equalisation, CFC, PureSignal and various other areas. " +
+                "NR3 has been replaced with the new neural network noise reduction system (NNR), and NR4 has been removed.\n\n" +
+                "Now for the interesting bit...\n\n" +
+                "I haven't written a single line of code for this upgrade. GPT-6.3 Astra Extra High has done all of the integration work.\n\n" +
+                "Whilst automated testing has been carried out, I have not personally reviewed the code or performed extensive testing on the radio.\n\n" +
+                "User testing and feedback are therefore essential. Things may be broken, behave unexpectedly or have unintended consequences, " +
+                "particularly when transmitting.\n\n" +
+                "Please back up your database before proceeding.\n\n" +
+                "You use this build entirely at your own risk.\n\n" +
+                "Richie \u2014 MW0LGE\n\n" +
+                "Do you wish to continue?",
+                "Thetis \u2014 Experimental WDSP 2.2.0 Build",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Stop, MessageBoxDefaultButton.Button2, Common.MB_TOPMOST);
 
@@ -656,6 +667,9 @@ namespace Thetis
             //
 
             LogTool.AddLogEntry("Dll's checked ok");
+            var wdspBuild = new System.Text.StringBuilder(192);
+            WDSP.GetWDSPBuildInfo(wdspBuild, wdspBuild.Capacity);
+            LogTool.AddLogEntry(wdspBuild.ToString());
 
             bool reposition_conosle_and_setup = requires_reposition(); // check for ctrl+alt+shift keycombo to reset console and setup position futher down
 
@@ -2262,6 +2276,24 @@ namespace Thetis
             infoBar.SetToolTipRight(1, 2, "PBNP - Estimated Passband Noise Power");
             infoBar.SetToolTipRight(1, 3, "PBSNR - Estimated Passband SNR");
         }
+        // MW0LGE(ai)
+        internal void DspWarning(string message, bool severe = true)
+        {
+            if (IsDisposed || Disposing || !IsHandleCreated)
+            {
+                System.Diagnostics.Trace.TraceWarning(message);
+                return;
+            }
+            if (InvokeRequired)
+            {
+                try { BeginInvoke((Action)(() => DspWarning(message, severe))); }
+                catch (InvalidOperationException) { }
+                return;
+            }
+            LogTool.AddLogEntry(message);
+            infoBar.Warning(message, severe, 10000);
+        }
+
         public void InfoBarFeedbackLevel(int level, bool bFeedbackLevelOk, bool bCorrectionsBeingApplied, bool bCalibrationAttemptsChanged, Color feedbackColour)
         {
             if (infoBar.InvokeRequired)
@@ -7623,6 +7655,7 @@ namespace Thetis
             // send the setting to the display
             Display.RX1FilterLow = low;
             Display.RX1FilterHigh = high;
+            if (radio.GetDSPRX(0, 0).BroadcastRate != 0) ShowFMWidth(0); // MW0LGE(ai)
 
             if (!from_change_event)// this is required to prevent endless loop from the change event
             {
@@ -7743,6 +7776,7 @@ namespace Thetis
             // send the setting to the display
             Display.RX2FilterLow = low;
             Display.RX2FilterHigh = high;
+            if (radio.GetDSPRX(1, 0).BroadcastRate != 0) ShowFMWidth(1); // MW0LGE(ai)
 
             if (!from_change_event) // this is required to prevent endless loop from the change event
             {
@@ -8051,6 +8085,13 @@ namespace Thetis
                     break;
             }
 
+            // MW0LGE(ai) Use the centred grid when a shifted filter extends past zero.
+            if (l < low || h > high)
+            {
+                high = Math.Max(-l, h) + extra;
+                low = -high;
+            }
+
             Display.RXSpectrumDisplayLow = low;
             Display.RXSpectrumDisplayHigh = high;
             specRX.GetSpecRX(0).CalcSpectrum(low, high, spec_blocksize, 48000);
@@ -8063,6 +8104,10 @@ namespace Thetis
                 Display.CurrentDisplayMode != DisplayMode.SPECTRASCOPE)
                 return;
 
+            if (l >= h) return; // MW0LGE(ai) Keep the last valid span when SPEC supplies no TX filter.
+
+            const int sample_rate = 96000;
+            SpecHPSDR txSpec = specRX.GetSpecRX(cmaster.inid(1, 0));
             int low = 0, high = 0;
             int spec_blocksize = radio.GetDSPTX(0).BufferSize;
             if (l < 0 && h <= 0)
@@ -8084,13 +8129,14 @@ namespace Thetis
             else if (l < 0 && h > 0)
             {
                 int max_edge = Math.Max(-l, h);
-                low = (int)(max_edge * -1.1);
-                high = (int)(max_edge * 1.1);
+                // MW0LGE(ai) Leave more than one FFT bin on each side of zero.
+                high = Math.Max((int)(max_edge * 1.1), sample_rate / txSpec.FFTSize + 1);
+                low = -high;
             }
 
             Display.TXSpectrumDisplayLow = low;
             Display.TXSpectrumDisplayHigh = high;
-            specRX.GetSpecRX(cmaster.inid(1, 0)).CalcSpectrum(low, high, spec_blocksize, 96000);
+            txSpec.CalcSpectrum(low, high, spec_blocksize, sample_rate);
         }
         public void UpdateTXLowHighFilterForMode(DSPMode mode, ref int low, ref int high)
         {
@@ -8155,8 +8201,7 @@ namespace Thetis
             if (mode == DSPMode.FM)
             {
                 radio.GetDSPTX(0).Force = true;
-                radio.GetDSPTX(0).TXFMLowCut = radio.GetDSPTX(0).TXFMLowCut;
-                radio.GetDSPTX(0).TXFMHighCut = radio.GetDSPTX(0).TXFMHighCut;
+                radio.GetDSPTX(0).SetTXFMAudioFilter(radio.GetDSPTX(0).TXFMLowCut, radio.GetDSPTX(0).TXFMHighCut); // MW0LGE(ai)
                 radio.GetDSPTX(0).Force = false;
             }
 
@@ -8856,81 +8901,51 @@ namespace Thetis
         }
         private void UpdateDiversityValues()
         {
-            if (!initializing && diversityForm != null)
+            if (!initializing && diversityForm != null && !diversityForm.IsDisposed) // MW0LGE(ai)
             {
-                diversityForm.DiversityRXRef = diversity_rx1_ref_by_band[(int)rx1_band];
-
                 switch (RX1Band)
                 {
                     case Band.B160M:
-                        diversityForm.DiversityGain = DiversityGain160m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain160m;
-                        diversityForm.DiversityPhase = DiversityPhase160m;
+                        diversityForm.RestoreBand(DiversityGain160m, DiversityR2Gain160m, DiversityPhase160m);
                         break;
                     case Band.B80M:
-                        diversityForm.DiversityGain = DiversityGain80m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain80m;
-                        diversityForm.DiversityPhase = DiversityPhase80m;
+                        diversityForm.RestoreBand(DiversityGain80m, DiversityR2Gain80m, DiversityPhase80m);
                         break;
                     case Band.B60M:
-                        diversityForm.DiversityGain = DiversityGain60m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain60m;
-                        diversityForm.DiversityPhase = DiversityPhase60m;
+                        diversityForm.RestoreBand(DiversityGain60m, DiversityR2Gain60m, DiversityPhase60m);
                         break;
                     case Band.B40M:
-                        diversityForm.DiversityGain = DiversityGain40m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain40m;
-                        diversityForm.DiversityPhase = DiversityPhase40m;
+                        diversityForm.RestoreBand(DiversityGain40m, DiversityR2Gain40m, DiversityPhase40m);
                         break;
                     case Band.B30M:
-                        diversityForm.DiversityGain = DiversityGain30m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain30m;
-                        diversityForm.DiversityPhase = DiversityPhase30m;
+                        diversityForm.RestoreBand(DiversityGain30m, DiversityR2Gain30m, DiversityPhase30m);
                         break;
                     case Band.B20M:
-                        diversityForm.DiversityGain = DiversityGain20m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain20m;
-                        diversityForm.DiversityPhase = DiversityPhase20m;
+                        diversityForm.RestoreBand(DiversityGain20m, DiversityR2Gain20m, DiversityPhase20m);
                         break;
                     case Band.B17M:
-                        diversityForm.DiversityGain = DiversityGain17m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain17m;
-                        diversityForm.DiversityPhase = DiversityPhase17m;
+                        diversityForm.RestoreBand(DiversityGain17m, DiversityR2Gain17m, DiversityPhase17m);
                         break;
                     case Band.B15M:
-                        diversityForm.DiversityGain = DiversityGain15m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain15m;
-                        diversityForm.DiversityPhase = DiversityPhase15m;
+                        diversityForm.RestoreBand(DiversityGain15m, DiversityR2Gain15m, DiversityPhase15m);
                         break;
                     case Band.B12M:
-                        diversityForm.DiversityGain = DiversityGain12m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain12m;
-                        diversityForm.DiversityPhase = DiversityPhase12m;
+                        diversityForm.RestoreBand(DiversityGain12m, DiversityR2Gain12m, DiversityPhase12m);
                         break;
                     case Band.B10M:
-                        diversityForm.DiversityGain = DiversityGain10m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain10m;
-                        diversityForm.DiversityPhase = DiversityPhase10m;
+                        diversityForm.RestoreBand(DiversityGain10m, DiversityR2Gain10m, DiversityPhase10m);
                         break;
                     case Band.B6M:
-                        diversityForm.DiversityGain = DiversityGain6m;
-                        diversityForm.DiversityR2Gain = DiversityR2Gain6m;
-                        diversityForm.DiversityPhase = DiversityPhase6m;
+                        diversityForm.RestoreBand(DiversityGain6m, DiversityR2Gain6m, DiversityPhase6m);
                         break;
                     case Band.WWV:
-                        diversityForm.DiversityGain = DiversityGainWWV;
-                        diversityForm.DiversityR2Gain = DiversityR2GainWWV;
-                        diversityForm.DiversityPhase = DiversityPhaseWWV;
+                        diversityForm.RestoreBand(DiversityGainWWV, DiversityR2GainWWV, DiversityPhaseWWV);
                         break;
                     case Band.GEN:
-                        diversityForm.DiversityGain = DiversityGainGEN;
-                        diversityForm.DiversityR2Gain = DiversityR2GainGEN;
-                        diversityForm.DiversityPhase = DiversityPhaseGEN;
+                        diversityForm.RestoreBand(DiversityGainGEN, DiversityR2GainGEN, DiversityPhaseGEN);
                         break;
                     default:
-                        diversityForm.DiversityGain = DiversityGainXVTR;
-                        diversityForm.DiversityR2Gain = DiversityR2GainXVTR;
-                        diversityForm.DiversityPhase = DiversityPhaseXVTR;
+                        diversityForm.RestoreBand(DiversityGainXVTR, DiversityR2GainXVTR, DiversityPhaseXVTR);
                         break;
                 }
             }
@@ -16276,27 +16291,15 @@ namespace Thetis
                 SelectNR(1, true, value);
             }
         }
-        private int _cat_nr3_status = 0;
         public int CATNR3
         {
-            get { return _cat_nr3_status; }
+            get { return GetSelectedNR(1) == 3 ? 1 : 0; }
             set
             {
                 value = value == 0 ? 0 : 3; // sanity + nr type 3=nr3
                 SelectNR(1, true, value);
             }
         }
-        private int _cat_nr4_status = 0;
-        public int CATNR4
-        {
-            get { return _cat_nr4_status; }
-            set
-            {
-                value = value == 0 ? 0 : 4; // sanity + nr type 4=nr4
-                SelectNR(1, true, value);
-            }
-        }
-
         private int cat_rx2_nr_status = 0;
         public int CATRX2NR
         {
@@ -20011,6 +20014,81 @@ namespace Thetis
             set { audio_output_index3 = value; }
         }
 
+        // MW0LGE(ai) WFM is a receive-only variant of FM. Keep the existing CAT, band and TX mode numbers.
+        private int broadcast1, broadcast2;
+        private bool broadcast50;
+        private double broadcastSQ = 8;
+        internal bool BroadcastTxBlocked => (broadcast1 != 0 || broadcast2 != 0) &&
+            (rx2_enabled && VFOBTX ? broadcast2 != 0 && _rx2_dsp_mode == DSPMode.FM :
+                broadcast1 != 0 && _rx1_dsp_mode == DSPMode.FM);
+
+        internal void SetBroadcastFM(int first, int second, bool europe, double quality)
+        {
+            bool changed = first != broadcast1 || second != broadcast2;
+            broadcast1 = first;
+            broadcast2 = second;
+            broadcast50 = europe;
+            broadcastSQ = quality;
+            if (_rx1_dsp_mode == DSPMode.FM) ApplyReceiveMode(0, DSPMode.FM);
+            if (_rx2_dsp_mode == DSPMode.FM) ApplyReceiveMode(1, DSPMode.FM);
+            if (!changed) return;
+            radModeFMN.Text = first == 0 ? "FM" : "WFM";
+            radRX2ModeFMN.Text = second == 0 ? "FM" : "WFM";
+            if (_rx1_dsp_mode == DSPMode.FM)
+                lblModeLabel.Text = lblModeBigLabel.Text = radModeFMN.Text;
+            setSmallRX2ModeFilterLabels();
+        }
+
+        private void ApplyReceiveMode(int rx, DSPMode mode) // MW0LGE(ai)
+        {
+            int requested = rx == 0 ? broadcast1 : broadcast2;
+            int input = rx == 0 ? sample_rate_rx1 : sample_rate_rx2;
+            int rate = mode == DSPMode.FM ? RadioDSP.BroadcastRate(input, requested) : 0;
+            int count = rx == 0 ? 2 : 1;
+            bool wasWide = radio.GetDSPRX(rx, 0).BroadcastRate != 0;
+            try
+            {
+                for (int sub = 0; sub < count; sub++)
+                {
+                    radio.GetDSPRX(rx, sub).SetReceiveMode(mode, rate);
+                    if (rate == 0) continue;
+                    int channel = WDSP.id((uint)rx * 2, (uint)sub);
+                    WDSP.SetRXAWBFMdmph(channel, 1, broadcast50 ? 1 : 0);
+                    WDSP.SetRXAWBFMSQThreshold(channel, broadcastSQ);
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                // Keep both demodulators consistent even if only the subreceiver rejected the new rate.
+                for (int sub = 0; sub < count; sub++) radio.GetDSPRX(rx, sub).UseNormalMode(mode);
+                DspWarning(ex.Message);
+            }
+
+            if (mode != DSPMode.FM || (!wasWide && requested == 0)) return;
+            if (requested != 0 && rate == 0 && input > 0)
+                DspWarning($"RX{rx + 1} broadcast FM needs at least 192 kHz input. Receiving normal FM. TX blocked.", false);
+            ShowFMWidth(rx);
+        }
+
+        private void ShowFMWidth(int rx)
+        {
+            // WDSP supplies its own WFM filter. Keep the narrow FM settings for the next switch back.
+            var receiver = radio.GetDSPRX(rx, 0);
+            int half = receiver.BroadcastRate == 384000 ? 128000 : receiver.BroadcastRate == 192000 ? 90000 :
+                (int)(receiver.RXFMDeviation + receiver.RXFMHighCut);
+            if (rx == 0)
+            {
+                Display.RX1FilterLow = -half;
+                Display.RX1FilterHigh = half;
+                lblFilterLabel.Text = (2 * half / 1000) + "k";
+            }
+            else
+            {
+                Display.RX2FilterLow = -half;
+                Display.RX2FilterHigh = half;
+            }
+        }
+
         private int sample_rate_rx1 = 0; //[2.10.2.3]MW0LGE change to 0 so that comboAudioSampleRate1_SelectedIndexChanged will do its thing is system is shutdown with 48000 selected
         private int m_nOldSampleRateRX1 = 0;
         public int SampleRateRX1
@@ -20018,11 +20096,10 @@ namespace Thetis
             get { return sample_rate_rx1; }
             set
             {
-                m_nOldSampleRateRX1 = sample_rate_rx1;
-
-                sample_rate_rx1 = value;
-                RadioDSP.SampleRate = value;
                 Audio.SampleRate1 = value;
+                m_nOldSampleRateRX1 = sample_rate_rx1;
+                sample_rate_rx1 = value;
+                if (broadcast1 != 0 && _rx1_dsp_mode == DSPMode.FM) ApplyReceiveMode(0, DSPMode.FM); // MW0LGE(ai)
                 Display.SampleRateRX1 = value;
 
                 switch (_rx1_dsp_mode)
@@ -20059,11 +20136,10 @@ namespace Thetis
             get { return sample_rate_rx2; }
             set
             {
-                m_nOldSampleRateRX2 = sample_rate_rx2;
-
-                sample_rate_rx2 = value;
-
                 Audio.SampleRateRX2 = value;
+                m_nOldSampleRateRX2 = sample_rate_rx2;
+                sample_rate_rx2 = value;
+                if (broadcast2 != 0 && _rx2_dsp_mode == DSPMode.FM) ApplyReceiveMode(1, DSPMode.FM); // MW0LGE(ai)
                 Display.SampleRateRX2 = value;
 
                 switch (_rx1_dsp_mode)
@@ -20099,6 +20175,14 @@ namespace Thetis
             get { return sample_rate_tx; }
             set
             {
+                int rc = cmaster.SetXmtrChannelOutrate(0, value, cmaster.MONMixState);
+                if (rc < 0)
+                {
+                    // MW0LGE(ai)
+                    DspWarning(cmaster.CMChannelStatus() < 0 ? "WDSP recovery failed. TX channel remains off." :
+                        $"WDSP rejected TX output rate {value} Hz ({rc}).");
+                    return;
+                }
                 sample_rate_tx = value;
                 Audio.OutRateTX = value; //[2.10.3.4]MW0LGE added
                 Audio.BlockSizeTX = cmaster.GetBuffSize(value); //[2.10.3.4]MW0LGE added
@@ -20106,7 +20190,6 @@ namespace Thetis
                 if (!IsSetupFormNull)  //[2.10.3.5]MW0LGE added
                     Audio.ScopeTime = SetupForm.ScopeTime;
                 Display.SampleRateTX = value;
-                cmaster.SetXmtrChannelOutrate(0, value, cmaster.MONMixState);
 
                 switch (_rx1_dsp_mode)
                 {
@@ -24482,11 +24565,8 @@ namespace Thetis
                                         break;
                                 }
 
-                                if (bWaterfallDataReady)
-                                    Display.SetPendingWaterfallPixelRef(1, pixel_ref);
-
+                                bWaterfallDataReady = SpecHPSDRDLL.PublishWaterfall(1, pixel_ref, bWaterfallDataReady);
                                 Display.DataReady = bDataReady;
-                                Display.WaterfallDataReady = bWaterfallDataReady;
                                 if (bN1mm && N1MM.IsStarted)
                                 {
                                     if (bDataReady)
@@ -24590,11 +24670,8 @@ namespace Thetis
                                         break;
                                 }
 
-                                if (bWaterfallDataReady)
-                                    Display.SetPendingWaterfallPixelRef(2, pixel_ref);
-
+                                bWaterfallDataReady = SpecHPSDRDLL.PublishWaterfall(2, pixel_ref, bWaterfallDataReady);
                                 Display.DataReadyBottom = bDataReady;
-                                Display.WaterfallDataReadyBottom = bWaterfallDataReady;
                                 if (bN1mm && N1MM.IsStarted)
                                 {
                                     if (bDataReady)
@@ -25583,7 +25660,7 @@ namespace Thetis
                 int dotdashptt = NetworkIO.nativeGetDotDashPTT();
                 DSPMode tx_mode = chkVFOBTX.Checked && chkRX2.Checked ? _rx2_dsp_mode : _rx1_dsp_mode;
 
-                if (!_manual_mox && !_disable_ptt && !_rx_only && !_tx_inhibit && !QSKEnabled && !_ganymede_pa_issue)
+                if (!_manual_mox && !_disable_ptt && !_rx_only && !_tx_inhibit && !QSKEnabled && !_ganymede_pa_issue && (_mox || !BroadcastTxBlocked)) // MW0LGE(ai)
                 {
                     bool mic_ptt = (dotdashptt & 0x01) != 0; // PTT from radio
                     bool cw_ptt = CWInput.KeyerPTT && _current_breakin_mode == BreakIn.Semi; // CW serial PTT  //[2.10.3.9]MW0LGE only want to do this on semi breakin
@@ -26400,6 +26477,18 @@ namespace Thetis
             toolStripStatusLabel_UTCTime.Text = UTCnow.ToString("HH:mm:ss") + " utc";
             toolStripStatusLabel_LocalTime.Text = now.ToString("HH:mm:ss") + " loc";
             toolStripStatusLabel_Date.Text = now.ToString("ddd d MMM yyyy");
+
+            // MW0LGE(ai) Drain the exchange counters off the audio path, at most once per second.
+            if (PowerOn)
+            {
+                int tx = WDSP.id(1, 0);
+                for (int channel = 0; channel <= tx; channel++)
+                {
+                    int count = cmaster.CMGetExchangeErrors(channel, out int last);
+                    if (count > 0) LogTool.AddLogEntry($"WDSP channel {channel} had {count} exchange errors. Last code {last}.");
+                }
+            }
+            if (!IsSetupFormNull && SetupForm.Visible) SetupForm.UpdateNNRStatus();
 
             // qso timer
             updateQSOTimerStatusbar();
@@ -28175,8 +28264,7 @@ namespace Thetis
                     radio.GetDSPRX(0, 0).RXAGCDecay = 250;
                     radio.GetDSPRX(0, 1).RXAGCDecay = 250;
 
-                    WDSP.SetRXAAGCHangThreshold(WDSP.id(0, 0), 100);
-
+                    // MW0LGE(ai) Zero hang disables it in MED and FAST without changing the threshold.
                     SetupForm.tbDSPAGCHangThreshold.Enabled = false;
                     toolTip1.SetToolTip(comboAGC, "Automatic Gain Control Mode Setting:\n" +
                         "Medium (Attack 2ms, Hang OFF, Decay 250ms)");
@@ -28189,7 +28277,6 @@ namespace Thetis
                     radio.GetDSPRX(0, 0).RXAGCDecay = 50;
                     radio.GetDSPRX(0, 1).RXAGCDecay = 50;
 
-                    WDSP.SetRXAAGCHangThreshold(WDSP.id(0, 0), 100);
                     SetupForm.tbDSPAGCHangThreshold.Enabled = false;
                     toolTip1.SetToolTip(comboAGC, "Automatic Gain Control Mode Setting:\n" +
                         "Fast (Attack 2ms, Hang OFF, Decay 50ms)");
@@ -29526,12 +29613,13 @@ namespace Thetis
         }
         private void chkMOX_CheckedChanged2(object sender, System.EventArgs e)
         {
-            if(chkMOX.Checked && _ganymede_pa_issue)
+            if (chkMOX.Checked && (_ganymede_pa_issue || BroadcastTxBlocked)) // MW0LGE(ai)
             {
                 // abort the change if there is a ganymede pa issue
                 chkMOX.CheckedChanged -= chkMOX_CheckedChanged2;
                 chkMOX.Checked = false;
                 chkMOX.CheckedChanged += chkMOX_CheckedChanged2;
+                if (BroadcastTxBlocked) DspWarning("Broadcast FM is receive only.", false); // MW0LGE(ai)
                 return;
             }
 
@@ -30193,6 +30281,14 @@ namespace Thetis
         }
         private async void chkTUN_CheckedChanged(object sender, System.EventArgs e)
         {
+            if (chkTUN.Checked && BroadcastTxBlocked) // MW0LGE(ai)
+            {
+                chkTUN.CheckedChanged -= chkTUN_CheckedChanged;
+                chkTUN.Checked = false;
+                chkTUN.CheckedChanged += chkTUN_CheckedChanged;
+                DspWarning("Broadcast FM is receive only.", false);
+                return;
+            }
             bool oldTune = _tuning; //MW0LGE_21k9d
 
             if (chkTUN.Checked)
@@ -34171,19 +34267,7 @@ namespace Thetis
             WDSP.SetChannelState(WDSP.id(0, 0), 0, 1);
             Thread.Sleep(1);
 
-            if (new_mode == DSPMode.FM)                             // set DSP samplerate
-            {
-                WDSP.SetDSPSamplerate(WDSP.id(0, 0), 192000);
-                WDSP.SetDSPSamplerate(WDSP.id(0, 1), 192000);
-            }
-            else
-            {
-                WDSP.SetDSPSamplerate(WDSP.id(0, 0), 48000);
-                WDSP.SetDSPSamplerate(WDSP.id(0, 1), 48000);
-            }
-
-            radio.GetDSPRX(0, 0).DSPMode = new_mode;				// set new DSP mode
-            radio.GetDSPRX(0, 1).DSPMode = new_mode;
+            ApplyReceiveMode(0, new_mode); // MW0LGE(ai)
 
             if (chkVFOATX.Checked || !rx2_enabled)
             {
@@ -34839,6 +34923,7 @@ namespace Thetis
                 case "CWU":
                     mode = DSPMode.CWU;
                     break;
+                case "WFM": // MW0LGE(ai)
                 case "FM":
                     mode = DSPMode.FM;
                     break;
@@ -37800,7 +37885,7 @@ namespace Thetis
             {
                 if (_rx1_dsp_mode == DSPMode.FIRST || _rx1_dsp_mode == DSPMode.LAST || rx1_filter == Filter.FIRST || rx1_filter == Filter.LAST) return;
 
-                string sMode = _rx1_dsp_mode.ToString().ToUpper();
+                string sMode = broadcast1 != 0 && _rx1_dsp_mode == DSPMode.FM ? "WFM" : _rx1_dsp_mode.ToString().ToUpper(); // MW0LGE(ai)
                 string sFilter = rx1_filters[(int)_rx1_dsp_mode].GetName(rx1_filter);
 
                 lblRX2ModeLabel.Text = sMode;
@@ -37811,7 +37896,7 @@ namespace Thetis
             {
                 if (_rx2_dsp_mode == DSPMode.FIRST || _rx2_dsp_mode == DSPMode.LAST || rx2_filter == Filter.FIRST || rx2_filter == Filter.LAST) return;
 
-                string sMode = _rx2_dsp_mode.ToString().ToUpper();
+                string sMode = broadcast2 != 0 && _rx2_dsp_mode == DSPMode.FM ? "WFM" : _rx2_dsp_mode.ToString().ToUpper(); // MW0LGE(ai)
                 string sFilter = rx2_filters[(int)_rx2_dsp_mode].GetName(rx2_filter);
 
                 lblRX2ModeLabel.Text = sMode;
@@ -37917,12 +38002,7 @@ namespace Thetis
 
             WDSP.SetChannelState(WDSP.id(2, 0), 0, 1);              // turn OFF the DSP channel
 
-            if (new_mode == DSPMode.FM)                             // set DSP samplerate
-                WDSP.SetDSPSamplerate(WDSP.id(2, 0), 192000);
-            else
-                WDSP.SetDSPSamplerate(WDSP.id(2, 0), 48000);
-
-            radio.GetDSPRX(1, 0).DSPMode = new_mode;			    // set new DSP mode
+            ApplyReceiveMode(1, new_mode); // MW0LGE(ai)
 
             if (rx2_enabled)
             {
@@ -38419,6 +38499,7 @@ namespace Thetis
                 case "CWU":
                     SetRX2Mode(DSPMode.CWU);
                     break;
+                case "WFM": // MW0LGE(ai)
                 case "FM":
                     SetRX2Mode(DSPMode.FM);
                     break;
@@ -39338,7 +39419,7 @@ namespace Thetis
             double corner_freq = 1000.0;
             (segments, low, high) = calcFilterCharacteristics(0, 48000.0, radio.GetDSPRX(0, 0).FilterSize, radio.GetDSPRX(0, 0).RXBandpassWindow, corner_freq, _hi_resolution_filter_characteristics); //rx1 + rx2 values will be the same
             MiniSpec.UpdateRXFilterCharacteristics(DSPMode.FIRST, segments, low, high, corner_freq);
-            (segments, low, high) = calcFilterCharacteristics(1, 192000.0, radio.GetDSPRX(0, 0).FilterSize, radio.GetDSPRX(0, 0).RXBandpassWindow, corner_freq, _hi_resolution_filter_characteristics); //fm, use rx1 as rx2 values will be the same
+            (segments, low, high) = calcFilterCharacteristics(1, 48000.0, radio.GetDSPRX(0, 0).FilterSize, radio.GetDSPRX(0, 0).RXBandpassWindow, corner_freq, _hi_resolution_filter_characteristics); // MW0LGE(ai) Narrow FM uses 48 kHz on both receivers.
             MiniSpec.UpdateRXFilterCharacteristics(DSPMode.FM, segments, low, high, corner_freq);
             (segments, low, high) = calcFilterCharacteristics(2, 96000.0, radio.GetDSPTX(0).FilterSize, radio.GetDSPTX(0).TXBandpassWindow, corner_freq, _hi_resolution_filter_characteristics); //tx
             MiniSpec.UpdateTXFilterCharacteristics(segments, low, high, corner_freq);
@@ -39369,7 +39450,7 @@ namespace Thetis
                 int size = (int)Math.Max(512, filter_size);
                 int points = (int)Math.Max(size, hi_res ? 8192 : 1024); // points must be power of 2, and must be no smaller than size
 
-                WDSP.create_bfcu(id, size, size, rate, corner_freq, points);
+                if (WDSP.create_bfcu(id, size, size, rate, corner_freq, points) < 0) return (null, -1, -1);
 
                 int lower_corner, upper_corner;
                 unsafe
@@ -40286,17 +40367,12 @@ namespace Thetis
 
             if (nIndex >= 0)
             {
-                double fcenter, fwidth;
-                int active;
-                bool bActive;
-                // just use channel 0,0 as all others have been set the same
-                WDSP.RXANBPGetNotch(WDSP.id(0, 0), nIndex, &fcenter, &fwidth, &active);
-
-                bActive = Convert.ToBoolean(active);
-
-                WDSP.RXANBPEditNotch(WDSP.id(0, 0), nIndex, fcenter, newWidth, bActive);
-                WDSP.RXANBPEditNotch(WDSP.id(0, 1), nIndex, fcenter, newWidth, bActive);
-                WDSP.RXANBPEditNotch(WDSP.id(2, 0), nIndex, fcenter, newWidth, bActive);
+                // MW0LGE(ai) Publish the change only after all receivers accept it.
+                MNotch current = SetupForm.ReadNotch(nIndex);
+                if (current == null) return false;
+                double fcenter = current.FCenter, fwidth = current.FWidth;
+                bool bActive = current.Active;
+                if (!SetupForm.TryChangeNotch(Setup.NotchAction.Edit, nIndex, fcenter, newWidth, bActive)) return false;
 
                 bool bSelected = (SelectedNotch != null);
                 SetupForm.SaveNotchesToDatabase();
@@ -40358,17 +40434,11 @@ namespace Thetis
 
             if (nIndex >= 0)
             {
-                double fcenter, fwidth;
-                int active;
-                bool bActive;
-                // just use channel 0,0 as all others have been set the same
-                WDSP.RXANBPGetNotch(WDSP.id(0, 0), nIndex, &fcenter, &fwidth, &active);
-
-                bActive = Convert.ToBoolean(active);
-
-                WDSP.RXANBPEditNotch(WDSP.id(0, 0), nIndex, newCentreFrequencyHz, fwidth, bActive);
-                WDSP.RXANBPEditNotch(WDSP.id(0, 1), nIndex, newCentreFrequencyHz, fwidth, bActive);
-                WDSP.RXANBPEditNotch(WDSP.id(2, 0), nIndex, newCentreFrequencyHz, fwidth, bActive);
+                MNotch current = SetupForm.ReadNotch(nIndex);
+                if (current == null) return false;
+                double fcenter = current.FCenter, fwidth = current.FWidth;
+                bool bActive = current.Active;
+                if (!SetupForm.TryChangeNotch(Setup.NotchAction.Edit, nIndex, newCentreFrequencyHz, fwidth, bActive)) return false;
 
                 bool bSelected = (SelectedNotch != null);
                 SetupForm.SaveNotchesToDatabase();
@@ -40398,14 +40468,10 @@ namespace Thetis
 
             if (nIndex >= 0)
             {
-                double fcenter, fwidth;
-                int active;
-                // just use channel 0,0 as all others have been set the same
-                WDSP.RXANBPGetNotch(WDSP.id(0, 0), nIndex, &fcenter, &fwidth, &active);
-
-                WDSP.RXANBPEditNotch(WDSP.id(0, 0), nIndex, fcenter, fwidth, bActive);
-                WDSP.RXANBPEditNotch(WDSP.id(0, 1), nIndex, fcenter, fwidth, bActive);
-                WDSP.RXANBPEditNotch(WDSP.id(2, 0), nIndex, fcenter, fwidth, bActive);
+                MNotch current = SetupForm.ReadNotch(nIndex);
+                if (current == null) return false;
+                double fcenter = current.FCenter, fwidth = current.FWidth;
+                if (!SetupForm.TryChangeNotch(Setup.NotchAction.Edit, nIndex, fcenter, fwidth, bActive)) return false;
 
                 bool bSelected = (SelectedNotch != null);
                 SetupForm.SaveNotchesToDatabase();
@@ -40414,7 +40480,7 @@ namespace Thetis
                 // find the previously selected notch, which would have been lost due to savenotchestodb
                 if (bSelected) SelectedNotch = MNotchDB.GetFirstNotchThatMatches(fcenter, fwidth, bActive);
 
-                if (Convert.ToBoolean(active) != bActive)
+                if (current.Active != bActive)
                 {
                     NotchChangedHandlers?.Invoke(nIndex, -1, -1, bActive, -1, -1, false, false);
                 }
@@ -40434,17 +40500,11 @@ namespace Thetis
 
             if (nIndex >= 0)
             {
-                double fcenter, fwidth;
-                int active;
-                bool bActive;
-                // just use channel 0,0 as all others have been set the same
-                WDSP.RXANBPGetNotch(WDSP.id(0, 0), nIndex, &fcenter, &fwidth, &active);
-
-                bActive = !Convert.ToBoolean(active); // invert state
-
-                WDSP.RXANBPEditNotch(WDSP.id(0, 0), nIndex, fcenter, fwidth, bActive);
-                WDSP.RXANBPEditNotch(WDSP.id(0, 1), nIndex, fcenter, fwidth, bActive);
-                WDSP.RXANBPEditNotch(WDSP.id(2, 0), nIndex, fcenter, fwidth, bActive);
+                MNotch current = SetupForm.ReadNotch(nIndex);
+                if (current == null) return false;
+                double fcenter = current.FCenter, fwidth = current.FWidth;
+                bool bActive = !current.Active;
+                if (!SetupForm.TryChangeNotch(Setup.NotchAction.Edit, nIndex, fcenter, fwidth, bActive)) return false;
 
                 bool bSelected = (SelectedNotch != null);
                 SetupForm.SaveNotchesToDatabase();
@@ -40453,10 +40513,7 @@ namespace Thetis
                 // find the previously selected notch, which would have been lost due to savenotchestodb
                 if (bSelected) SelectedNotch = MNotchDB.GetFirstNotchThatMatches(fcenter, fwidth, bActive);
 
-                if (Convert.ToBoolean(active) != bActive)
-                {
-                    NotchChangedHandlers?.Invoke(nIndex, -1, -1, bActive, -1, -1, false, false);
-                }
+                NotchChangedHandlers?.Invoke(nIndex, -1, -1, bActive, -1, -1, false, false);
 
                 bRet = true;
             }
@@ -40473,9 +40530,7 @@ namespace Thetis
 
             if (nIndex >= 0)
             {
-                WDSP.RXANBPDeleteNotch(WDSP.id(0, 0), nIndex);
-                WDSP.RXANBPDeleteNotch(WDSP.id(0, 1), nIndex);
-                WDSP.RXANBPDeleteNotch(WDSP.id(2, 0), nIndex);
+                if (!SetupForm.TryChangeNotch(Setup.NotchAction.Delete, nIndex)) return false;
 
                 SetupForm.SaveNotchesToDatabase();
                 SetupForm.UpdateNotchDisplay();
@@ -40528,18 +40583,12 @@ namespace Thetis
             // if there is a notch within 10hz ignore 
             if (MNotchDB.NotchNearFreq(fFreqHZ, 10)) return;
 
-            int nNumberofExistingNotches;
-            unsafe
-            {
-                WDSP.RXANBPGetNumNotches(WDSP.id(0, 0), &nNumberofExistingNotches);
-            }
+            if (!SetupForm.TryGetNotchCount(out int nNumberofExistingNotches)) return;
 
             double fWidth = 200;
             if (Common.ShiftKeyDown) fWidth = 100;
 
-            WDSP.RXANBPAddNotch(WDSP.id(0, 0), nNumberofExistingNotches, fFreqHZ, fWidth, true);
-            WDSP.RXANBPAddNotch(WDSP.id(0, 1), nNumberofExistingNotches, fFreqHZ, fWidth, true);
-            WDSP.RXANBPAddNotch(WDSP.id(2, 0), nNumberofExistingNotches, fFreqHZ, fWidth, true);
+            if (!SetupForm.TryChangeNotch(Setup.NotchAction.Add, nNumberofExistingNotches, fFreqHZ, fWidth, true)) return;
 
             SetupForm.SaveNotchesToDatabase();
             SetupForm.UpdateNotchDisplay();
@@ -42805,12 +42854,6 @@ namespace Thetis
                         SelectNR(1, true, is_on ? 0 : 3);
                     }
                     break;
-                case "NR4":
-                    {
-                        bool is_on = _nr_selected[0] == 4;
-                        SelectNR(1, true, is_on ? 0 : 4);
-                    }
-                    break;
                 case "ANF":
                     chkANF.Checked = !chkANF.Checked;
                     break;
@@ -42864,12 +42907,6 @@ namespace Thetis
                     {
                         bool is_on = _nr_selected[1] == 3;
                         SelectNR(2, true, is_on ? 0 : 3);
-                    }
-                    break;
-                case "NR4":
-                    {
-                        bool is_on = _nr_selected[1] == 4;
-                        SelectNR(2, true, is_on ? 0 : 4);
                     }
                     break;
                 case "ANF":
@@ -43512,7 +43549,7 @@ namespace Thetis
                             chkRXEQ.Checked = rx1dm.RXEQ;
                         }
                         chkANF.Checked = rx1dm.ANF; // these two not stored in a TX profile
-                        SelectNR(rx, true, rx1dm.NR);
+                        SelectNR(rx, true, rx1dm.NR == 4 ? 0 : rx1dm.NR);
                         if (!bFromTXProfile)
                         {
                             SetupForm.CESSB = rx1dm.CESSB;
@@ -43544,7 +43581,7 @@ namespace Thetis
                     case DigiMode.DigiModeSettingState.dmssRecall:
                         chkRX2ANF.Checked = rx2dm.ANF;
                         //chkRX2NR.CheckState = rx2dm.NR;
-                        SelectNR(2, true, rx2dm.NR);
+                        SelectNR(2, true, rx2dm.NR == 4 ? 0 : rx2dm.NR);
                         break;
                 }
             }
@@ -43573,7 +43610,7 @@ namespace Thetis
             {
                 if (int.TryParse(parts[i], out int nr))
                 {
-                    _nr_selected[i] = nr;
+                    _nr_selected[i] = nr >= 0 && nr <= 3 ? nr : 0;
                 }
             }
 
@@ -43600,7 +43637,7 @@ namespace Thetis
             int old_nr = _nr_selected[rx - 1];
 
             _nr_selected[rx - 1] += 1;
-            if (_nr_selected[rx - 1] > 4) _nr_selected[rx - 1] = 0;
+            if (_nr_selected[rx - 1] > 3) _nr_selected[rx - 1] = 0;
 
             setupNR(rx, false);
             setupNR(rx, true);
@@ -43610,7 +43647,7 @@ namespace Thetis
         public void SelectNR(int rx, bool incude_sub, int nr)
         {
             if (rx < 1 || rx > 2) return;
-            if (nr < 0 || nr > 4) return;
+            if (nr < 0 || nr > 3) return;
 
             int old_nr = _nr_selected[rx - 1];
 
@@ -43630,7 +43667,7 @@ namespace Thetis
         {
             //rx = 1 ...
             //sub = true/false on the rx
-            //nr = 1,2,3,4
+            //nr = 1,2,3
             if (rx < 1 || rx > 2) return;
 
             RadioDSPRX rad = radio.GetDSPRX(rx - 1, sub ? 1 : 0);
@@ -43642,12 +43679,11 @@ namespace Thetis
 
             int nr = _nr_selected[rx - 1];
             if (nr < 0) nr = 0;
-            if (nr > 4) nr = 4;
+            if (nr > 3) nr = 0;
 
             switch (nr)
             {
                 case 0: // all off
-                    rad.RXANR4Run = 0;
                     rad.RXANR3Run = 0;
                     rad.RXANR2Run = 0;
                     rad.RXANR1Run = 0;
@@ -43660,7 +43696,6 @@ namespace Thetis
                             NRToolStripMenuItem.Checked = false;
                             NR2ToolStripMenuItem1.Checked = false;
                             NR3ToolStripMenuItem.Checked = false;
-                            NR4ToolStripMenuItem.Checked = false;
                             chkNR.Text = "NR";
                             lblNRLabel.Text = "---";
                             chkNR.Checked = false;
@@ -43671,7 +43706,6 @@ namespace Thetis
                             nR2ToolStripMenuItem.Checked = false;
                             NR2StripMenuItem2.Checked = false;
                             NR3ToolStripMenuItem_rx2.Checked = false;
-                            NR4ToolStripMenuItem_rx2.Checked = false;
                             chkRX2NR.Text = "NR";
                             lblRX2NRLabel.Text = "---";
                             chkRX2NR.Checked = false;
@@ -43679,7 +43713,6 @@ namespace Thetis
                     }
                     break;
                 case 1: //nr1
-                    rad.RXANR4Run = 0;
                     rad.RXANR3Run = 0;
                     rad.RXANR2Run = 0;
                     rad.RXANR1Run = 1;
@@ -43692,7 +43725,6 @@ namespace Thetis
                             NRToolStripMenuItem.Checked = true;
                             NR2ToolStripMenuItem1.Checked = false;
                             NR3ToolStripMenuItem.Checked = false;
-                            NR4ToolStripMenuItem.Checked = false;
                             chkNR.Text = "NR";
                             lblNRLabel.Text = "NR";
                             chkNR.Checked = true;
@@ -43703,7 +43735,6 @@ namespace Thetis
                             nR2ToolStripMenuItem.Checked = true;
                             NR2StripMenuItem2.Checked = false;
                             NR3ToolStripMenuItem_rx2.Checked = false;
-                            NR4ToolStripMenuItem_rx2.Checked = false;
                             chkRX2NR.Text = "NR";
                             lblRX2NRLabel.Text = "NR";
                             chkRX2NR.Checked = true;
@@ -43711,7 +43742,6 @@ namespace Thetis
                     }
                     break;
                 case 2: //nr2
-                    rad.RXANR4Run = 0;
                     rad.RXANR3Run = 0;
                     rad.RXANR1Run = 0;
                     rad.RXANR2Run = 1;
@@ -43724,7 +43754,6 @@ namespace Thetis
                             NRToolStripMenuItem.Checked = false;
                             NR2ToolStripMenuItem1.Checked = true;
                             NR3ToolStripMenuItem.Checked = false;
-                            NR4ToolStripMenuItem.Checked = false;
                             chkNR.Text = "NR2";
                             lblNRLabel.Text = "NR2";
                             chkNR.Checked = true;
@@ -43735,7 +43764,6 @@ namespace Thetis
                             nR2ToolStripMenuItem.Checked = false;
                             NR2StripMenuItem2.Checked = true;
                             NR3ToolStripMenuItem_rx2.Checked = false;
-                            NR4ToolStripMenuItem_rx2.Checked = false;
                             chkRX2NR.Text = "NR2";
                             lblRX2NRLabel.Text = "NR2";
                             chkRX2NR.Checked = true;
@@ -43743,7 +43771,6 @@ namespace Thetis
                     }
                     break;
                 case 3: //nr3
-                    rad.RXANR4Run = 0;
                     rad.RXANR2Run = 0;
                     rad.RXANR1Run = 0;
                     rad.RXANR3Run = 1;
@@ -43756,7 +43783,6 @@ namespace Thetis
                             NRToolStripMenuItem.Checked = false;
                             NR2ToolStripMenuItem1.Checked = false;
                             NR3ToolStripMenuItem.Checked = true;
-                            NR4ToolStripMenuItem.Checked = false;
                             chkNR.Text = "NR3";
                             lblNRLabel.Text = "NR3";
                             chkNR.Checked = true;
@@ -43767,41 +43793,8 @@ namespace Thetis
                             nR2ToolStripMenuItem.Checked = false;
                             NR2StripMenuItem2.Checked = false;
                             NR3ToolStripMenuItem_rx2.Checked = true;
-                            NR4ToolStripMenuItem_rx2.Checked = false;
                             chkRX2NR.Text = "NR3";
                             lblRX2NRLabel.Text = "NR3";
-                            chkRX2NR.Checked = true;
-                            break;
-                    }
-                    break;
-                case 4: //nr4
-                    rad.RXANR3Run = 0;
-                    rad.RXANR2Run = 0;
-                    rad.RXANR1Run = 0;
-                    rad.RXANR4Run = 1;
-
-                    switch (rx)
-                    {
-                        case 1:
-                            cat_nr_status = 0;
-                            cat_nr2_status = 0;
-                            NRToolStripMenuItem.Checked = false;
-                            NR2ToolStripMenuItem1.Checked = false;
-                            NR3ToolStripMenuItem.Checked = false;
-                            NR4ToolStripMenuItem.Checked = true;
-                            chkNR.Text = "NR4";
-                            lblNRLabel.Text = "NR4";
-                            chkNR.Checked = true;
-                            break;
-                        case 2:
-                            cat_rx2_nr_status = 0;
-                            cat_rx2_nr2_status = 0;
-                            nR2ToolStripMenuItem.Checked = false;
-                            NR2StripMenuItem2.Checked = false;
-                            NR3ToolStripMenuItem_rx2.Checked = false;
-                            NR4ToolStripMenuItem_rx2.Checked = true;
-                            chkRX2NR.Text = "NR4";
-                            lblRX2NRLabel.Text = "NR4";
                             chkRX2NR.Checked = true;
                             break;
                     }
@@ -44936,10 +44929,9 @@ namespace Thetis
             }
             
             // wdsp.dll
-            // Version number is in version.c where it is 121.  *10 to match Versions.WDSP_VERSION
             try
             {
-                nWDSPVersion = WDSP.GetWDSPVersion() * 10; // see comment above
+                nWDSPVersion = WDSP.GetWDSPVersion() * 10;
                 if (nWDSPVersion != Versions._WDSP_VERSION)
                 {
                     DialogResult dr = MessageBox.Show("Incorrect version of wdsp.dll installed.",
@@ -45069,6 +45061,12 @@ namespace Thetis
         }
         private async void chk2TONE_CheckedChanged(object sender, EventArgs e)
         {
+            if (chk2TONE.Checked && BroadcastTxBlocked) // MW0LGE(ai)
+            {
+                chk2TONE.Checked = false;
+                DspWarning("Broadcast FM is receive only.", false);
+                return;
+            }
             if (IsSetupFormNull || SetupForm.TestIMD == chk2TONE.Checked) return; // same state ignore
 
             // stop tune if currently running and we want to run 2tone
@@ -48917,7 +48915,7 @@ namespace Thetis
                 sdxversion = "";
 
             _frmAbout.InitVersions(version, TitleBar.BUILD_NAME, DB.VersionNumber.ToString(), sdxversion, sModel, sFW, sProto, sSupportedProtocol,
-                    (WDSP.GetWDSPVersion() / 100f).ToString("f2"), (cmaster.GetCMVersion() / 1000f).ToString("f2"),
+                    WDSP.VersionString, (cmaster.GetCMVersion() / 1000f).ToString("f2"),
                     (cmaster.GetCMasioVersion() / 1000f).ToString("f2"), sPortAudio, sAndromG2Verson);
 
             _frmAbout.ShowDialog(this);
@@ -51710,11 +51708,6 @@ namespace Thetis
                         if (GetSelectedNR(rx) == 3) { SelectNR(rx, true, 0); } else { SelectNR(rx, true, 3); }
                     }
                     break;
-                case OtherButtonId.NR4:
-                    {
-                        if (GetSelectedNR(rx) == 4) { SelectNR(rx, true, 0); } else { SelectNR(rx, true, 4); }
-                    }
-                    break;
                 case OtherButtonId.NB1:
                     {
                         if (GetSelectedNB(rx) == 1) { SetSelectedNB(rx, 0); } else { SetSelectedNB(rx, 1); }
@@ -51902,7 +51895,6 @@ namespace Thetis
                 case OtherButtonId.NR1:
                 case OtherButtonId.NR2:
                 case OtherButtonId.NR3:
-                case OtherButtonId.NR4:
                 case OtherButtonId.ANF:
                     SetupForm.ShowSetupTab(Setup.SetupTab.NR_Tab);
                     break;
@@ -52306,7 +52298,6 @@ namespace Thetis
                 case OtherButtonId.NR1: return GetSelectedNR(rx) == 1;
                 case OtherButtonId.NR2: return GetSelectedNR(rx) == 2;
                 case OtherButtonId.NR3: return GetSelectedNR(rx) == 3;
-                case OtherButtonId.NR4: return GetSelectedNR(rx) == 4;
                 case OtherButtonId.NB1: return GetSelectedNB(rx) == 1;
                 case OtherButtonId.NB2: return GetSelectedNB(rx) == 2;
                 case OtherButtonId.XPA: 

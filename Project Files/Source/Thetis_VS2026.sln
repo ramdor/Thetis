@@ -4,6 +4,7 @@ VisualStudioVersion = 17.0.32014.148
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Thetis", "Console\Thetis.csproj", "{831AEB2F-CA78-4057-85D7-32B4816ED6AE}"
 	ProjectSection(ProjectDependencies) = postProject
+		{8E5759EA-1D4E-46DA-9B3C-3577A98301C1} = {8E5759EA-1D4E-46DA-9B3C-3577A98301C1}
 		{0A18A071-125E-442F-AFF7-A3F68ABECF99} = {0A18A071-125E-442F-AFF7-A3F68ABECF99}
 	EndProjectSection
 EndProject

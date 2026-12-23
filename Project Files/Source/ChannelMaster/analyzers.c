@@ -24,6 +24,7 @@ warren@pratt.one
 
 */
 
+// MW0LGE(ai) WDSP 2.2.0
 #include "cmcomm.h"
 
 ANALYZERS a;
@@ -128,7 +129,7 @@ int alloc_analyzer (int stype, int id, int max_fft_size)
 	EnterCriticalSection (&a->cs_update);
 	i = 0;
 	// find the first available 'disp' number
-	while (a->disp[i] != -1 && i < a->m_analyzers) i++;
+	while (i < a->m_analyzers && a->disp[i] != -1) i++;
 	// if there's a 'disp' available, assign it below
 	if (i < a->m_analyzers)
 		mdisp = i;
@@ -146,17 +147,23 @@ int alloc_analyzer (int stype, int id, int max_fft_size)
 	a->disp[mdisp] = mdisp + a->base_disp;
 	// create the analyzer.
 	XCreateAnalyzer (a->disp[mdisp], &rc, a->max_fft_size[mdisp], 1, 1, "");
+	if (rc < 0)
+	{
+		a->disp[mdisp] = -1;
+		LeaveCriticalSection (&a->cs_update);
+		return rc;
+	}
 	// formulate and send data to WDSP for transmitter channels that have allocated analyzers
 	tx_analyzers();
 	LeaveCriticalSection (&a->cs_update);
-	if (rc < 0) return rc;
-	else        return a->disp[mdisp];
+	return mdisp + a->base_disp;
 }
 
 // Call from console to free an analyzer that is no longer in use.
 PORT
 int free_analyzer (int disp)
 {
+	if (disp < a->base_disp || disp - a->base_disp >= a->m_analyzers) return -1;
 	EnterCriticalSection (&a->cs_update);
 	// when a 'disp' is not in use, we set its value to '-1'
 	a->disp[disp - a->base_disp] = -1;
@@ -170,6 +177,7 @@ int free_analyzer (int disp)
 PORT
 void run_analyzer(int disp, int run)
 {
+	if (disp < a->base_disp || disp - a->base_disp >= a->m_analyzers) return;
 	EnterCriticalSection (&a->cs_update);
 	a->run[disp - a->base_disp] = run;
 	tx_analyzers();

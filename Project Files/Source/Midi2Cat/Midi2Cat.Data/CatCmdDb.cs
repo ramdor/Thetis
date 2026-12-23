@@ -34,6 +34,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Thetis; 
 
+// MW0LGE(ai) WDSP 2.2.0
 namespace Midi2Cat.Data
 {
     public static class CatCmdDb
@@ -42,6 +43,7 @@ namespace Midi2Cat.Data
         {
             var type = typeof(CatCmd);
             var memInfo = type.GetMember(Id.ToString());
+            if (memInfo.Length == 0) return Get(CatCmd.None);
             var attributes = memInfo[0].GetCustomAttributes(typeof(CatCommandAttribute), false);
             var CatCommand = ((CatCommandAttribute)attributes[0]);
             CatCommand.CatCommandId = Id;
@@ -95,10 +97,6 @@ namespace Midi2Cat.Data
         NoiseReduction2OnOff = 20,  //-W2PA Renamed function to reflect actual meaning
         [CatCommandAttribute("Noise Reduction 3 On Off", ControlType.Button, true)]
         NoiseReduction3OnOff = 113,
-        [CatCommandAttribute("Noise Reduction 4 On Off", ControlType.Button, true)]
-        NoiseReduction4OnOff = 114,
-        [CatCommandAttribute("Noise Reduction 4 Amount", ControlType.Knob_or_Slider)]
-        NoiseReduction4Amount = 115,
         [CatCommandAttribute("Binaural On Off", ControlType.Button, true)]  
         BinauralOnOff = 21,
         [CatCommandAttribute("Rx1 Filter Wider", ControlType.Button)]
@@ -401,10 +399,6 @@ namespace Midi2Cat.Data
         Rx2NoiseReduction2OnOff = 251,
         [CatCommandAttribute("Rx2 Noise Reduction 3 On Off", ControlType.Button, true)]
         Rx2NoiseReduction3OnOff = 309,
-        [CatCommandAttribute("Rx2 Noise Reduction 4 On Off", ControlType.Button, true)]
-        Rx2NoiseReduction4OnOff = 310,
-        [CatCommandAttribute("Rx2 Noise Reduction 4 Amount", ControlType.Knob_or_Slider)]
-        Rx2NoiseReduction4Amount = 311,
         [CatCommandAttribute("Increase wheel rotation per VFO tune step", ControlType.Button)] 
         MidiMessagesPerTuneStepUp = 252,
         [CatCommandAttribute("Decrease wheel rotation per VFO tune step", ControlType.Button)]

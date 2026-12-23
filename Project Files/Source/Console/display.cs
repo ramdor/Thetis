@@ -240,7 +240,7 @@ namespace Thetis
         private static readonly double[] _waterfallBitmapSpanHz = new double[] { double.NaN, double.NaN };
         private static readonly double[] _waterfallBitmapShiftRemainderPixels = new double[2];
         private static readonly int[] _waterfallBitmapWidths = new int[2];
-        private static bool _allowWaterfallSmear = false;
+        private static volatile bool _allowWaterfallSmear = false;
         public static bool AllowWaterfallSmear
         {
             get { return _allowWaterfallSmear; }
@@ -1733,14 +1733,14 @@ namespace Thetis
             set { data_ready_bottom = value; }
         }
 
-        private static bool waterfall_data_ready_bottom;
+        private static volatile bool waterfall_data_ready_bottom;
         public static bool WaterfallDataReadyBottom
         {
             get { return waterfall_data_ready_bottom; }
             set { waterfall_data_ready_bottom = value; }
         }
 
-        private static bool waterfall_data_ready;
+        private static volatile bool waterfall_data_ready;
         public static bool WaterfallDataReady
         {
             get { return waterfall_data_ready; }
@@ -6253,13 +6253,31 @@ namespace Thetis
                 return 0;
             }
 
-            double shiftPixels = _waterfallBitmapShiftRemainderPixels[index]
-                - (((centerMHz - _waterfallBitmapCenterMHz[index]) * 1e6) / hzPerPixel);
-            int wholeShift = shiftPixels >= 0.0 ? (int)Math.Floor(shiftPixels) : (int)Math.Ceiling(shiftPixels);
+            double shiftPixels = waterfallShiftPixels(index, centerMHz, hzPerPixel);
+            int wholeShift = (int)shiftPixels;
 
             _waterfallBitmapCenterMHz[index] = centerMHz;
             _waterfallBitmapShiftRemainderPixels[index] = shiftPixels - wholeShift;
             return wholeShift;
+        }
+
+        // MW0LGE(ai) Preview the same shift as the next row without moving or cropping the stored history.
+        private static double waterfallShiftPixels(int index, double centerMHz, double hzPerPixel)
+        {
+            return _waterfallBitmapShiftRemainderPixels[index]
+                - ((centerMHz - _waterfallBitmapCenterMHz[index]) * 1e6 / hzPerPixel);
+        }
+
+        private static int previewWaterfallShift(int rx, int width, double centerMHz)
+        {
+            int index = rx - 1;
+            double spanHz = getWaterfallSpanHz(rx);
+            if (width <= 0 || _waterfallBitmapWidths[index] != width || spanHz <= 0.0 ||
+                Math.Abs(_waterfallBitmapSpanHz[index] - spanHz) > 0.5 ||
+                !(centerMHz > 0.0) || !(_waterfallBitmapCenterMHz[index] > 0.0)) return 0;
+
+            double shift = waterfallShiftPixels(index, centerMHz, spanHz / width);
+            return (int)Math.Max(-width, Math.Min(width, shift));
         }
 
         private static void clearWaterfallBitmapRegion(SharpDX.Direct2D1.Bitmap bitmap, int x, int y, int width, int height)
@@ -6557,7 +6575,19 @@ namespace Thetis
                     }
                 }
 
-                if (bRXdraw)
+                // MW0LGE(ai) Follow tuning on every frame. Only build a new RX row once the FFT has settled.
+                int previewShift = 0;
+                double currentWaterfallCenterMHz = _currentWaterfallPixelRef[rx - 1];
+                if (!_allowWaterfallSmear && !local_mox)
+                {
+                    double tunedCenterMHz = rx == 1 ? m_dCentreFreqRX1 : m_dCentreFreqRX2;
+                    if (!double.IsNaN(currentWaterfallCenterMHz) && currentWaterfallCenterMHz != tunedCenterMHz)
+                        addRow = false;
+                    if (!addRow || !bRXdraw)
+                        previewShift = previewWaterfallShift(rx, W, tunedCenterMHz);
+                }
+
+                if (bRXdraw && (addRow || local_mox))
                 {
                     float[] data;
                     float[] dataCopy;
@@ -6662,7 +6692,6 @@ namespace Thetis
                     int horizontalShiftPixels;
                     bool clearExistingBitmap;
 
-                    double currentWaterfallCenterMHz = rx == 1 ? _currentWaterfallPixelRef[0] : _currentWaterfallPixelRef[1];
                     clearExistingBitmap = false;
                     horizontalShiftPixels = _allowWaterfallSmear ? 0 : prepareWaterfallBitmapShift(rx, W, currentWaterfallCenterMHz, out clearExistingBitmap);
                     if (horizontalShiftPixels > W) horizontalShiftPixels = W;
@@ -7691,11 +7720,11 @@ namespace Thetis
 
                 if (rx == 1)
                 {
-                    _d2dRenderTarget.DrawBitmap(_waterfall_bmp_dx2d, new RectangleF(0, nVerticalShift + 20, _waterfall_bmp_dx2d.Size.Width, _waterfall_bmp_dx2d.Size.Height), m_fRX1WaterfallOpacity, BitmapInterpolationMode.Linear);
+                    _d2dRenderTarget.DrawBitmap(_waterfall_bmp_dx2d, new RectangleF(previewShift, nVerticalShift + 20, _waterfall_bmp_dx2d.Size.Width, _waterfall_bmp_dx2d.Size.Height), m_fRX1WaterfallOpacity, BitmapInterpolationMode.Linear);
                 }
                 else
                 {
-                    _d2dRenderTarget.DrawBitmap(_waterfall_bmp2_dx2d, new RectangleF(0, nVerticalShift + 20, _waterfall_bmp2_dx2d.Size.Width, _waterfall_bmp2_dx2d.Size.Height), m_fRX2WaterfallOpacity, BitmapInterpolationMode.Linear);
+                    _d2dRenderTarget.DrawBitmap(_waterfall_bmp2_dx2d, new RectangleF(previewShift, nVerticalShift + 20, _waterfall_bmp2_dx2d.Size.Width, _waterfall_bmp2_dx2d.Size.Height), m_fRX2WaterfallOpacity, BitmapInterpolationMode.Linear);
                 }
             }
 

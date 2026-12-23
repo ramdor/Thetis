@@ -2251,9 +2251,6 @@
             this.tpDSP = new System.Windows.Forms.TabPage();
             this.tcDSP = new System.Windows.Forms.TabControl();
             this.tpDSPOptions = new System.Windows.Forms.TabPage();
-            this.groupBoxTS54 = new System.Windows.Forms.GroupBoxTS();
-            this.chkWDSP_save_restore_cache_impulse = new System.Windows.Forms.CheckBoxTS();
-            this.chkWDSP_cache_impulse = new System.Windows.Forms.CheckBoxTS();
             this.chkFilter_high_resolution_characteristics = new System.Windows.Forms.CheckBoxTS();
             this.lblWarningBufferType = new System.Windows.Forms.LabelTS();
             this.lblWarningFilterSize = new System.Windows.Forms.LabelTS();
@@ -2431,9 +2428,6 @@
             this.labelTS355 = new System.Windows.Forms.LabelTS();
             this.udRXAMSQMaxTail = new System.Windows.Forms.NumericUpDownTS();
             this.grpAMSAM = new System.Windows.Forms.GroupBoxTS();
-            this.pnlDCBlockPos_rx1 = new System.Windows.Forms.PanelTS();
-            this.chkCBlock_after_rx1 = new System.Windows.Forms.RadioButtonTS();
-            this.chkCBlock_before_rx1 = new System.Windows.Forms.RadioButtonTS();
             this.chkCBlock = new System.Windows.Forms.CheckBoxTS();
             this.chkLevelFades = new System.Windows.Forms.CheckBoxTS();
             this.grpAMSBSEL = new System.Windows.Forms.GroupBoxTS();
@@ -2441,9 +2435,6 @@
             this.radLSB = new System.Windows.Forms.RadioButtonTS();
             this.radLSBUSB = new System.Windows.Forms.RadioButtonTS();
             this.grpRX2AMSAM = new System.Windows.Forms.GroupBoxTS();
-            this.panelTS9 = new System.Windows.Forms.PanelTS();
-            this.chkCBlock_after_rx2 = new System.Windows.Forms.RadioButtonTS();
-            this.chkCBlock_before_rx2 = new System.Windows.Forms.RadioButtonTS();
             this.chkRX2CBlock = new System.Windows.Forms.CheckBoxTS();
             this.chkRX2LevelFades = new System.Windows.Forms.CheckBoxTS();
             this.grpRX2AMSBSEL = new System.Windows.Forms.GroupBoxTS();
@@ -2560,50 +2551,6 @@
             this.udDSPEERmgain = new System.Windows.Forms.NumericUpDownTS();
             this.chkDSPEERon = new System.Windows.Forms.CheckBoxTS();
             this.tpDSPNR = new System.Windows.Forms.TabPage();
-            this.groupBoxTS56 = new System.Windows.Forms.GroupBoxTS();
-            this.radNR4_algo3_rx2 = new System.Windows.Forms.RadioButtonTS();
-            this.radNR4_algo2_rx2 = new System.Windows.Forms.RadioButtonTS();
-            this.radNR4_algo1_rx2 = new System.Windows.Forms.RadioButtonTS();
-            this.labelTS456 = new System.Windows.Forms.LabelTS();
-            this.labelTS459 = new System.Windows.Forms.LabelTS();
-            this.nudNR4_snr_rx2 = new System.Windows.Forms.NumericUpDownTS();
-            this.labelTS465 = new System.Windows.Forms.LabelTS();
-            this.labelTS466 = new System.Windows.Forms.LabelTS();
-            this.nudNR4_res_rx2 = new System.Windows.Forms.NumericUpDownTS();
-            this.labelTS467 = new System.Windows.Forms.LabelTS();
-            this.labelTS468 = new System.Windows.Forms.LabelTS();
-            this.nudNR4_whi_rx2 = new System.Windows.Forms.NumericUpDownTS();
-            this.labelTS470 = new System.Windows.Forms.LabelTS();
-            this.labelTS471 = new System.Windows.Forms.LabelTS();
-            this.nudNR4_smo_rx2 = new System.Windows.Forms.NumericUpDownTS();
-            this.labelTS472 = new System.Windows.Forms.LabelTS();
-            this.labelTS473 = new System.Windows.Forms.LabelTS();
-            this.nudNR4_red_rx2 = new System.Windows.Forms.NumericUpDownTS();
-            this.groupBoxTS55 = new System.Windows.Forms.GroupBoxTS();
-            this.radNR4_algo3 = new System.Windows.Forms.RadioButtonTS();
-            this.radNR4_algo2 = new System.Windows.Forms.RadioButtonTS();
-            this.radNR4_algo1 = new System.Windows.Forms.RadioButtonTS();
-            this.labelTS454 = new System.Windows.Forms.LabelTS();
-            this.labelTS455 = new System.Windows.Forms.LabelTS();
-            this.nudNR4_snr_rx1 = new System.Windows.Forms.NumericUpDownTS();
-            this.labelTS452 = new System.Windows.Forms.LabelTS();
-            this.labelTS453 = new System.Windows.Forms.LabelTS();
-            this.nudNR4_res_rx1 = new System.Windows.Forms.NumericUpDownTS();
-            this.labelTS450 = new System.Windows.Forms.LabelTS();
-            this.labelTS451 = new System.Windows.Forms.LabelTS();
-            this.nudNR4_whi_rx1 = new System.Windows.Forms.NumericUpDownTS();
-            this.labelTS448 = new System.Windows.Forms.LabelTS();
-            this.labelTS449 = new System.Windows.Forms.LabelTS();
-            this.nudNR4_smo_rx1 = new System.Windows.Forms.NumericUpDownTS();
-            this.labelTS447 = new System.Windows.Forms.LabelTS();
-            this.labelTS446 = new System.Windows.Forms.LabelTS();
-            this.nudNR4_red_rx1 = new System.Windows.Forms.NumericUpDownTS();
-            this.grpRNnoise = new System.Windows.Forms.GroupBoxTS();
-            this.chkNR3_RNNoiseFixedGain = new System.Windows.Forms.CheckBoxTS();
-            this.btnNR3_model_default = new System.Windows.Forms.ButtonTS();
-            this.btnNR3_model_load = new System.Windows.Forms.ButtonTS();
-            this.lblNR3Model = new System.Windows.Forms.LabelTS();
-            this.labelTS439 = new System.Windows.Forms.LabelTS();
             this.grpDSPNR2RX2 = new System.Windows.Forms.GroupBoxTS();
             this.chkNR2PostProc_enable_rx2 = new System.Windows.Forms.CheckBoxTS();
             this.labelTS478 = new System.Windows.Forms.LabelTS();
@@ -4961,7 +4908,6 @@
             this.tpDSP.SuspendLayout();
             this.tcDSP.SuspendLayout();
             this.tpDSPOptions.SuspendLayout();
-            this.groupBoxTS54.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.pbWarningBufferType)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.pbWarningFilterSize)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.pbWarningBufferSize)).BeginInit();
@@ -5025,10 +4971,8 @@
             this.grpAMSQMaxTail.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.udRXAMSQMaxTail)).BeginInit();
             this.grpAMSAM.SuspendLayout();
-            this.pnlDCBlockPos_rx1.SuspendLayout();
             this.grpAMSBSEL.SuspendLayout();
             this.grpRX2AMSAM.SuspendLayout();
-            this.panelTS9.SuspendLayout();
             this.grpRX2AMSBSEL.SuspendLayout();
             this.tpDSPFM.SuspendLayout();
             this.grpFMRX.SuspendLayout();
@@ -5070,19 +5014,6 @@
             ((System.ComponentModel.ISupportInitialize)(this.udDSPEERpgain)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.udDSPEERmgain)).BeginInit();
             this.tpDSPNR.SuspendLayout();
-            this.groupBoxTS56.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_snr_rx2)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_res_rx2)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_whi_rx2)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_smo_rx2)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_red_rx2)).BeginInit();
-            this.groupBoxTS55.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_snr_rx1)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_res_rx1)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_whi_rx1)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_smo_rx1)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_red_rx1)).BeginInit();
-            this.grpRNnoise.SuspendLayout();
             this.grpDSPNR2RX2.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.nudNR2PostProc_factor_rx2)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.nudNR2PostProc_level_rx2)).BeginInit();
@@ -37116,7 +37047,6 @@
             // 
             // tpDSPOptions
             // 
-            this.tpDSPOptions.Controls.Add(this.groupBoxTS54);
             this.tpDSPOptions.Controls.Add(this.chkFilter_high_resolution_characteristics);
             this.tpDSPOptions.Controls.Add(this.lblWarningBufferType);
             this.tpDSPOptions.Controls.Add(this.lblWarningFilterSize);
@@ -37136,46 +37066,6 @@
             this.tpDSPOptions.TabIndex = 2;
             this.tpDSPOptions.Text = "Options";
             // 
-            // groupBoxTS54
-            // 
-            this.groupBoxTS54.Controls.Add(this.chkWDSP_save_restore_cache_impulse);
-            this.groupBoxTS54.Controls.Add(this.chkWDSP_cache_impulse);
-            this.groupBoxTS54.Location = new System.Drawing.Point(455, 228);
-            this.groupBoxTS54.Name = "groupBoxTS54";
-            this.groupBoxTS54.Size = new System.Drawing.Size(200, 76);
-            this.groupBoxTS54.TabIndex = 57;
-            this.groupBoxTS54.TabStop = false;
-            this.groupBoxTS54.Text = "Filter Impulse Cache";
-            // 
-            // chkWDSP_save_restore_cache_impulse
-            // 
-            this.chkWDSP_save_restore_cache_impulse.AutoSize = true;
-            this.chkWDSP_save_restore_cache_impulse.Image = null;
-            this.chkWDSP_save_restore_cache_impulse.Location = new System.Drawing.Point(16, 49);
-            this.chkWDSP_save_restore_cache_impulse.Name = "chkWDSP_save_restore_cache_impulse";
-            this.chkWDSP_save_restore_cache_impulse.Size = new System.Drawing.Size(142, 17);
-            this.chkWDSP_save_restore_cache_impulse.TabIndex = 1;
-            this.chkWDSP_save_restore_cache_impulse.Text = "Save/Restore cache file";
-            this.toolTip1.SetToolTip(this.chkWDSP_save_restore_cache_impulse, "Save/Load cache data on startup/shutdown.\r\nWARNING : this file can become very la" +
-        "rge\r\n~400 MBytes or more !\r\n(default off)");
-            this.chkWDSP_save_restore_cache_impulse.UseVisualStyleBackColor = true;
-            this.chkWDSP_save_restore_cache_impulse.CheckedChanged += new System.EventHandler(this.chkWDSP_save_restore_cache_impulse_CheckedChanged);
-            // 
-            // chkWDSP_cache_impulse
-            // 
-            this.chkWDSP_cache_impulse.AutoSize = true;
-            this.chkWDSP_cache_impulse.Checked = true;
-            this.chkWDSP_cache_impulse.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.chkWDSP_cache_impulse.Image = null;
-            this.chkWDSP_cache_impulse.Location = new System.Drawing.Point(16, 26);
-            this.chkWDSP_cache_impulse.Name = "chkWDSP_cache_impulse";
-            this.chkWDSP_cache_impulse.Size = new System.Drawing.Size(158, 17);
-            this.chkWDSP_cache_impulse.TabIndex = 0;
-            this.chkWDSP_cache_impulse.Text = "WDSP Cache Impulse Data";
-            this.toolTip1.SetToolTip(this.chkWDSP_cache_impulse, "WDSP will use caching to recover previously calculated\r\nimpulse data if available" +
-        ". (default on)");
-            this.chkWDSP_cache_impulse.UseVisualStyleBackColor = true;
-            this.chkWDSP_cache_impulse.CheckedChanged += new System.EventHandler(this.chkWDSP_cache_impulse_CheckedChanged);
             // 
             // chkFilter_high_resolution_characteristics
             // 
@@ -39846,7 +39736,6 @@
             // 
             // grpAMSAM
             // 
-            this.grpAMSAM.Controls.Add(this.pnlDCBlockPos_rx1);
             this.grpAMSAM.Controls.Add(this.chkCBlock);
             this.grpAMSAM.Controls.Add(this.chkLevelFades);
             this.grpAMSAM.Controls.Add(this.grpAMSBSEL);
@@ -39857,43 +39746,6 @@
             this.grpAMSAM.TabStop = false;
             this.grpAMSAM.Text = "RX1 - AM / SAM Demodulation";
             // 
-            // pnlDCBlockPos_rx1
-            // 
-            this.pnlDCBlockPos_rx1.AutoScrollMargin = new System.Drawing.Size(0, 0);
-            this.pnlDCBlockPos_rx1.AutoScrollMinSize = new System.Drawing.Size(0, 0);
-            this.pnlDCBlockPos_rx1.Controls.Add(this.chkCBlock_after_rx1);
-            this.pnlDCBlockPos_rx1.Controls.Add(this.chkCBlock_before_rx1);
-            this.pnlDCBlockPos_rx1.Location = new System.Drawing.Point(93, 40);
-            this.pnlDCBlockPos_rx1.Name = "pnlDCBlockPos_rx1";
-            this.pnlDCBlockPos_rx1.Size = new System.Drawing.Size(167, 24);
-            this.pnlDCBlockPos_rx1.TabIndex = 3;
-            // 
-            // chkCBlock_after_rx1
-            // 
-            this.chkCBlock_after_rx1.AutoSize = true;
-            this.chkCBlock_after_rx1.Checked = true;
-            this.chkCBlock_after_rx1.Image = null;
-            this.chkCBlock_after_rx1.Location = new System.Drawing.Point(90, 3);
-            this.chkCBlock_after_rx1.Name = "chkCBlock_after_rx1";
-            this.chkCBlock_after_rx1.Size = new System.Drawing.Size(72, 17);
-            this.chkCBlock_after_rx1.TabIndex = 1;
-            this.chkCBlock_after_rx1.TabStop = true;
-            this.chkCBlock_after_rx1.Text = "After AGC";
-            this.toolTip1.SetToolTip(this.chkCBlock_after_rx1, "default");
-            this.chkCBlock_after_rx1.UseVisualStyleBackColor = true;
-            this.chkCBlock_after_rx1.CheckedChanged += new System.EventHandler(this.chkCBlock_after_rx1_CheckedChanged);
-            // 
-            // chkCBlock_before_rx1
-            // 
-            this.chkCBlock_before_rx1.AutoSize = true;
-            this.chkCBlock_before_rx1.Image = null;
-            this.chkCBlock_before_rx1.Location = new System.Drawing.Point(3, 3);
-            this.chkCBlock_before_rx1.Name = "chkCBlock_before_rx1";
-            this.chkCBlock_before_rx1.Size = new System.Drawing.Size(81, 17);
-            this.chkCBlock_before_rx1.TabIndex = 0;
-            this.chkCBlock_before_rx1.Text = "Before AGC";
-            this.chkCBlock_before_rx1.UseVisualStyleBackColor = true;
-            this.chkCBlock_before_rx1.CheckedChanged += new System.EventHandler(this.chkCBlock_before_rx1_CheckedChanged);
             // 
             // chkCBlock
             // 
@@ -39977,7 +39829,6 @@
             // 
             // grpRX2AMSAM
             // 
-            this.grpRX2AMSAM.Controls.Add(this.panelTS9);
             this.grpRX2AMSAM.Controls.Add(this.chkRX2CBlock);
             this.grpRX2AMSAM.Controls.Add(this.chkRX2LevelFades);
             this.grpRX2AMSAM.Controls.Add(this.grpRX2AMSBSEL);
@@ -39988,43 +39839,6 @@
             this.grpRX2AMSAM.TabStop = false;
             this.grpRX2AMSAM.Text = "RX2 - AM / SAM Demodulation";
             // 
-            // panelTS9
-            // 
-            this.panelTS9.AutoScrollMargin = new System.Drawing.Size(0, 0);
-            this.panelTS9.AutoScrollMinSize = new System.Drawing.Size(0, 0);
-            this.panelTS9.Controls.Add(this.chkCBlock_after_rx2);
-            this.panelTS9.Controls.Add(this.chkCBlock_before_rx2);
-            this.panelTS9.Location = new System.Drawing.Point(93, 40);
-            this.panelTS9.Name = "panelTS9";
-            this.panelTS9.Size = new System.Drawing.Size(167, 24);
-            this.panelTS9.TabIndex = 4;
-            // 
-            // chkCBlock_after_rx2
-            // 
-            this.chkCBlock_after_rx2.AutoSize = true;
-            this.chkCBlock_after_rx2.Checked = true;
-            this.chkCBlock_after_rx2.Image = null;
-            this.chkCBlock_after_rx2.Location = new System.Drawing.Point(90, 3);
-            this.chkCBlock_after_rx2.Name = "chkCBlock_after_rx2";
-            this.chkCBlock_after_rx2.Size = new System.Drawing.Size(72, 17);
-            this.chkCBlock_after_rx2.TabIndex = 1;
-            this.chkCBlock_after_rx2.TabStop = true;
-            this.chkCBlock_after_rx2.Text = "After AGC";
-            this.toolTip1.SetToolTip(this.chkCBlock_after_rx2, "default");
-            this.chkCBlock_after_rx2.UseVisualStyleBackColor = true;
-            this.chkCBlock_after_rx2.CheckedChanged += new System.EventHandler(this.chkCBlock_after_rx2_CheckedChanged);
-            // 
-            // chkCBlock_before_rx2
-            // 
-            this.chkCBlock_before_rx2.AutoSize = true;
-            this.chkCBlock_before_rx2.Image = null;
-            this.chkCBlock_before_rx2.Location = new System.Drawing.Point(3, 3);
-            this.chkCBlock_before_rx2.Name = "chkCBlock_before_rx2";
-            this.chkCBlock_before_rx2.Size = new System.Drawing.Size(81, 17);
-            this.chkCBlock_before_rx2.TabIndex = 0;
-            this.chkCBlock_before_rx2.Text = "Before AGC";
-            this.chkCBlock_before_rx2.UseVisualStyleBackColor = true;
-            this.chkCBlock_before_rx2.CheckedChanged += new System.EventHandler(this.chkCBlock_before_rx2_CheckedChanged);
             // 
             // chkRX2CBlock
             // 
@@ -41762,9 +41576,7 @@
             // tpDSPNR
             // 
             this.tpDSPNR.BackColor = System.Drawing.SystemColors.Control;
-            this.tpDSPNR.Controls.Add(this.groupBoxTS56);
-            this.tpDSPNR.Controls.Add(this.groupBoxTS55);
-            this.tpDSPNR.Controls.Add(this.grpRNnoise);
+            // MW0LGE(ai) WDSP 2.2.0
             this.tpDSPNR.Controls.Add(this.grpDSPNR2RX2);
             this.tpDSPNR.Controls.Add(this.groupBoxTS5);
             this.tpDSPNR.Controls.Add(this.grpDSPNR2);
@@ -41780,728 +41592,6 @@
             this.tpDSPNR.TabIndex = 8;
             this.tpDSPNR.Text = "NR/ANF";
             // 
-            // groupBoxTS56
-            // 
-            this.groupBoxTS56.Controls.Add(this.radNR4_algo3_rx2);
-            this.groupBoxTS56.Controls.Add(this.radNR4_algo2_rx2);
-            this.groupBoxTS56.Controls.Add(this.radNR4_algo1_rx2);
-            this.groupBoxTS56.Controls.Add(this.labelTS456);
-            this.groupBoxTS56.Controls.Add(this.labelTS459);
-            this.groupBoxTS56.Controls.Add(this.nudNR4_snr_rx2);
-            this.groupBoxTS56.Controls.Add(this.labelTS465);
-            this.groupBoxTS56.Controls.Add(this.labelTS466);
-            this.groupBoxTS56.Controls.Add(this.nudNR4_res_rx2);
-            this.groupBoxTS56.Controls.Add(this.labelTS467);
-            this.groupBoxTS56.Controls.Add(this.labelTS468);
-            this.groupBoxTS56.Controls.Add(this.nudNR4_whi_rx2);
-            this.groupBoxTS56.Controls.Add(this.labelTS470);
-            this.groupBoxTS56.Controls.Add(this.labelTS471);
-            this.groupBoxTS56.Controls.Add(this.nudNR4_smo_rx2);
-            this.groupBoxTS56.Controls.Add(this.labelTS472);
-            this.groupBoxTS56.Controls.Add(this.labelTS473);
-            this.groupBoxTS56.Controls.Add(this.nudNR4_red_rx2);
-            this.groupBoxTS56.Location = new System.Drawing.Point(483, 254);
-            this.groupBoxTS56.Name = "groupBoxTS56";
-            this.groupBoxTS56.Size = new System.Drawing.Size(235, 153);
-            this.groupBoxTS56.TabIndex = 45;
-            this.groupBoxTS56.TabStop = false;
-            this.groupBoxTS56.Text = "NR4 RX2";
-            // 
-            // radNR4_algo3_rx2
-            // 
-            this.radNR4_algo3_rx2.AutoSize = true;
-            this.radNR4_algo3_rx2.Image = null;
-            this.radNR4_algo3_rx2.Location = new System.Drawing.Point(174, 68);
-            this.radNR4_algo3_rx2.Name = "radNR4_algo3_rx2";
-            this.radNR4_algo3_rx2.Size = new System.Drawing.Size(55, 17);
-            this.radNR4_algo3_rx2.TabIndex = 17;
-            this.radNR4_algo3_rx2.Text = "Algo 3";
-            this.toolTip1.SetToolTip(this.radNR4_algo3_rx2, "masking thresholds");
-            this.radNR4_algo3_rx2.UseVisualStyleBackColor = true;
-            this.radNR4_algo3_rx2.CheckedChanged += new System.EventHandler(this.radNR4_algo3_rx2_CheckedChanged);
-            // 
-            // radNR4_algo2_rx2
-            // 
-            this.radNR4_algo2_rx2.AutoSize = true;
-            this.radNR4_algo2_rx2.Image = null;
-            this.radNR4_algo2_rx2.Location = new System.Drawing.Point(174, 45);
-            this.radNR4_algo2_rx2.Name = "radNR4_algo2_rx2";
-            this.radNR4_algo2_rx2.Size = new System.Drawing.Size(55, 17);
-            this.radNR4_algo2_rx2.TabIndex = 16;
-            this.radNR4_algo2_rx2.Text = "Algo 2";
-            this.toolTip1.SetToolTip(this.radNR4_algo2_rx2, "a-posteriori using critical bands");
-            this.radNR4_algo2_rx2.UseVisualStyleBackColor = true;
-            this.radNR4_algo2_rx2.CheckedChanged += new System.EventHandler(this.radNR4_algo2_rx2_CheckedChanged);
-            // 
-            // radNR4_algo1_rx2
-            // 
-            this.radNR4_algo1_rx2.AutoSize = true;
-            this.radNR4_algo1_rx2.Checked = true;
-            this.radNR4_algo1_rx2.Image = null;
-            this.radNR4_algo1_rx2.Location = new System.Drawing.Point(174, 22);
-            this.radNR4_algo1_rx2.Name = "radNR4_algo1_rx2";
-            this.radNR4_algo1_rx2.Size = new System.Drawing.Size(55, 17);
-            this.radNR4_algo1_rx2.TabIndex = 15;
-            this.radNR4_algo1_rx2.TabStop = true;
-            this.radNR4_algo1_rx2.Text = "Algo 1";
-            this.toolTip1.SetToolTip(this.radNR4_algo1_rx2, "a-posteriori snr scaling using the complete spectrum");
-            this.radNR4_algo1_rx2.UseVisualStyleBackColor = true;
-            this.radNR4_algo1_rx2.CheckedChanged += new System.EventHandler(this.radNR4_algo1_rx2_CheckedChanged);
-            // 
-            // labelTS456
-            // 
-            this.labelTS456.AutoSize = true;
-            this.labelTS456.Image = null;
-            this.labelTS456.Location = new System.Drawing.Point(129, 126);
-            this.labelTS456.Name = "labelTS456";
-            this.labelTS456.Size = new System.Drawing.Size(19, 13);
-            this.labelTS456.TabIndex = 14;
-            this.labelTS456.Text = "db";
-            // 
-            // labelTS459
-            // 
-            this.labelTS459.AutoSize = true;
-            this.labelTS459.Image = null;
-            this.labelTS459.Location = new System.Drawing.Point(6, 124);
-            this.labelTS459.Name = "labelTS459";
-            this.labelTS459.Size = new System.Drawing.Size(59, 13);
-            this.labelTS459.TabIndex = 13;
-            this.labelTS459.Text = "SNRthresh";
-            // 
-            // nudNR4_snr_rx2
-            // 
-            this.nudNR4_snr_rx2.DecimalPlaces = 1;
-            this.nudNR4_snr_rx2.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.nudNR4_snr_rx2.Location = new System.Drawing.Point(68, 122);
-            this.nudNR4_snr_rx2.Maximum = new decimal(new int[] {
-            10,
-            0,
-            0,
-            0});
-            this.nudNR4_snr_rx2.Minimum = new decimal(new int[] {
-            10,
-            0,
-            0,
-            -2147483648});
-            this.nudNR4_snr_rx2.Name = "nudNR4_snr_rx2";
-            this.nudNR4_snr_rx2.Size = new System.Drawing.Size(55, 20);
-            this.nudNR4_snr_rx2.TabIndex = 12;
-            this.nudNR4_snr_rx2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR4_snr_rx2, "Snr threshold in db in which postfilter would blur the musical noise");
-            this.nudNR4_snr_rx2.Value = new decimal(new int[] {
-            10,
-            0,
-            0,
-            -2147483648});
-            this.nudNR4_snr_rx2.ValueChanged += new System.EventHandler(this.nudNR4_snr_rx2_ValueChanged);
-            // 
-            // labelTS465
-            // 
-            this.labelTS465.AutoSize = true;
-            this.labelTS465.Image = null;
-            this.labelTS465.Location = new System.Drawing.Point(129, 100);
-            this.labelTS465.Name = "labelTS465";
-            this.labelTS465.Size = new System.Drawing.Size(19, 13);
-            this.labelTS465.TabIndex = 11;
-            this.labelTS465.Text = "db";
-            // 
-            // labelTS466
-            // 
-            this.labelTS466.AutoSize = true;
-            this.labelTS466.Image = null;
-            this.labelTS466.Location = new System.Drawing.Point(6, 98);
-            this.labelTS466.Name = "labelTS466";
-            this.labelTS466.Size = new System.Drawing.Size(46, 13);
-            this.labelTS466.TabIndex = 10;
-            this.labelTS466.Text = "Rescale";
-            // 
-            // nudNR4_res_rx2
-            // 
-            this.nudNR4_res_rx2.DecimalPlaces = 1;
-            this.nudNR4_res_rx2.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.nudNR4_res_rx2.Location = new System.Drawing.Point(68, 96);
-            this.nudNR4_res_rx2.Maximum = new decimal(new int[] {
-            12,
-            0,
-            0,
-            0});
-            this.nudNR4_res_rx2.Minimum = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_res_rx2.Name = "nudNR4_res_rx2";
-            this.nudNR4_res_rx2.Size = new System.Drawing.Size(55, 20);
-            this.nudNR4_res_rx2.TabIndex = 9;
-            this.nudNR4_res_rx2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR4_res_rx2, "Strength in which the reduction will be applied");
-            this.nudNR4_res_rx2.Value = new decimal(new int[] {
-            2,
-            0,
-            0,
-            0});
-            this.nudNR4_res_rx2.ValueChanged += new System.EventHandler(this.nudNR4_res_rx2_ValueChanged);
-            // 
-            // labelTS467
-            // 
-            this.labelTS467.AutoSize = true;
-            this.labelTS467.Image = null;
-            this.labelTS467.Location = new System.Drawing.Point(129, 74);
-            this.labelTS467.Name = "labelTS467";
-            this.labelTS467.Size = new System.Drawing.Size(15, 13);
-            this.labelTS467.TabIndex = 8;
-            this.labelTS467.Text = "%";
-            // 
-            // labelTS468
-            // 
-            this.labelTS468.AutoSize = true;
-            this.labelTS468.Image = null;
-            this.labelTS468.Location = new System.Drawing.Point(6, 72);
-            this.labelTS468.Name = "labelTS468";
-            this.labelTS468.Size = new System.Drawing.Size(55, 13);
-            this.labelTS468.TabIndex = 7;
-            this.labelTS468.Text = "Whitening";
-            // 
-            // nudNR4_whi_rx2
-            // 
-            this.nudNR4_whi_rx2.DecimalPlaces = 1;
-            this.nudNR4_whi_rx2.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.nudNR4_whi_rx2.Location = new System.Drawing.Point(68, 70);
-            this.nudNR4_whi_rx2.Maximum = new decimal(new int[] {
-            100,
-            0,
-            0,
-            0});
-            this.nudNR4_whi_rx2.Minimum = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_whi_rx2.Name = "nudNR4_whi_rx2";
-            this.nudNR4_whi_rx2.Size = new System.Drawing.Size(55, 20);
-            this.nudNR4_whi_rx2.TabIndex = 6;
-            this.nudNR4_whi_rx2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR4_whi_rx2, "Percentage of whitening");
-            this.nudNR4_whi_rx2.Value = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_whi_rx2.ValueChanged += new System.EventHandler(this.nudNR4_whi_rx2_ValueChanged);
-            // 
-            // labelTS470
-            // 
-            this.labelTS470.AutoSize = true;
-            this.labelTS470.Image = null;
-            this.labelTS470.Location = new System.Drawing.Point(129, 49);
-            this.labelTS470.Name = "labelTS470";
-            this.labelTS470.Size = new System.Drawing.Size(15, 13);
-            this.labelTS470.TabIndex = 5;
-            this.labelTS470.Text = "%";
-            // 
-            // labelTS471
-            // 
-            this.labelTS471.AutoSize = true;
-            this.labelTS471.Image = null;
-            this.labelTS471.Location = new System.Drawing.Point(6, 47);
-            this.labelTS471.Name = "labelTS471";
-            this.labelTS471.Size = new System.Drawing.Size(57, 13);
-            this.labelTS471.TabIndex = 4;
-            this.labelTS471.Text = "Smoothing";
-            // 
-            // nudNR4_smo_rx2
-            // 
-            this.nudNR4_smo_rx2.DecimalPlaces = 1;
-            this.nudNR4_smo_rx2.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.nudNR4_smo_rx2.Location = new System.Drawing.Point(68, 45);
-            this.nudNR4_smo_rx2.Maximum = new decimal(new int[] {
-            100,
-            0,
-            0,
-            0});
-            this.nudNR4_smo_rx2.Minimum = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_smo_rx2.Name = "nudNR4_smo_rx2";
-            this.nudNR4_smo_rx2.Size = new System.Drawing.Size(55, 20);
-            this.nudNR4_smo_rx2.TabIndex = 3;
-            this.nudNR4_smo_rx2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR4_smo_rx2, "Percentage smoothing factor");
-            this.nudNR4_smo_rx2.Value = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_smo_rx2.ValueChanged += new System.EventHandler(this.nudNR4_smo_rx2_ValueChanged);
-            // 
-            // labelTS472
-            // 
-            this.labelTS472.AutoSize = true;
-            this.labelTS472.Image = null;
-            this.labelTS472.Location = new System.Drawing.Point(129, 23);
-            this.labelTS472.Name = "labelTS472";
-            this.labelTS472.Size = new System.Drawing.Size(20, 13);
-            this.labelTS472.TabIndex = 2;
-            this.labelTS472.Text = "dB";
-            // 
-            // labelTS473
-            // 
-            this.labelTS473.AutoSize = true;
-            this.labelTS473.Image = null;
-            this.labelTS473.Location = new System.Drawing.Point(6, 21);
-            this.labelTS473.Name = "labelTS473";
-            this.labelTS473.Size = new System.Drawing.Size(56, 13);
-            this.labelTS473.TabIndex = 1;
-            this.labelTS473.Text = "Reduction";
-            // 
-            // nudNR4_red_rx2
-            // 
-            this.nudNR4_red_rx2.DecimalPlaces = 1;
-            this.nudNR4_red_rx2.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.nudNR4_red_rx2.Location = new System.Drawing.Point(68, 19);
-            this.nudNR4_red_rx2.Maximum = new decimal(new int[] {
-            20,
-            0,
-            0,
-            0});
-            this.nudNR4_red_rx2.Minimum = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_red_rx2.Name = "nudNR4_red_rx2";
-            this.nudNR4_red_rx2.Size = new System.Drawing.Size(55, 20);
-            this.nudNR4_red_rx2.TabIndex = 0;
-            this.nudNR4_red_rx2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR4_red_rx2, "Reduction amount is from 0db to 20db");
-            this.nudNR4_red_rx2.Value = new decimal(new int[] {
-            10,
-            0,
-            0,
-            0});
-            this.nudNR4_red_rx2.ValueChanged += new System.EventHandler(this.nudNR4_red_rx2_ValueChanged);
-            // 
-            // groupBoxTS55
-            // 
-            this.groupBoxTS55.Controls.Add(this.radNR4_algo3);
-            this.groupBoxTS55.Controls.Add(this.radNR4_algo2);
-            this.groupBoxTS55.Controls.Add(this.radNR4_algo1);
-            this.groupBoxTS55.Controls.Add(this.labelTS454);
-            this.groupBoxTS55.Controls.Add(this.labelTS455);
-            this.groupBoxTS55.Controls.Add(this.nudNR4_snr_rx1);
-            this.groupBoxTS55.Controls.Add(this.labelTS452);
-            this.groupBoxTS55.Controls.Add(this.labelTS453);
-            this.groupBoxTS55.Controls.Add(this.nudNR4_res_rx1);
-            this.groupBoxTS55.Controls.Add(this.labelTS450);
-            this.groupBoxTS55.Controls.Add(this.labelTS451);
-            this.groupBoxTS55.Controls.Add(this.nudNR4_whi_rx1);
-            this.groupBoxTS55.Controls.Add(this.labelTS448);
-            this.groupBoxTS55.Controls.Add(this.labelTS449);
-            this.groupBoxTS55.Controls.Add(this.nudNR4_smo_rx1);
-            this.groupBoxTS55.Controls.Add(this.labelTS447);
-            this.groupBoxTS55.Controls.Add(this.labelTS446);
-            this.groupBoxTS55.Controls.Add(this.nudNR4_red_rx1);
-            this.groupBoxTS55.Location = new System.Drawing.Point(483, 97);
-            this.groupBoxTS55.Name = "groupBoxTS55";
-            this.groupBoxTS55.Size = new System.Drawing.Size(235, 153);
-            this.groupBoxTS55.TabIndex = 44;
-            this.groupBoxTS55.TabStop = false;
-            this.groupBoxTS55.Text = "NR4 RX1";
-            // 
-            // radNR4_algo3
-            // 
-            this.radNR4_algo3.AutoSize = true;
-            this.radNR4_algo3.Image = null;
-            this.radNR4_algo3.Location = new System.Drawing.Point(174, 68);
-            this.radNR4_algo3.Name = "radNR4_algo3";
-            this.radNR4_algo3.Size = new System.Drawing.Size(55, 17);
-            this.radNR4_algo3.TabIndex = 17;
-            this.radNR4_algo3.Text = "Algo 3";
-            this.toolTip1.SetToolTip(this.radNR4_algo3, "masking thresholds");
-            this.radNR4_algo3.UseVisualStyleBackColor = true;
-            this.radNR4_algo3.CheckedChanged += new System.EventHandler(this.radNR4_algo3_CheckedChanged);
-            // 
-            // radNR4_algo2
-            // 
-            this.radNR4_algo2.AutoSize = true;
-            this.radNR4_algo2.Image = null;
-            this.radNR4_algo2.Location = new System.Drawing.Point(174, 45);
-            this.radNR4_algo2.Name = "radNR4_algo2";
-            this.radNR4_algo2.Size = new System.Drawing.Size(55, 17);
-            this.radNR4_algo2.TabIndex = 16;
-            this.radNR4_algo2.Text = "Algo 2";
-            this.toolTip1.SetToolTip(this.radNR4_algo2, "a-posteriori using critical bands");
-            this.radNR4_algo2.UseVisualStyleBackColor = true;
-            this.radNR4_algo2.CheckedChanged += new System.EventHandler(this.radNR4_algo2_CheckedChanged);
-            // 
-            // radNR4_algo1
-            // 
-            this.radNR4_algo1.AutoSize = true;
-            this.radNR4_algo1.Checked = true;
-            this.radNR4_algo1.Image = null;
-            this.radNR4_algo1.Location = new System.Drawing.Point(174, 22);
-            this.radNR4_algo1.Name = "radNR4_algo1";
-            this.radNR4_algo1.Size = new System.Drawing.Size(55, 17);
-            this.radNR4_algo1.TabIndex = 15;
-            this.radNR4_algo1.TabStop = true;
-            this.radNR4_algo1.Text = "Algo 1";
-            this.toolTip1.SetToolTip(this.radNR4_algo1, "a-posteriori snr scaling using the complete spectrum");
-            this.radNR4_algo1.UseVisualStyleBackColor = true;
-            this.radNR4_algo1.CheckedChanged += new System.EventHandler(this.radNR4_algo1_CheckedChanged);
-            // 
-            // labelTS454
-            // 
-            this.labelTS454.AutoSize = true;
-            this.labelTS454.Image = null;
-            this.labelTS454.Location = new System.Drawing.Point(129, 126);
-            this.labelTS454.Name = "labelTS454";
-            this.labelTS454.Size = new System.Drawing.Size(19, 13);
-            this.labelTS454.TabIndex = 14;
-            this.labelTS454.Text = "db";
-            // 
-            // labelTS455
-            // 
-            this.labelTS455.AutoSize = true;
-            this.labelTS455.Image = null;
-            this.labelTS455.Location = new System.Drawing.Point(6, 124);
-            this.labelTS455.Name = "labelTS455";
-            this.labelTS455.Size = new System.Drawing.Size(59, 13);
-            this.labelTS455.TabIndex = 13;
-            this.labelTS455.Text = "SNRthresh";
-            // 
-            // nudNR4_snr_rx1
-            // 
-            this.nudNR4_snr_rx1.DecimalPlaces = 1;
-            this.nudNR4_snr_rx1.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.nudNR4_snr_rx1.Location = new System.Drawing.Point(68, 122);
-            this.nudNR4_snr_rx1.Maximum = new decimal(new int[] {
-            10,
-            0,
-            0,
-            0});
-            this.nudNR4_snr_rx1.Minimum = new decimal(new int[] {
-            10,
-            0,
-            0,
-            -2147483648});
-            this.nudNR4_snr_rx1.Name = "nudNR4_snr_rx1";
-            this.nudNR4_snr_rx1.Size = new System.Drawing.Size(55, 20);
-            this.nudNR4_snr_rx1.TabIndex = 12;
-            this.nudNR4_snr_rx1.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR4_snr_rx1, "Snr threshold in db in which postfilter would blur the musical noise");
-            this.nudNR4_snr_rx1.Value = new decimal(new int[] {
-            10,
-            0,
-            0,
-            -2147483648});
-            this.nudNR4_snr_rx1.ValueChanged += new System.EventHandler(this.nudNR4_snr_rx1_ValueChanged);
-            // 
-            // labelTS452
-            // 
-            this.labelTS452.AutoSize = true;
-            this.labelTS452.Image = null;
-            this.labelTS452.Location = new System.Drawing.Point(129, 100);
-            this.labelTS452.Name = "labelTS452";
-            this.labelTS452.Size = new System.Drawing.Size(19, 13);
-            this.labelTS452.TabIndex = 11;
-            this.labelTS452.Text = "db";
-            // 
-            // labelTS453
-            // 
-            this.labelTS453.AutoSize = true;
-            this.labelTS453.Image = null;
-            this.labelTS453.Location = new System.Drawing.Point(6, 98);
-            this.labelTS453.Name = "labelTS453";
-            this.labelTS453.Size = new System.Drawing.Size(46, 13);
-            this.labelTS453.TabIndex = 10;
-            this.labelTS453.Text = "Rescale";
-            // 
-            // nudNR4_res_rx1
-            // 
-            this.nudNR4_res_rx1.DecimalPlaces = 1;
-            this.nudNR4_res_rx1.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.nudNR4_res_rx1.Location = new System.Drawing.Point(68, 96);
-            this.nudNR4_res_rx1.Maximum = new decimal(new int[] {
-            12,
-            0,
-            0,
-            0});
-            this.nudNR4_res_rx1.Minimum = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_res_rx1.Name = "nudNR4_res_rx1";
-            this.nudNR4_res_rx1.Size = new System.Drawing.Size(55, 20);
-            this.nudNR4_res_rx1.TabIndex = 9;
-            this.nudNR4_res_rx1.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR4_res_rx1, "Strength in which the reduction will be applied");
-            this.nudNR4_res_rx1.Value = new decimal(new int[] {
-            2,
-            0,
-            0,
-            0});
-            this.nudNR4_res_rx1.ValueChanged += new System.EventHandler(this.nudNR4_res_rx1_ValueChanged);
-            // 
-            // labelTS450
-            // 
-            this.labelTS450.AutoSize = true;
-            this.labelTS450.Image = null;
-            this.labelTS450.Location = new System.Drawing.Point(129, 74);
-            this.labelTS450.Name = "labelTS450";
-            this.labelTS450.Size = new System.Drawing.Size(15, 13);
-            this.labelTS450.TabIndex = 8;
-            this.labelTS450.Text = "%";
-            // 
-            // labelTS451
-            // 
-            this.labelTS451.AutoSize = true;
-            this.labelTS451.Image = null;
-            this.labelTS451.Location = new System.Drawing.Point(6, 72);
-            this.labelTS451.Name = "labelTS451";
-            this.labelTS451.Size = new System.Drawing.Size(55, 13);
-            this.labelTS451.TabIndex = 7;
-            this.labelTS451.Text = "Whitening";
-            // 
-            // nudNR4_whi_rx1
-            // 
-            this.nudNR4_whi_rx1.DecimalPlaces = 1;
-            this.nudNR4_whi_rx1.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.nudNR4_whi_rx1.Location = new System.Drawing.Point(68, 70);
-            this.nudNR4_whi_rx1.Maximum = new decimal(new int[] {
-            100,
-            0,
-            0,
-            0});
-            this.nudNR4_whi_rx1.Minimum = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_whi_rx1.Name = "nudNR4_whi_rx1";
-            this.nudNR4_whi_rx1.Size = new System.Drawing.Size(55, 20);
-            this.nudNR4_whi_rx1.TabIndex = 6;
-            this.nudNR4_whi_rx1.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR4_whi_rx1, "Percentage of whitening");
-            this.nudNR4_whi_rx1.Value = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_whi_rx1.ValueChanged += new System.EventHandler(this.nudNR4_whi_rx1_ValueChanged);
-            // 
-            // labelTS448
-            // 
-            this.labelTS448.AutoSize = true;
-            this.labelTS448.Image = null;
-            this.labelTS448.Location = new System.Drawing.Point(129, 49);
-            this.labelTS448.Name = "labelTS448";
-            this.labelTS448.Size = new System.Drawing.Size(15, 13);
-            this.labelTS448.TabIndex = 5;
-            this.labelTS448.Text = "%";
-            // 
-            // labelTS449
-            // 
-            this.labelTS449.AutoSize = true;
-            this.labelTS449.Image = null;
-            this.labelTS449.Location = new System.Drawing.Point(6, 47);
-            this.labelTS449.Name = "labelTS449";
-            this.labelTS449.Size = new System.Drawing.Size(57, 13);
-            this.labelTS449.TabIndex = 4;
-            this.labelTS449.Text = "Smoothing";
-            // 
-            // nudNR4_smo_rx1
-            // 
-            this.nudNR4_smo_rx1.DecimalPlaces = 1;
-            this.nudNR4_smo_rx1.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.nudNR4_smo_rx1.Location = new System.Drawing.Point(68, 45);
-            this.nudNR4_smo_rx1.Maximum = new decimal(new int[] {
-            100,
-            0,
-            0,
-            0});
-            this.nudNR4_smo_rx1.Minimum = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_smo_rx1.Name = "nudNR4_smo_rx1";
-            this.nudNR4_smo_rx1.Size = new System.Drawing.Size(55, 20);
-            this.nudNR4_smo_rx1.TabIndex = 3;
-            this.nudNR4_smo_rx1.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR4_smo_rx1, "Percentage smoothing factor");
-            this.nudNR4_smo_rx1.Value = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_smo_rx1.ValueChanged += new System.EventHandler(this.nudNR4_smo_rx1_ValueChanged);
-            // 
-            // labelTS447
-            // 
-            this.labelTS447.AutoSize = true;
-            this.labelTS447.Image = null;
-            this.labelTS447.Location = new System.Drawing.Point(129, 23);
-            this.labelTS447.Name = "labelTS447";
-            this.labelTS447.Size = new System.Drawing.Size(20, 13);
-            this.labelTS447.TabIndex = 2;
-            this.labelTS447.Text = "dB";
-            // 
-            // labelTS446
-            // 
-            this.labelTS446.AutoSize = true;
-            this.labelTS446.Image = null;
-            this.labelTS446.Location = new System.Drawing.Point(6, 21);
-            this.labelTS446.Name = "labelTS446";
-            this.labelTS446.Size = new System.Drawing.Size(56, 13);
-            this.labelTS446.TabIndex = 1;
-            this.labelTS446.Text = "Reduction";
-            // 
-            // nudNR4_red_rx1
-            // 
-            this.nudNR4_red_rx1.DecimalPlaces = 1;
-            this.nudNR4_red_rx1.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.nudNR4_red_rx1.Location = new System.Drawing.Point(68, 19);
-            this.nudNR4_red_rx1.Maximum = new decimal(new int[] {
-            20,
-            0,
-            0,
-            0});
-            this.nudNR4_red_rx1.Minimum = new decimal(new int[] {
-            0,
-            0,
-            0,
-            0});
-            this.nudNR4_red_rx1.Name = "nudNR4_red_rx1";
-            this.nudNR4_red_rx1.Size = new System.Drawing.Size(55, 20);
-            this.nudNR4_red_rx1.TabIndex = 0;
-            this.nudNR4_red_rx1.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR4_red_rx1, "Reduction amount is from 0db to 20db");
-            this.nudNR4_red_rx1.Value = new decimal(new int[] {
-            10,
-            0,
-            0,
-            0});
-            this.nudNR4_red_rx1.ValueChanged += new System.EventHandler(this.nudNR4_red_rx1_ValueChanged);
-            // 
-            // grpRNnoise
-            // 
-            this.grpRNnoise.Controls.Add(this.chkNR3_RNNoiseFixedGain);
-            this.grpRNnoise.Controls.Add(this.btnNR3_model_default);
-            this.grpRNnoise.Controls.Add(this.btnNR3_model_load);
-            this.grpRNnoise.Controls.Add(this.lblNR3Model);
-            this.grpRNnoise.Controls.Add(this.labelTS439);
-            this.grpRNnoise.Location = new System.Drawing.Point(483, 8);
-            this.grpRNnoise.Name = "grpRNnoise";
-            this.grpRNnoise.Size = new System.Drawing.Size(235, 83);
-            this.grpRNnoise.TabIndex = 43;
-            this.grpRNnoise.TabStop = false;
-            this.grpRNnoise.Text = "NR3";
-            // 
-            // chkNR3_RNNoiseFixedGain
-            // 
-            this.chkNR3_RNNoiseFixedGain.AutoSize = true;
-            this.chkNR3_RNNoiseFixedGain.Checked = true;
-            this.chkNR3_RNNoiseFixedGain.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.chkNR3_RNNoiseFixedGain.Image = null;
-            this.chkNR3_RNNoiseFixedGain.Location = new System.Drawing.Point(28, 61);
-            this.chkNR3_RNNoiseFixedGain.Name = "chkNR3_RNNoiseFixedGain";
-            this.chkNR3_RNNoiseFixedGain.Size = new System.Drawing.Size(175, 17);
-            this.chkNR3_RNNoiseFixedGain.TabIndex = 4;
-            this.chkNR3_RNNoiseFixedGain.Text = "Use fixed gain for input samples";
-            this.toolTip1.SetToolTip(this.chkNR3_RNNoiseFixedGain, "Use a fixed gain that matches that used by deskHPSDR and chosen by VU3RDD.\r\nOther" +
-        "wise use an AGC system for the RNnoise samples enabling weaker signals to be pro" +
-        "cessed.");
-            this.chkNR3_RNNoiseFixedGain.UseVisualStyleBackColor = true;
-            this.chkNR3_RNNoiseFixedGain.CheckedChanged += new System.EventHandler(this.chkNR3_RNNoiseFixedGain_CheckedChanged);
-            // 
-            // btnNR3_model_default
-            // 
-            this.btnNR3_model_default.Image = null;
-            this.btnNR3_model_default.Location = new System.Drawing.Point(95, 37);
-            this.btnNR3_model_default.Name = "btnNR3_model_default";
-            this.btnNR3_model_default.Selectable = true;
-            this.btnNR3_model_default.Size = new System.Drawing.Size(49, 23);
-            this.btnNR3_model_default.TabIndex = 3;
-            this.btnNR3_model_default.Text = "Def";
-            this.toolTip1.SetToolTip(this.btnNR3_model_default, "Default model, large");
-            this.btnNR3_model_default.UseVisualStyleBackColor = true;
-            this.btnNR3_model_default.Click += new System.EventHandler(this.btnNR3_model_default_Click);
-            // 
-            // btnNR3_model_load
-            // 
-            this.btnNR3_model_load.Image = null;
-            this.btnNR3_model_load.Location = new System.Drawing.Point(14, 37);
-            this.btnNR3_model_load.Name = "btnNR3_model_load";
-            this.btnNR3_model_load.Selectable = true;
-            this.btnNR3_model_load.Size = new System.Drawing.Size(75, 23);
-            this.btnNR3_model_load.TabIndex = 2;
-            this.btnNR3_model_load.Text = "Use Model";
-            this.toolTip1.SetToolTip(this.btnNR3_model_load, "Select a model that RNnoise will use. Note: if the format is bad, Thetis will pro" +
-        "bably crash !");
-            this.btnNR3_model_load.UseVisualStyleBackColor = true;
-            this.btnNR3_model_load.Click += new System.EventHandler(this.btnNR3_model_load_Click);
-            // 
-            // lblNR3Model
-            // 
-            this.lblNR3Model.Image = null;
-            this.lblNR3Model.Location = new System.Drawing.Point(52, 19);
-            this.lblNR3Model.Name = "lblNR3Model";
-            this.lblNR3Model.Size = new System.Drawing.Size(177, 13);
-            this.lblNR3Model.TabIndex = 1;
-            this.lblNR3Model.Text = "Default (large)";
-            // 
-            // labelTS439
-            // 
-            this.labelTS439.AutoSize = true;
-            this.labelTS439.Image = null;
-            this.labelTS439.Location = new System.Drawing.Point(11, 19);
-            this.labelTS439.Name = "labelTS439";
-            this.labelTS439.Size = new System.Drawing.Size(39, 13);
-            this.labelTS439.TabIndex = 0;
-            this.labelTS439.Text = "Model:";
             // 
             // grpDSPNR2RX2
             // 
@@ -42689,7 +41779,7 @@
             0,
             65536});
             this.nudNR2PostProc_rate_rx2.Minimum = new decimal(new int[] {
-            0,
+            2, // MW0LGE(ai)
             0,
             0,
             65536});
@@ -42697,7 +41787,7 @@
             this.nudNR2PostProc_rate_rx2.Size = new System.Drawing.Size(51, 20);
             this.nudNR2PostProc_rate_rx2.TabIndex = 22;
             this.nudNR2PostProc_rate_rx2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR2PostProc_rate_rx2, "Fade of injected white noise. 0 = fast, 100 slow, (def:5)");
+            this.toolTip1.SetToolTip(this.nudNR2PostProc_rate_rx2, "Fade of injected white noise. 0.2 = fastest, 100 = slowest (default 5)"); // MW0LGE(ai)
             this.nudNR2PostProc_rate_rx2.Value = new decimal(new int[] {
             5,
             0,
@@ -43156,7 +42246,7 @@
             0,
             65536});
             this.nudNR2PostProc_rate_rx1.Minimum = new decimal(new int[] {
-            0,
+            2, // MW0LGE(ai)
             0,
             0,
             65536});
@@ -43164,7 +42254,7 @@
             this.nudNR2PostProc_rate_rx1.Size = new System.Drawing.Size(51, 20);
             this.nudNR2PostProc_rate_rx1.TabIndex = 13;
             this.nudNR2PostProc_rate_rx1.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR2PostProc_rate_rx1, "Fade of injected white noise. 0 = fast, 100 slow, (def:5)");
+            this.toolTip1.SetToolTip(this.nudNR2PostProc_rate_rx1, "Fade of injected white noise. 0.2 = fastest, 100 = slowest (default 5)"); // MW0LGE(ai)
             this.nudNR2PostProc_rate_rx1.Value = new decimal(new int[] {
             5,
             0,
@@ -43826,7 +42916,7 @@
             0});
             this.udLMSANF2Leak.Location = new System.Drawing.Point(56, 96);
             this.udLMSANF2Leak.Maximum = new decimal(new int[] {
-            10000,
+            1000, // MW0LGE(ai)
             0,
             0,
             0});
@@ -44467,8 +43557,8 @@
             this.udDSPSNBThresh2.TabIndex = 12;
             this.udDSPSNBThresh2.TinyStep = false;
             this.toolTip1.SetToolTip(this.udDSPSNBThresh2, "Multiplier for final detection threshold");
-            this.udDSPSNBThresh2.Value = new decimal(new int[] {
-            200,
+            this.udDSPSNBThresh2.Value = new decimal(new int[] { // MW0LGE(ai)
+            400,
             0,
             0,
             65536});
@@ -46378,8 +45468,8 @@
             0,
             0,
             0});
-            this.udPhRotFreq.Minimum = new decimal(new int[] {
-            10,
+            this.udPhRotFreq.Minimum = new decimal(new int[] { // MW0LGE(ai)
+            50,
             0,
             0,
             0});
@@ -46744,8 +45834,9 @@
             this.chkDSPCESSB.Size = new System.Drawing.Size(149, 17);
             this.chkDSPCESSB.TabIndex = 0;
             this.chkDSPCESSB.Text = "CESSB Overshoot Control";
-            this.toolTip1.SetToolTip(this.chkDSPCESSB, "Enable CESSB limiting of transmit filter overshoot (there is no RF output oversho" +
-        "ot with or without CESSB)");
+            // MW0LGE(ai)
+            this.toolTip1.SetToolTip(this.chkDSPCESSB, "Limits transmit filter overshoot when the speech processor is on. " +
+                "CESSB uses linear phase for two TX filters, which adds delay if Low Latency is selected.");
             this.chkDSPCESSB.UseVisualStyleBackColor = true;
             this.chkDSPCESSB.CheckedChanged += new System.EventHandler(this.chkDSPCESSB_CheckedChanged);
             // 
@@ -71957,8 +71048,6 @@
             this.tcDSP.ResumeLayout(false);
             this.tpDSPOptions.ResumeLayout(false);
             this.tpDSPOptions.PerformLayout();
-            this.groupBoxTS54.ResumeLayout(false);
-            this.groupBoxTS54.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.pbWarningBufferType)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.pbWarningFilterSize)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.pbWarningBufferSize)).EndInit();
@@ -72030,14 +71119,10 @@
             ((System.ComponentModel.ISupportInitialize)(this.udRXAMSQMaxTail)).EndInit();
             this.grpAMSAM.ResumeLayout(false);
             this.grpAMSAM.PerformLayout();
-            this.pnlDCBlockPos_rx1.ResumeLayout(false);
-            this.pnlDCBlockPos_rx1.PerformLayout();
             this.grpAMSBSEL.ResumeLayout(false);
             this.grpAMSBSEL.PerformLayout();
             this.grpRX2AMSAM.ResumeLayout(false);
             this.grpRX2AMSAM.PerformLayout();
-            this.panelTS9.ResumeLayout(false);
-            this.panelTS9.PerformLayout();
             this.grpRX2AMSBSEL.ResumeLayout(false);
             this.grpRX2AMSBSEL.PerformLayout();
             this.tpDSPFM.ResumeLayout(false);
@@ -72091,22 +71176,6 @@
             ((System.ComponentModel.ISupportInitialize)(this.udDSPEERpgain)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.udDSPEERmgain)).EndInit();
             this.tpDSPNR.ResumeLayout(false);
-            this.groupBoxTS56.ResumeLayout(false);
-            this.groupBoxTS56.PerformLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_snr_rx2)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_res_rx2)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_whi_rx2)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_smo_rx2)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_red_rx2)).EndInit();
-            this.groupBoxTS55.ResumeLayout(false);
-            this.groupBoxTS55.PerformLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_snr_rx1)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_res_rx1)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_whi_rx1)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_smo_rx1)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.nudNR4_red_rx1)).EndInit();
-            this.grpRNnoise.ResumeLayout(false);
-            this.grpRNnoise.PerformLayout();
             this.grpDSPNR2RX2.ResumeLayout(false);
             this.grpDSPNR2RX2.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.nudNR2PostProc_factor_rx2)).EndInit();
@@ -76936,9 +76005,6 @@
         private PanelTS pnlP2_adcs;
         private PanelTS pnlP1_adcs;
         private ButtonTS btnFPSProfile;
-        private GroupBoxTS groupBoxTS54;
-        private CheckBoxTS chkWDSP_save_restore_cache_impulse;
-        private CheckBoxTS chkWDSP_cache_impulse;
         private ButtonTS btnTwoToneF_stealth;
         private ButtonTS btnTwoToneF_defaults;
         private CheckBoxTS chkPulsedTune;
@@ -76974,49 +76040,6 @@
         private CheckBoxTS chkFlashNewTCISpots;
         private CheckBoxTS chkOverrideSpotFlashColour;
         private ColorButton clrbtnSpotFlashColour;
-        private GroupBoxTS grpRNnoise;
-        private GroupBoxTS groupBoxTS55;
-        private LabelTS labelTS447;
-        private LabelTS labelTS446;
-        private NumericUpDownTS nudNR4_red_rx1;
-        private LabelTS labelTS454;
-        private LabelTS labelTS455;
-        private NumericUpDownTS nudNR4_snr_rx1;
-        private LabelTS labelTS452;
-        private LabelTS labelTS453;
-        private NumericUpDownTS nudNR4_res_rx1;
-        private LabelTS labelTS450;
-        private LabelTS labelTS451;
-        private NumericUpDownTS nudNR4_whi_rx1;
-        private LabelTS labelTS448;
-        private LabelTS labelTS449;
-        private NumericUpDownTS nudNR4_smo_rx1;
-        private RadioButtonTS radNR4_algo3;
-        private RadioButtonTS radNR4_algo2;
-        private RadioButtonTS radNR4_algo1;
-        private GroupBoxTS groupBoxTS56;
-        private RadioButtonTS radNR4_algo3_rx2;
-        private RadioButtonTS radNR4_algo2_rx2;
-        private RadioButtonTS radNR4_algo1_rx2;
-        private LabelTS labelTS456;
-        private LabelTS labelTS459;
-        private NumericUpDownTS nudNR4_snr_rx2;
-        private LabelTS labelTS465;
-        private LabelTS labelTS466;
-        private NumericUpDownTS nudNR4_res_rx2;
-        private LabelTS labelTS467;
-        private LabelTS labelTS468;
-        private NumericUpDownTS nudNR4_whi_rx2;
-        private LabelTS labelTS470;
-        private LabelTS labelTS471;
-        private NumericUpDownTS nudNR4_smo_rx2;
-        private LabelTS labelTS472;
-        private LabelTS labelTS473;
-        private NumericUpDownTS nudNR4_red_rx2;
-        private ButtonTS btnNR3_model_load;
-        private LabelTS lblNR3Model;
-        private LabelTS labelTS439;
-        private ButtonTS btnNR3_model_default;
         private LabelTS labelTS474;
         private LabelTS labelTS475;
         private NumericUpDownTS nudNR2PostProc_taper_rx1;
@@ -77089,7 +76112,6 @@
         private ComboBoxTS comboAPF_type_rx2;
         private CheckBoxTS chkIgnoreATTOffset;
         private ButtonTS btnShowBandwidth;
-        private CheckBoxTS chkNR3_RNNoiseFixedGain;
         private LabelTS labelTS136;
         private ComboBoxTS comboCMASIO_outpair;
         private LabelTS labelTS135;
@@ -77224,12 +76246,6 @@
         private CheckBoxTS chkCFC_legacy;
         private ButtonTS btnCFCConfig;
         private PanelTS pnlCFC;
-        private PanelTS pnlDCBlockPos_rx1;
-        private RadioButtonTS chkCBlock_after_rx1;
-        private RadioButtonTS chkCBlock_before_rx1;
-        private PanelTS panelTS9;
-        private RadioButtonTS chkCBlock_after_rx2;
-        private RadioButtonTS chkCBlock_before_rx2;
         private CheckBoxTS chkTCIAlwaysStreamIQ;
         private CheckBoxTS chkTCISwapIQ;
         private RadioButtonTS radTCITXchannel_both;

@@ -4652,7 +4652,12 @@ namespace Thetis
         {
             int success = 0;
             int wbid = 32 + adc;
-            SpecHPSDRDLL.XCreateAnalyzer(wbid, ref success, 16384, 1, 1, ""); //16384
+            SpecHPSDRDLL.XCreateAnalyzer(wbid, ref success, 16384, 1, 1, "");
+            if (success != 0)
+            {
+                init = false;
+                Audio.console?.DspWarning($"Unable to create wideband analyzer {wbid} ({success}).", false);
+            }
         }
 
         public bool init = false;
@@ -4663,9 +4668,7 @@ namespace Thetis
             int clip = 0, span_clip_l = 0, span_clip_h = 0, max_w = 0;
 
             // no spur elimination => only one spur_elim_fft and it's spectrum is not flipped
-            int[] flip = { 0 };
-            GCHandle handle = GCHandle.Alloc(flip, GCHandleType.Pinned);
-            IntPtr h_flip = handle.AddrOfPinnedObject();
+            int[] h_flip = { 0 }; // MW0LGE(ai) Pin only for SetAnalyzer.
 
             //compute multiplier for weighted averaging
             double avb = Math.Exp(-1.0 / (frame_rate * tau));

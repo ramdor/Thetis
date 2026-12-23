@@ -1,4 +1,5 @@
-﻿namespace Thetis
+﻿// MW0LGE(ai) WDSP 2.2.0
+namespace Thetis
 {
     partial class frmCFCConfig
     {
@@ -107,7 +108,7 @@
             this.labelTS1.Name = "labelTS1";
             this.labelTS1.Size = new System.Drawing.Size(15, 13);
             this.labelTS1.TabIndex = 204;
-            this.labelTS1.Text = "Q";
+            this.labelTS1.Text = "W";
             // 
             // nudCFC_cq
             // 
@@ -491,7 +492,7 @@
             this.chkCFC_UseQFactors.Name = "chkCFC_UseQFactors";
             this.chkCFC_UseQFactors.Size = new System.Drawing.Size(94, 17);
             this.chkCFC_UseQFactors.TabIndex = 172;
-            this.chkCFC_UseQFactors.Text = "Use Q Factors";
+            this.chkCFC_UseQFactors.Text = "NURBS (W)";
             this.chkCFC_UseQFactors.UseVisualStyleBackColor = true;
             this.chkCFC_UseQFactors.CheckedChanged += new System.EventHandler(this.chkCFC_UseQFactors_CheckedChanged);
             // 
@@ -538,7 +539,7 @@
             this.labelTS665.Name = "labelTS665";
             this.labelTS665.Size = new System.Drawing.Size(15, 13);
             this.labelTS665.TabIndex = 185;
-            this.labelTS665.Text = "Q";
+            this.labelTS665.Text = "W";
             // 
             // radCFC_5
             // 

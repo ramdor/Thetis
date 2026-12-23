@@ -2,7 +2,7 @@
 
 This file is part of a program that implements a Software-Defined Radio.
 
-Copyright (C) 2025 Warren Pratt, NR0V
+Copyright (C) 2025-2026 Warren Pratt, NR0V
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
@@ -27,10 +27,42 @@ warren@pratt.one
 
 #include "comm.h"
 
-static int calc_nc (double sigma, double nsigma, double rate)
+typedef struct _gaussian
+{
+	int run;					// 0 - filter is OFF; 1 - filter is ON
+	int position;				// position in sequence in which to execute the filter
+	int size;					// input/output buffer size
+	int nc;						// num filter coefficients; set to '0'=>auto-calculate
+	int nc_default;				// last set value of 'nc' at instantiation or by call to set
+	double* in;					// pointer to input buffer
+	double* out;				// pointer to output buffer
+	double f_center;			// filter center frequency (Hz)
+	double bandwidth;			// filter bandwidth (Hz)
+	double bw_req;				// bandwidth asked for (Hz)
+	double samplerate;			// sample_rate (samples/sec)
+	double gain;				// gain to be applied to filter output
+	double scale;				// internal filter scale factor based upon gain
+	double nsigma;				// number of 'sigma' on each side of center
+	int mode;					// Mode to get output:  0 => CWL; 1 => CWU; 2 => CWL + CWU
+	FIRCORE p;					// pointer to partititioned overlap-save filter
+}gaussian, *GAUSSIAN;
+
+#define GAUSS_NC_MAX	(MAX_WISDOM_SIZE / 4)
+
+static double gauss_bw (double bw, double nsigma, double rate)
+{
+	double bw_min = (1.0 + 1.0e-9) * nsigma * rate * 2.35482 / (PI * (double)GAUSS_NC_MAX);
+	if (bw < bw_min) bw = bw_min;
+	if (bw > 0.5 * rate) bw = 0.5 * rate;
+	return bw;
+}
+
+static int calc_nc (double fwhm, double nsigma, double rate)
 {
 	int nc;
-	nc = (int)ceil(2.0 * nsigma * sigma * rate);
+	double fsigma = fwhm / 2.35482;
+	double sigma = 1.0 / (2.0 * PI * fsigma);
+	nc = (int)ceil (2.0 * nsigma * sigma * rate);
 	nc--;
 	nc |= nc >> 1;
 	nc |= nc >> 2;
@@ -39,47 +71,40 @@ static int calc_nc (double sigma, double nsigma, double rate)
 	nc |= nc >> 16;
 	nc++;
 	if (nc < 1024) nc = 1024;
+	if (nc > GAUSS_NC_MAX) nc = GAUSS_NC_MAX;
 	return nc;
 }
 
-double* build_gaussian(int* pnc, double rate, double f, double fwhm, double scale, double nsigma)
+#define GAUSS_SPAN_SIGMA	4.0
+static double* build_gaussian(int nc, double rate, double f, double fwhm, double scale, double nsigma)
 {
-	// nc - number of impulse response values, IS EVEN FOR THE FOLLOWING CODE
-	//      IF 'nc' is entered as zero, it will be computed below.
-	// rate - sample_rate (samples/second)
-	// f - center frequency (Hz)
-	// fwhm - bandwidth (Hz)
-	// scale - scale factor to apply to impulse response
-	// nsigma - number of sigma to extend on each side of center
-	int nc = *pnc;
 	double fsigma = fwhm / 2.35482;
 	double sigma = 1.0 / (2.0 * PI * fsigma);
-	if (nc == 0) nc = calc_nc(sigma, nsigma, rate);
-	double* impulse = (double*)malloc0(nc * sizeof(double));
+	double half = ceil (GAUSS_SPAN_SIGMA * sigma * rate);
+	int span = (2.0 * half < (double)nc) ? 2 * (int)half : nc;
+	double* impulse = (double*)malloc0 (span * sizeof(double));
 	double delta = 1.0 / rate;
 	int i, j;
 	double x, y;
-	double gmult = 1.0 / (sqrt(2.0 * PI) * sigma);
+	double gmult = 1.0 / (sqrt (2.0 * PI) * sigma);
 	double gdiv = 1.0 / (2.0 * sigma * sigma);
 	double sum = 0.0;
-	for (i = 0, y = -((double)(nc - 1) / 2.0); i < nc; i++, y += 1.0)
+	for (i = 0, y = -((double)(span - 1) / 2.0); i < span; i++, y += 1.0)
 	{
 		x = y * delta;
-		impulse[i] = gmult * exp(-(x * x) * gdiv);
+		impulse[i] = gmult * exp (-(x * x) * gdiv);
 		sum += impulse[i];
 	}
-	for (i = 0; i < nc; i++)
+	for (i = 0; i < span; i++)
 	{
 		impulse[i] *= (scale / sum);
 	}
-	// print_impulse("gaussian.txt", nc, impulse, 0, 0);
-
-	double* c_impulse = (double*)malloc0(nc * sizeof(complex));
+	double* c_impulse = (double*)malloc0 (nc * sizeof(complex));
 	double w_osc = -2.0 * PI * f / rate;
-	double m = 0.5 * (double)(nc - 1);
+	double m = 0.5 * (double)(span - 1);
 	double posi, posj;
 	double coef;
-	for (i = (nc + 1) / 2, j = nc / 2 - 1; i < nc; i++, j--)
+	for (i = (span + 1) / 2, j = span / 2 - 1; i < span; i++, j--)
 	{
 		posi = (double)i - m;
 		posj = (double)j - m;
@@ -89,23 +114,14 @@ double* build_gaussian(int* pnc, double rate, double f, double fwhm, double scal
 		c_impulse[2 * j + 0] = +coef * cos(posj * w_osc);
 		c_impulse[2 * j + 1] = -coef * sin(posj * w_osc);
 	}
-	// print_impulse("c_gaussian.txt", nc, c_impulse, 1, 0);
-	_aligned_free(impulse);
-	*pnc = nc;
+	_aligned_free (impulse);
 	return c_impulse;
 }
 
 
-/********************************************************************************************************
-*																										*
-*									Partitioned Overlap-Save Gaussian									*
-*																										*
-********************************************************************************************************/
-
 GAUSSIAN create_gaussian (int run, int position, int size, int nc, double* in, double* out,
 	double f_center, double bandwidth, int samplerate, double gain, double nsigma, int mode)
 {
-	// NOTE:  'nc' must be >= 'size'
 	GAUSSIAN a = (GAUSSIAN)malloc0 (sizeof(gaussian));
 	double* impulse;
 	a->run = run;
@@ -115,16 +131,18 @@ GAUSSIAN create_gaussian (int run, int position, int size, int nc, double* in, d
 	a->in = in;
 	a->out = out;
 	a->f_center = f_center;
-	a->bandwidth = bandwidth;
 	a->samplerate = samplerate;
 	a->gain = gain;
 	a->scale = a->gain / (double)(2 * a->size);
 	a->nsigma = nsigma;
+	a->bw_req = bandwidth;
+	a->bandwidth = gauss_bw (a->bw_req, a->nsigma, a->samplerate);
 	a->mode = mode;
-	if (a->nc == 0) a->nc_var = 1;
-	else            a->nc_var = 0;
-	impulse = build_gaussian (&a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
-	a->p = create_fircore (a->size, a->in, a->out, a->nc, 0, impulse);
+	a->nc_default = a->nc;
+	if (a->nc == 0) a->nc = calc_nc (a->bandwidth, a->nsigma, a->samplerate);
+	if (a->size > a->nc) a->nc = a->size;
+	impulse = build_gaussian (a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
+	a->p = create_fircore (a->size, a->in, a->out, a->nc, 0, 4, impulse);
 	_aligned_free (impulse);
 	return a;
 }
@@ -144,13 +162,12 @@ void xgaussian (GAUSSIAN a, int pos)
 {
 	if (a->run && a->position == pos)
 	{
-		// 'mode == 0' => CWL
-		if (a->mode == 1)	// CWU
+		if (a->mode == 1)
 		{
 			for (int i = 0; i < a->size; i++)
 				a->in[2 * i + 1] *= -1.0;
 		}
-		if (a->mode == 2)	// CWL + CWU
+		if (a->mode == 2)
 		{
 			for (int i = 0; i < a->size; i++)
 				a->in[2 * i + 1] = a->in[2 * i + 0];
@@ -170,72 +187,71 @@ void setBuffers_gaussian (GAUSSIAN a, double* in, double* out)
 
 void setSamplerate_gaussian (GAUSSIAN a, int rate)
 {
-	double* impulse;
-	int nc = a->nc;
 	a->samplerate = rate;
-	// if 'nc_var' is set, set 'nc' to '0' so that 'nc' will be re-calculated in 'build_gaussian()'
-	if (a->nc_var) a->nc = 0;
-	impulse = build_gaussian (&a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
-	if (nc == a->nc)
-		setImpulse_fircore (a->p, impulse, 1);
-	else
-		setNc_fircore (a->p, a->nc, impulse);
+	a->bandwidth = gauss_bw (a->bw_req, a->nsigma, a->samplerate);
+	int nc = a->nc;
+	a->nc = a->nc_default;
+	if (a->nc == 0) a->nc = calc_nc (a->bandwidth, a->nsigma, a->samplerate);
+	if (a->size > a->nc) a->nc = a->size;
+	double* impulse = build_gaussian (a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
+	if (nc == a->nc) setImpulse_fircore (a->p, impulse, 1);
+	else             setNc_fircore (a->p, a->nc, impulse);
 	_aligned_free (impulse);
 }
 
 void setSize_gaussian (GAUSSIAN a, int size)
 {
-	// NOTE:  'size' must be <= 'nc'
 	a->size = size;
 	setSize_fircore (a->p, a->size);
-	// recalc impulse because scale factor is a function of size
 	a->scale = a->gain / (double)(2 * a->size);
-	double* impulse = build_gaussian (&a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
-	setImpulse_fircore (a->p, impulse, 1);
+	int nc = a->nc;
+	a->nc = a->nc_default;
+	if (a->nc == 0) a->nc = calc_nc (a->bandwidth, a->nsigma, a->samplerate);
+	if (a->size > a->nc)  a->nc = a->size;
+	double* impulse = build_gaussian (a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
+	if (nc == a->nc) setImpulse_fircore (a->p, impulse, 1);
+	else             setNc_fircore (a->p, a->nc, impulse);
 	_aligned_free (impulse);
 }
 
 void setGain_gaussian (GAUSSIAN a, double gain)
 {
-	double* impulse;
 	a->gain = gain;
 	a->scale = a->gain / (double)(2 * a->size);
-	impulse = build_gaussian (&a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
+	double* impulse = build_gaussian (a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
 	setImpulse_fircore (a->p, impulse, 1);
 	_aligned_free (impulse);
 }
 
-void CalcGaussianFilter (GAUSSIAN a, double f_center, double bandwidth, double gain)
+static void CalcGaussianFilter (GAUSSIAN a, double f_center, double bandwidth, double gain)
 {
 	double* impulse;
+	a->bw_req = bandwidth;
+	bandwidth = gauss_bw (a->bw_req, a->nsigma, a->samplerate);
 	if ((a->f_center != f_center) || (a->bandwidth != bandwidth) || (a->gain != gain))
 	{
-		int nc = a->nc;
 		a->f_center = f_center;
 		a->bandwidth = bandwidth;
 		a->gain = gain;
 		a->scale = a->gain / (double)(2 * a->size);
-		if (a->nc_var) a->nc = 0;
-		impulse = build_gaussian (&a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
-		if (nc == a->nc)
-			setImpulse_fircore (a->p, impulse, 1);
-		else
-			setNc_fircore (a->p, a->nc, impulse);
+		int nc = a->nc;
+		a->nc = a->nc_default;
+		if (a->nc == 0) a->nc = calc_nc (a->bandwidth, a->nsigma, a->samplerate);
+		if (a->size > a->nc) a->nc = a->size;
+		impulse = build_gaussian (a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
+		if (nc == a->nc) setImpulse_fircore (a->p, impulse, 1);
+		else             setNc_fircore (a->p, a->nc, impulse);
 		_aligned_free (impulse);
 	}
 }
 
-/********************************************************************************************************
-*																										*
-*											RXA Properties												*
-*																										*
-********************************************************************************************************/
-
 PORT
 void SetRXAGaussianRun (int channel, int run)
 {
+	if (!unit_open (channel, 0)) return;
 	GAUSSIAN a = rxa[channel].gaussian.p;
 	EnterCriticalSection (&ch[channel].csDSP);
+	if (run && !a->run) flush_gaussian (a);
 	a->run = run;
 	LeaveCriticalSection (&ch[channel].csDSP);
 }
@@ -243,6 +259,9 @@ void SetRXAGaussianRun (int channel, int run)
 PORT
 void SetRXAGaussianFreqs (int channel, double f_center, double bandwidth)
 {
+	if (!unit_open (channel, 0)) return;
+	if (!is_finite (f_center) || !is_finite (bandwidth)) return;
+	if (!(bandwidth > 0.0)) return;
 	GAUSSIAN a = rxa[channel].gaussian.p;
 	EnterCriticalSection (&ch[channel].csDSP);
 	CalcGaussianFilter (a, f_center, bandwidth, a->gain);
@@ -252,25 +271,29 @@ void SetRXAGaussianFreqs (int channel, double f_center, double bandwidth)
 PORT
 void SetRXAGaussianGain (int channel, double gain)
 {
+	if (!unit_open (channel, 0)) return;
+	if (!is_finite (gain)) return;
 	GAUSSIAN a = rxa[channel].gaussian.p;
 	EnterCriticalSection (&ch[channel].csDSP);
-	CalcGaussianFilter (a, a->f_center, a->bandwidth, gain);
+	CalcGaussianFilter (a, a->f_center, a->bw_req, gain);
 	LeaveCriticalSection (&ch[channel].csDSP);
 }
 
 PORT
 void SetRXAGaussianNC (int channel, int nc)
 {
-	// NOTE:  'nc' must be >= 'size'
+	if (!unit_open (channel, 0)) return;
 	double* impulse;
+	if (nc < 0 || nc > GAUSS_NC_MAX || (nc != 0 && !is_pow2 (nc))) return;
 	GAUSSIAN a = rxa[channel].gaussian.p;
 	EnterCriticalSection (&ch[channel].csDSP);
-	if (nc != a->nc)
+	if (nc != a->nc || nc == 0)
 	{
 		a->nc = nc;
-		if (a->nc == 0) a->nc_var = 1;
-		else            a->nc_var = 0;
-		impulse = build_gaussian (&a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
+		a->nc_default = a->nc;
+		if (a->nc == 0) a->nc = calc_nc (a->bandwidth, a->nsigma, a->samplerate);
+		if (a->size > a->nc) a->nc = a->size;
+		impulse = build_gaussian (a->nc, (double)a->samplerate, a->f_center, a->bandwidth, a->scale, a->nsigma);
 		setNc_fircore (a->p, a->nc, impulse);
 		_aligned_free (impulse);
 	}

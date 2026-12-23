@@ -48,49 +48,93 @@ namespace Thetis
         #region WDSP method definitions
 
         [DllImport("wdsp.dll", EntryPoint = "OpenChannel", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void OpenChannel(int channel, int in_size, int dsp_size, int input_samplerate, int dsp_rate, int output_samplerate, int type, int state, double tdelayup, double tslewup, double tdelaydown, double tslewdown, int bfo);
+        public static extern int OpenChannel(int channel, int in_size, int dsp_size, int input_samplerate, int dsp_rate, int output_samplerate, int type, int state, double tdelayup, double tslewup, double tdelaydown, double tslewdown, int bfo);
 
         [DllImport("wdsp.dll", EntryPoint = "CloseChannel", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void CloseChannel(int channel);
+        public static extern int CloseChannel(int channel);
 
         [DllImport("wdsp.dll", EntryPoint = "SetInputBuffsize", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetInputBuffsize(int channel, int in_size);
+        public static extern int SetInputBuffsize(int channel, int in_size);
 
-        [DllImport("wdsp.dll", EntryPoint = "SetDSPBuffsize", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetDSPBuffsize(int channel, int dsp_size);
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int CMSetDSP(int channel, int size, int rate);
+
+        public static bool SetDSPBuffsize(int channel, int size)
+        {
+            int rc = CMSetDSP(channel, size, 0);
+            // MW0LGE(ai)
+            if (rc < 0) Audio.console?.DspWarning(cmaster.CMChannelStatus() < 0 ?
+                $"WDSP recovery failed. Channel {channel} remains off." :
+                $"WDSP channel {channel} rejected DSP size {size} ({rc}).");
+            return rc >= 0;
+        }
 
         [DllImport("wdsp.dll", EntryPoint = "SetInputSamplerate", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetInputSamplerate(int channel, int rate);
+        public static extern int SetInputSamplerate(int channel, int rate);
 
-        [DllImport("wdsp.dll", EntryPoint = "SetDSPSamplerate", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetDSPSamplerate(int channel, int rate);
+        public static void SetDSPSamplerate(int channel, int rate)
+        {
+            int rc = CMSetDSP(channel, 0, rate);
+            if (rc < 0) throw new InvalidOperationException(cmaster.CMChannelStatus() < 0 ?
+                $"WDSP recovery failed. Channel {channel} remains off." :
+                $"WDSP channel {channel} rejected {rate} Hz ({rc})");
+        }
 
         [DllImport("wdsp.dll", EntryPoint = "SetOutputSamplerate", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetOutputSamplerate(int channel, int rate);
+        public static extern int SetOutputSamplerate(int channel, int rate);
 
         [DllImport("wdsp.dll", EntryPoint = "SetAllRates", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetAllRates(int channel, int in_rate, int dsp_rate, int out_rate);
+        public static extern int SetAllRates(int channel, int in_rate, int dsp_rate, int out_rate);
 
-        [DllImport("wdsp.dll", EntryPoint = "SetChannelState", CallingConvention = CallingConvention.Cdecl)]
-        public static extern int SetChannelState(int channel, int state, int dmode);
+        [DllImport("ChannelMaster.dll", EntryPoint = "CMSetChannelState", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int CMSetChannelState(int channel, int state, int dmode);
+
+        // MW0LGE(ai) 0 and 1 are valid previous states.
+        public static int SetChannelState(int channel, int state, int dmode)
+        {
+            int previous = CMSetChannelState(channel, state, dmode);
+            if (previous < 0)
+            {
+                string message = $"WDSP channel {channel} failed to turn {(state == 1 ? "on" : "off")} ({previous}).";
+                if (Audio.console != null) Audio.console.DspWarning(message);
+                else System.Diagnostics.Trace.TraceWarning(message);
+            }
+            return previous;
+        }
 
         [DllImport("wdsp.dll", EntryPoint = "SetChannelTDelayUp", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetChannelTDelayUp(int channel, double time);
+        public static extern int SetChannelTDelayUp(int channel, double time);
 
         [DllImport("wdsp.dll", EntryPoint = "SetChannelTSlewUp", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetChannelTSlewUp(int channel, double time);
+        public static extern int SetChannelTSlewUp(int channel, double time);
 
         [DllImport("wdsp.dll", EntryPoint = "SetChannelTDelayDown", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetChannelTDelayDown(int channel, double time);
+        public static extern int SetChannelTDelayDown(int channel, double time);
 
         [DllImport("wdsp.dll", EntryPoint = "SetChannelTSlewDown", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetChannelTSlewDown(int channel, double time);
+        public static extern int SetChannelTSlewDown(int channel, double time);
 
         [DllImport("wdsp.dll", EntryPoint = "SetTXAuSlewTime", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetTXAuSlewTime(int channel, double time);
 
         [DllImport("wdsp.dll", EntryPoint = "SetRXAMode", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXAMode(int channel, DSPMode mode);
+        private static extern void SetRXAModeNative(int channel, int mode);
+
+        // MW0LGE(ai) Mode 12 means WBFM on receive and AM_LSB on transmit.
+        public static void SetRXAMode(int channel, DSPMode mode, bool broadcast = false)
+        {
+            int receiveMode = mode == DSPMode.AM_LSB || mode == DSPMode.AM_USB ? (int)DSPMode.AM : (int)mode;
+            SetRXAModeNative(channel, broadcast && mode == DSPMode.FM ? 12 : receiveMode);
+        }
+
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetRXAWBFMdmph(int channel, int run, int continent);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetRXAWBFMSQThreshold(int channel, double threshold);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern double GetRXAWBFMSignalQuality(int channel);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern int GetRXAWBFMStereoIndicator(int channel);
 
         [DllImport("wdsp.dll", EntryPoint = "SetTXAMode", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetTXAMode(int channel, DSPMode mode);
@@ -224,8 +268,6 @@ namespace Thetis
         [DllImport("wdsp.dll", EntryPoint = "SetRXACBLRun", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetRXACBLRun(int channel, bool run);
 
-        [DllImport("wdsp.dll", EntryPoint = "SetRXACBLPosition", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXACBLPosition(int channel, int position); //0=before AGC, 1=after
         
 
         [DllImport("wdsp.dll", EntryPoint = "SetTXACFIRRun", CallingConvention = CallingConvention.Cdecl)]
@@ -243,45 +285,56 @@ namespace Thetis
         [DllImport("wdsp.dll", EntryPoint = "SetRXAEMNRRun", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetRXAEMNRRun(int channel, int run);
 
-        // rnnoise
-        [DllImport("wdsp.dll", EntryPoint = "SetRXARNNRRun", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXARNNRRun(int channel, int run);
+        // MW0LGE(ai) WDSP 2.2.0
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetRXANNRRun(int channel, int run);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern int SetRXANNRModel(int channel, int slot);
 
-        [DllImport("wdsp.dll", EntryPoint = "SetRXARNNRPosition", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXARNNRPosition(int channel, int position);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern int GetRXANNRModel(int channel);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetRXANNRMaskFloor(int channel, double floor);
+        // MW0LGE(ai) WDSP 2.2.0 EQ endpoint behaviour.
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetRXAEQCtfmode(int channel, int mode);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetTXAEQCtfmode(int channel, int mode);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetRXAEQCurve(int channel, int degree, int weighted, int knots);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetRXAEQWeights(int channel, int count, double* weights);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void GetRXAEQDraw(int channel, [Out] double[] x, [Out] double[] y);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetTXAEQCurve(int channel, int degree, int weighted, int knots);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetTXAEQWeights(int channel, int count, double* weights);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void GetTXAEQDraw(int channel, [Out] double[] x, [Out] double[] y);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetTXACFCOMPCompCurve(int channel, int degree, int weighted, int knots);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetTXACFCOMPCompWeights(int channel, int count, double* weights);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void GetTXACFCOMPCompDraw(int channel, [Out] double[] x, [Out] double[] y);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetTXACFCOMPPeqCurve(int channel, int degree, int weighted, int knots);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetTXACFCOMPPeqWeights(int channel, int count, double* weights);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void GetTXACFCOMPPeqDraw(int channel, [Out] double[] x, [Out] double[] y);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern int SetTXACFCOMPFFTSize(int channel, int size);
 
-        [DllImport("wdsp.dll", EntryPoint = "RNNRloadModel", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void RNNRloadModel(string file_path);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetRXARNNRUseDefaultGain", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXARNNRUseDefaultGain(int channel, int use_default_gain);
-        //
-
-        //libspecbleach
-        [DllImport("wdsp.dll", EntryPoint = "SetRXASBNRRun", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXASBNRRun(int channel, int run);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetRXASBNRPosition", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXASBNRPosition(int channel, int position);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetRXASBNRreductionAmount", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXASBNRreductionAmount(int channel, float amount);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetRXASBNRsmoothingFactor", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXASBNRsmoothingFactor(int channel, float factor);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetRXASBNRwhiteningFactor", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXASBNRwhiteningFactor(int channel, float factor);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetRXASBNRnoiseRescale", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXASBNRnoiseRescale(int channel, float factor);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetRXASBNRpostFilterThreshold", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXASBNRpostFilterThreshold(int channel, float threshold);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetRXASBNRnoiseScalingType", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXASBNRnoiseScalingType(int channel, int noise_scaling_type);        
-        //
+        public static string VersionString
+        {
+            get
+            {
+                int v = GetWDSPVersion();
+                return $"{v / 100}.{v / 10 % 10}.{v % 10}";
+            }
+        }
 
         [DllImport("wdsp.dll", EntryPoint = "SetRXAEMNRPosition", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetRXAEMNRPosition(int channel, int position);
@@ -452,6 +505,10 @@ namespace Thetis
 
         [DllImport("wdsp.dll", EntryPoint = "WDSPwisdom", CallingConvention = CallingConvention.Cdecl)]
         public static extern int WDSPwisdom(string directory);
+        // MW0LGE(ai) WDSP owns this string.
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr wisdom_get_status();
+        public static string WisdomStatus => Marshal.PtrToStringAnsi(wisdom_get_status());
 
         [DllImport("wdsp.dll", EntryPoint = "SetRXAPreGenRun", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetRXAPreGenRun(int channel, int run);
@@ -598,6 +655,9 @@ namespace Thetis
         [DllImport("wdsp.dll", EntryPoint = "GetWDSPVersion", CallingConvention = CallingConvention.Cdecl)]
         public static extern int GetWDSPVersion();
 
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern int GetWDSPBuildInfo(System.Text.StringBuilder info, int size);
+
         // diversity
 
         [DllImport("wdsp.dll", EntryPoint = "create_divEXT", CallingConvention = CallingConvention.Cdecl)]
@@ -618,6 +678,52 @@ namespace Thetis
         [DllImport("wdsp.dll", EntryPoint = "SetEXTDIVRotate", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetEXTDIVRotate(int id, int nr, double* Irotate, double* Qrotate);
 
+        // MW0LGE(ai) WDSP 2.2.0 diversity auto-null
+        [DllImport("wdsp.dll", EntryPoint = "SetEXTDIVAutoNull", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetEXTDIVAutoNull(int id, int anull_id);
+
+        [DllImport("wdsp.dll", EntryPoint = "create_anullEXT", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void create_anullEXT(int id, int run, int nr, int reference, int rate);
+
+        [DllImport("wdsp.dll", EntryPoint = "destroy_anullEXT", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void destroy_anullEXT(int id);
+
+        [DllImport("wdsp.dll", EntryPoint = "flush_anullEXT", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void flush_anullEXT(int id);
+
+        [DllImport("wdsp.dll", EntryPoint = "SetEXTANULLRun", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetEXTANULLRun(int id, int run);
+
+        [DllImport("wdsp.dll", EntryPoint = "SetEXTANULLNr", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetEXTANULLNr(int id, int nr, int reference);
+
+        [DllImport("wdsp.dll", EntryPoint = "SetEXTANULLSamplerate", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetEXTANULLSamplerate(int id, int rate);
+
+        [DllImport("wdsp.dll", EntryPoint = "SetEXTANULLPassband", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetEXTANULLPassband(int id, double low, double high);
+
+        [DllImport("wdsp.dll", EntryPoint = "SetEXTANULLShift", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetEXTANULLShift(int id, double shift);
+
+        [DllImport("wdsp.dll", EntryPoint = "SetEXTANULLNNRModel", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetEXTANULLNNRModel(int id, int slot);
+
+        [DllImport("wdsp.dll", EntryPoint = "SetEXTANULLMode", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetEXTANULLMode(int id, int mode);
+
+        [DllImport("wdsp.dll", EntryPoint = "SetEXTANULLAcquire", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetEXTANULLAcquire(int id);
+
+        [DllImport("wdsp.dll", EntryPoint = "SetEXTANULLHold", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetEXTANULLHold(int id, int hold);
+
+        [DllImport("wdsp.dll", EntryPoint = "GetEXTANULLInfo", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void GetEXTANULLInfo(int id, [Out] double[] info);
+
+        [DllImport("wdsp.dll", EntryPoint = "GetEXTANULLSearchInfo", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void GetEXTANULLSearchInfo(int id, [Out] double[] info);
+
         // eer
 
         [DllImport("wdsp.dll", EntryPoint = "create_eerEXT", CallingConvention = CallingConvention.Cdecl)]
@@ -626,8 +732,6 @@ namespace Thetis
         [DllImport("wdsp.dll", EntryPoint = "destroy_eerEXT", CallingConvention = CallingConvention.Cdecl)]
         public static extern void destroy_eerEXT(int id);
 
-        [DllImport("wdsp.dll", EntryPoint = "xeerEXTF", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void xeerEXTF(int id, float* inI, float* inQ, float* outI, float* outQ, float* outM);
 
         [DllImport("ChannelMaster.dll", EntryPoint = "SetEERRun", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetEERRun(int id, bool run);
@@ -746,17 +850,17 @@ namespace Thetis
         public static extern void TXASetMP(int channel, bool mp);
 
         [DllImport("wdsp.dll", EntryPoint = "RXASetNC", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void RXASetNC(int channel, int nc);
+        public static extern int RXASetNC(int channel, int nc);
 
         [DllImport("wdsp.dll", EntryPoint = "TXASetNC", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void TXASetNC(int channel, int nc);
+        public static extern int TXASetNC(int channel, int nc);
 
         // cfcomp
         [DllImport("wdsp.dll", EntryPoint = "SetTXACFCOMPRun", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetTXACFCOMPRun(int channel, int run);
 
         [DllImport("wdsp.dll", EntryPoint = "SetTXACFCOMPprofile", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetTXACFCOMPprofile(int channel, int nfreqs, double* F, double* G, double* E, double* Gq, double* Eq);
+        public static extern void SetTXACFCOMPprofile(int channel, int nfreqs, double* F, double* G, double* E);
 
         [DllImport("wdsp.dll", EntryPoint = "SetTXACFCOMPPosition", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetTXACFCOMPPosition(int channel, int pos);
@@ -783,17 +887,25 @@ namespace Thetis
         [DllImport("wdsp.dll", EntryPoint = "SetTXAPHROTReverse", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetTXAPHROTReverse(int channel, int reverse);
 
+        // MW0LGE(ai) Phase rotator optimisation and ALC
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetTXAPHROTAutoMode(int channel, int run);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetTXAPHROTAutoReset(int channel);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void GetTXAPHROTAsymmetry(int channel, out double inPos, out double inNeg, out double inRatio,
+            out double outPos, out double outNeg, out double outRatio, out double frequency, out double step);
+        [DllImport("wdsp.dll", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void SetTXAALCTruePeak(int channel, int run);
+
         // TXEQ
         [DllImport("wdsp.dll", EntryPoint = "SetTXAEQProfile", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetTXAEQProfile(int channel, int nfreqs, double* F, double* G, double* Q);
+        public static extern void SetTXAEQProfile(int channel, int nfreqs, double* F, double* G);
 
         // RXEQ
         [DllImport("wdsp.dll", EntryPoint = "SetRXAEQProfile", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetRXAEQProfile(int channel, int nfreqs, double* F, double* G, double* Q);
+        public static extern void SetRXAEQProfile(int channel, int nfreqs, double* F, double* G);
 
-        // GetTXACFCOMPGainAndMask
-        [DllImport("wdsp.dll", EntryPoint = "GetTXACFCOMPGainAndMask", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void GetTXACFCOMPGainAndMask(int channel, double* gain_values, double* mask_values, int* ready);
 
         // GetTXACFCOMPDisplayCompression
         [DllImport("wdsp.dll", EntryPoint = "GetTXACFCOMPDisplayCompression", CallingConvention = CallingConvention.Cdecl)]
@@ -814,7 +926,7 @@ namespace Thetis
 
         // filter characteristics utility
         [DllImport("wdsp.dll", EntryPoint = "create_bfcu", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void create_bfcu(int id, int min_size, int max_size, double rate, double corner, int points);
+        public static extern int create_bfcu(int id, int min_size, int max_size, double rate, double corner, int points);
 
         [DllImport("wdsp.dll", EntryPoint = "getFilterCorners", CallingConvention = CallingConvention.Cdecl)]
         public static extern void getFilterCorners(int id, int* lower_index, int* upper_index);
@@ -825,21 +937,6 @@ namespace Thetis
         [DllImport("wdsp.dll", EntryPoint = "destroy_bfcu", CallingConvention = CallingConvention.Cdecl)]
         public static extern void destroy_bfcu(int id);
 
-        // WDSP impulse cache - MW0LGE
-        [DllImport("wdsp.dll", EntryPoint = "save_impulse_cache", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void save_impulse_cache(string file);
-
-        [DllImport("wdsp.dll", EntryPoint = "read_impulse_cache", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void read_impulse_cache(string file);
-
-        [DllImport("wdsp.dll", EntryPoint = "use_impulse_cache", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void use_impulse_cache(int use);
-
-        [DllImport("wdsp.dll", EntryPoint = "init_impulse_cache", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void init_impulse_cache(int use);
-
-        [DllImport("wdsp.dll", EntryPoint = "destroy_impulse_cache", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void destroy_impulse_cache();
         //
 
         // WDSP peak display bin

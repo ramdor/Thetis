@@ -4679,9 +4679,7 @@ namespace Thetis
             const double KEEP_TIME = 0.1;
 
             // no spur elimination => only one spur_elim_fft and it's spectrum is not flipped
-            int[] flip = { 0 };
-            GCHandle handle = GCHandle.Alloc(flip, GCHandleType.Pinned);
-            IntPtr h_flip = handle.AddrOfPinnedObject();
+            int[] h_flip = { 0 }; // MW0LGE(ai) Pin only for SetAnalyzer.
 
             //compute multiplier for weighted averaging
             double avb = Math.Exp(-1.0 / (frame_rate * tau));

@@ -1,4 +1,5 @@
-﻿namespace Thetis
+﻿// MW0LGE(ai) WDSP 2.2.0
+namespace Thetis
 {
     partial class PSForm
     {
@@ -31,17 +32,11 @@
             this.components = new System.ComponentModel.Container();
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(PSForm));
             this.chkPSOnTop = new System.Windows.Forms.CheckBoxTS();
-            this.lblPSTint = new System.Windows.Forms.LabelTS();
             this.btnPSRestore = new System.Windows.Forms.ButtonTS();
             this.btnPSSave = new System.Windows.Forms.ButtonTS();
             this.btnPSAdvanced = new System.Windows.Forms.ButtonTS();
-            this.comboPSTint = new System.Windows.Forms.ComboBoxTS();
-            this.chkPSStbl = new System.Windows.Forms.CheckBoxTS();
-            this.chkPSMap = new System.Windows.Forms.CheckBoxTS();
-            this.chkPSPin = new System.Windows.Forms.CheckBoxTS();
             this.chkPSAutoAttenuate = new System.Windows.Forms.CheckBoxTS();
             this.btnPSAmpView = new System.Windows.Forms.ButtonTS();
-            this.chkPSRelaxPtol = new System.Windows.Forms.CheckBoxTS();
             this.btnPSTwoToneGen = new System.Windows.Forms.ButtonTS();
             this.labelTS8 = new System.Windows.Forms.LabelTS();
             this.lblPSInfoFB = new System.Windows.Forms.LabelTS();
@@ -51,12 +46,13 @@
             this.udPSMoxDelay = new System.Windows.Forms.NumericUpDownTS();
             this.labelTS2 = new System.Windows.Forms.LabelTS();
             this.udPSPhnum = new System.Windows.Forms.NumericUpDownTS();
+            this.lblPSAppliedDelay = new System.Windows.Forms.LabelTS(); // MW0LGE(ai)
             this.grpPSInfo = new System.Windows.Forms.GroupBoxTS();
             this.btnDefaultPeaks = new System.Windows.Forms.ButtonTS();
             this.checkLoopback = new System.Windows.Forms.CheckBoxTS();
             this.lblPSInfo5 = new System.Windows.Forms.LabelTS();
             this.labelTS13 = new System.Windows.Forms.LabelTS();
-            this.lblPSInfo13 = new System.Windows.Forms.LabelTS();
+            this.lblPSInfo7 = new System.Windows.Forms.LabelTS();
             this.labelTS11 = new System.Windows.Forms.LabelTS();
             this.lblPSInfo6 = new System.Windows.Forms.LabelTS();
             this.labelTS7 = new System.Windows.Forms.LabelTS();
@@ -105,16 +101,7 @@
             this.chkPSOnTop.UseVisualStyleBackColor = true;
             this.chkPSOnTop.CheckedChanged += new System.EventHandler(this.chkPSOnTop_CheckedChanged);
             // 
-            // lblPSTint
             // 
-            this.lblPSTint.AutoSize = true;
-            this.lblPSTint.ForeColor = System.Drawing.Color.White;
-            this.lblPSTint.Image = null;
-            this.lblPSTint.Location = new System.Drawing.Point(431, 130);
-            this.lblPSTint.Name = "lblPSTint";
-            this.lblPSTint.Size = new System.Drawing.Size(54, 13);
-            this.lblPSTint.TabIndex = 47;
-            this.lblPSTint.Text = "TINT (dB)";
             // 
             // btnPSRestore
             // 
@@ -157,70 +144,6 @@
             this.btnPSAdvanced.UseVisualStyleBackColor = false;
             this.btnPSAdvanced.Click += new System.EventHandler(this.btnPSAdvanced_Click);
             // 
-            // comboPSTint
-            // 
-            this.comboPSTint.ForeColor = System.Drawing.Color.Black;
-            this.comboPSTint.FormattingEnabled = true;
-            this.comboPSTint.Items.AddRange(new object[] {
-            "0.5",
-            "1.1",
-            "2.5"});
-            this.comboPSTint.Location = new System.Drawing.Point(490, 126);
-            this.comboPSTint.Name = "comboPSTint";
-            this.comboPSTint.Size = new System.Drawing.Size(57, 21);
-            this.comboPSTint.TabIndex = 45;
-            this.comboPSTint.Text = "0.5";
-            this.toolTip1.SetToolTip(this.comboPSTint, "FOR EXPERIMENTATION. – LEAVE AT 0.5dB.");
-            this.comboPSTint.SelectedIndexChanged += new System.EventHandler(this.comboPSTint_SelectedIndexChanged);
-            // 
-            // chkPSStbl
-            // 
-            this.chkPSStbl.AutoSize = true;
-            this.chkPSStbl.ForeColor = System.Drawing.SystemColors.HighlightText;
-            this.chkPSStbl.Image = null;
-            this.chkPSStbl.Location = new System.Drawing.Point(434, 108);
-            this.chkPSStbl.Name = "chkPSStbl";
-            this.chkPSStbl.Size = new System.Drawing.Size(53, 17);
-            this.chkPSStbl.TabIndex = 44;
-            this.chkPSStbl.Text = "STBL";
-            this.toolTip1.SetToolTip(this.chkPSStbl, "Averages multiple collections of calibration samples.");
-            this.chkPSStbl.UseVisualStyleBackColor = true;
-            this.chkPSStbl.CheckedChanged += new System.EventHandler(this.chkPSStbl_CheckedChanged);
-            // 
-            // chkPSMap
-            // 
-            this.chkPSMap.AutoSize = true;
-            this.chkPSMap.Checked = true;
-            this.chkPSMap.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.chkPSMap.ForeColor = System.Drawing.SystemColors.HighlightText;
-            this.chkPSMap.Image = null;
-            this.chkPSMap.Location = new System.Drawing.Point(434, 85);
-            this.chkPSMap.Name = "chkPSMap";
-            this.chkPSMap.Size = new System.Drawing.Size(49, 17);
-            this.chkPSMap.TabIndex = 43;
-            this.chkPSMap.Text = "MAP";
-            this.toolTip1.SetToolTip(this.chkPSMap, "Optimally re-map the sample collection intervals based upon amplifier characteris" +
-        "tic.  (Recommended)");
-            this.chkPSMap.UseVisualStyleBackColor = true;
-            this.chkPSMap.CheckedChanged += new System.EventHandler(this.chkPSMap_CheckedChanged);
-            // 
-            // chkPSPin
-            // 
-            this.chkPSPin.AutoSize = true;
-            this.chkPSPin.Checked = true;
-            this.chkPSPin.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.chkPSPin.ForeColor = System.Drawing.SystemColors.HighlightText;
-            this.chkPSPin.Image = null;
-            this.chkPSPin.Location = new System.Drawing.Point(434, 62);
-            this.chkPSPin.Name = "chkPSPin";
-            this.chkPSPin.Size = new System.Drawing.Size(44, 17);
-            this.chkPSPin.TabIndex = 42;
-            this.chkPSPin.Text = "PIN";
-            this.toolTip1.SetToolTip(this.chkPSPin, "Manually ‘pin’ the upper-end of the gain curve; compensates for overshoots, etc. " +
-        "(Recommended)");
-            this.chkPSPin.UseVisualStyleBackColor = true;
-            this.chkPSPin.CheckedChanged += new System.EventHandler(this.chkPSPin_CheckedChanged);
-            // 
             // chkPSAutoAttenuate
             // 
             this.chkPSAutoAttenuate.AutoSize = true;
@@ -251,21 +174,6 @@
             this.btnPSAmpView.Text = "AmpView";
             this.btnPSAmpView.UseVisualStyleBackColor = false;
             this.btnPSAmpView.Click += new System.EventHandler(this.btnPSAmpView_Click);
-            // 
-            // chkPSRelaxPtol
-            // 
-            this.chkPSRelaxPtol.AutoSize = true;
-            this.chkPSRelaxPtol.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.chkPSRelaxPtol.ForeColor = System.Drawing.SystemColors.HighlightText;
-            this.chkPSRelaxPtol.Image = null;
-            this.chkPSRelaxPtol.Location = new System.Drawing.Point(208, 85);
-            this.chkPSRelaxPtol.Name = "chkPSRelaxPtol";
-            this.chkPSRelaxPtol.Size = new System.Drawing.Size(104, 17);
-            this.chkPSRelaxPtol.TabIndex = 39;
-            this.chkPSRelaxPtol.Text = "Relax Tolerance";
-            this.toolTip1.SetToolTip(this.chkPSRelaxPtol, "Allow for more dynamic variation in feedback; e.g., for memory-effects");
-            this.chkPSRelaxPtol.UseVisualStyleBackColor = true;
-            this.chkPSRelaxPtol.CheckedChanged += new System.EventHandler(this.chkPSRelaxPtol_CheckedChanged);
             // 
             // btnPSTwoToneGen
             // 
@@ -402,16 +310,20 @@
             0,
             0});
             this.udPSPhnum.Name = "udPSPhnum";
-            this.udPSPhnum.Size = new System.Drawing.Size(80, 20);
+            this.udPSPhnum.Size = new System.Drawing.Size(98, 20);
             this.udPSPhnum.TabIndex = 25;
             this.udPSPhnum.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udPSPhnum, "Compensation delay for the analog PA chain");
+            this.toolTip1.SetToolTip(this.udPSPhnum, "Positive delays TX. Negative delays feedback. WDSP rounds to the nearest supported delay.");
             this.udPSPhnum.Value = new decimal(new int[] {
             150,
             0,
             0,
             0});
             this.udPSPhnum.ValueChanged += new System.EventHandler(this.udPSPhnum_ValueChanged);
+            this.lblPSAppliedDelay.AutoSize = true;
+            this.lblPSAppliedDelay.ForeColor = System.Drawing.Color.White;
+            this.lblPSAppliedDelay.Location = new System.Drawing.Point(208, 128);
+            this.lblPSAppliedDelay.Name = "lblPSAppliedDelay";
             // 
             // grpPSInfo
             // 
@@ -419,7 +331,7 @@
             this.grpPSInfo.Controls.Add(this.checkLoopback);
             this.grpPSInfo.Controls.Add(this.lblPSInfo5);
             this.grpPSInfo.Controls.Add(this.labelTS13);
-            this.grpPSInfo.Controls.Add(this.lblPSInfo13);
+            this.grpPSInfo.Controls.Add(this.lblPSInfo7);
             this.grpPSInfo.Controls.Add(this.labelTS11);
             this.grpPSInfo.Controls.Add(this.lblPSInfo6);
             this.grpPSInfo.Controls.Add(this.labelTS7);
@@ -502,18 +414,18 @@
             this.labelTS13.Text = "cor.cnt";
             this.toolTip1.SetToolTip(this.labelTS13, "Indicator:  cumulative number of new correction solutions.");
             // 
-            // lblPSInfo13
+            // lblPSInfo7
             // 
-            this.lblPSInfo13.AutoSize = true;
-            this.lblPSInfo13.BackColor = System.Drawing.Color.Bisque;
-            this.lblPSInfo13.BorderStyle = System.Windows.Forms.BorderStyle.Fixed3D;
-            this.lblPSInfo13.ForeColor = System.Drawing.Color.Black;
-            this.lblPSInfo13.Image = null;
-            this.lblPSInfo13.Location = new System.Drawing.Point(194, 48);
-            this.lblPSInfo13.Name = "lblPSInfo13";
-            this.lblPSInfo13.Size = new System.Drawing.Size(2, 15);
-            this.lblPSInfo13.TabIndex = 19;
-            this.toolTip1.SetToolTip(this.lblPSInfo13, "Indicator:  number of rejected sample sets (Normal <= 2)");
+            this.lblPSInfo7.AutoSize = true;
+            this.lblPSInfo7.BackColor = System.Drawing.Color.Bisque;
+            this.lblPSInfo7.BorderStyle = System.Windows.Forms.BorderStyle.Fixed3D;
+            this.lblPSInfo7.ForeColor = System.Drawing.Color.Black;
+            this.lblPSInfo7.Image = null;
+            this.lblPSInfo7.Location = new System.Drawing.Point(194, 48);
+            this.lblPSInfo7.Name = "lblPSInfo7";
+            this.lblPSInfo7.Size = new System.Drawing.Size(2, 15);
+            this.lblPSInfo7.TabIndex = 19;
+            this.toolTip1.SetToolTip(this.lblPSInfo7, "Calibration attempts");
             // 
             // labelTS11
             // 
@@ -523,8 +435,8 @@
             this.labelTS11.Name = "labelTS11";
             this.labelTS11.Size = new System.Drawing.Size(37, 13);
             this.labelTS11.TabIndex = 18;
-            this.labelTS11.Text = "dg.cnt";
-            this.toolTip1.SetToolTip(this.labelTS11, "Indicator:  number of rejected sample sets (Normal <= 2)");
+            this.labelTS11.Text = "Attempts";
+            this.toolTip1.SetToolTip(this.labelTS11, "Calibration attempts");
             // 
             // lblPSInfo6
             // 
@@ -867,17 +779,11 @@
             this.Controls.Add(this.chkAdvancedViewHidden);
             this.Controls.Add(this.chkQuickAttenuate);
             this.Controls.Add(this.chkPSOnTop);
-            this.Controls.Add(this.lblPSTint);
             this.Controls.Add(this.btnPSRestore);
             this.Controls.Add(this.btnPSSave);
             this.Controls.Add(this.btnPSAdvanced);
-            this.Controls.Add(this.comboPSTint);
-            this.Controls.Add(this.chkPSStbl);
-            this.Controls.Add(this.chkPSMap);
-            this.Controls.Add(this.chkPSPin);
             this.Controls.Add(this.chkPSAutoAttenuate);
             this.Controls.Add(this.btnPSAmpView);
-            this.Controls.Add(this.chkPSRelaxPtol);
             this.Controls.Add(this.btnPSTwoToneGen);
             this.Controls.Add(this.labelTS8);
             this.Controls.Add(this.lblPSInfoFB);
@@ -887,6 +793,7 @@
             this.Controls.Add(this.udPSMoxDelay);
             this.Controls.Add(this.labelTS2);
             this.Controls.Add(this.udPSPhnum);
+            this.Controls.Add(this.lblPSAppliedDelay);
             this.Controls.Add(this.grpPSInfo);
             this.Controls.Add(this.btnPSReset);
             this.Controls.Add(this.btnPSCalibrate);
@@ -895,7 +802,7 @@
             this.ForeColor = System.Drawing.SystemColors.ControlText;
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.Name = "PSForm";
-            this.Text = "PureSignal 2.0";
+            this.Text = "PureSignal 3.0";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.PSForm_Closing);
             this.Load += new System.EventHandler(this.PSForm_Load);
             ((System.ComponentModel.ISupportInitialize)(this.udPSMoxDelay)).EndInit();
@@ -928,6 +835,7 @@
         private System.Windows.Forms.NumericUpDownTS udPSCalWait;
         private System.Windows.Forms.LabelTS labelTS2;
         private System.Windows.Forms.NumericUpDownTS udPSPhnum;
+        private System.Windows.Forms.LabelTS lblPSAppliedDelay;
         private System.Windows.Forms.LabelTS labelTS4;
         private System.Windows.Forms.NumericUpDownTS udPSMoxDelay;
         private System.Windows.Forms.ButtonTS btnPSSave;
@@ -943,22 +851,16 @@
         private System.Windows.Forms.TextBoxTS txtPSpeak;
         private System.Windows.Forms.TextBoxTS GetPSpeak;
         private System.Windows.Forms.LabelTS labelTS3;
-        private System.Windows.Forms.CheckBoxTS chkPSRelaxPtol;
         private System.Windows.Forms.ButtonTS btnPSAmpView;
         private System.Windows.Forms.CheckBoxTS chkPSAutoAttenuate;
         private System.Windows.Forms.LabelTS lblPSInfo5;
         private System.Windows.Forms.LabelTS labelTS13;
-        private System.Windows.Forms.LabelTS lblPSInfo13;
+        private System.Windows.Forms.LabelTS lblPSInfo7;
         private System.Windows.Forms.LabelTS labelTS11;
         private System.Windows.Forms.LabelTS lblPSInfo6;
         private System.Windows.Forms.LabelTS labelTS7;
         private System.Windows.Forms.CheckBoxTS checkLoopback;
-        private System.Windows.Forms.CheckBoxTS chkPSPin;
-        private System.Windows.Forms.CheckBoxTS chkPSMap;
-        private System.Windows.Forms.CheckBoxTS chkPSStbl;
-        private System.Windows.Forms.ComboBoxTS comboPSTint;
         private System.Windows.Forms.ButtonTS btnPSAdvanced;
-        private System.Windows.Forms.LabelTS lblPSTint;
         private System.Windows.Forms.CheckBoxTS chkPSOnTop;
         private System.Windows.Forms.CheckBoxTS chkQuickAttenuate;
         private System.Windows.Forms.ButtonTS btnDefaultPeaks;

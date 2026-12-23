@@ -1,4 +1,5 @@
-﻿namespace Thetis
+﻿// MW0LGE(ai) WDSP 2.2.0
+namespace Thetis
 {
     using System.Windows.Forms;
 
@@ -755,7 +756,6 @@
             this.NRToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.NR2ToolStripMenuItem1 = new System.Windows.Forms.ToolStripMenuItem();
             this.NR3ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.NR4ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.ANFToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.NBToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.NB2ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -841,7 +841,6 @@
             this.nR2ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.NR2StripMenuItem2 = new System.Windows.Forms.ToolStripMenuItem();
             this.NR3ToolStripMenuItem_rx2 = new System.Windows.Forms.ToolStripMenuItem();
-            this.NR4ToolStripMenuItem_rx2 = new System.Windows.Forms.ToolStripMenuItem();
             this.aNF2ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.nB2ToolStripMenuItem1 = new System.Windows.Forms.ToolStripMenuItem();
             this.nBRX2ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -4240,7 +4239,6 @@
             this.NRToolStripMenuItem,
             this.NR2ToolStripMenuItem1,
             this.NR3ToolStripMenuItem,
-            this.NR4ToolStripMenuItem,
             this.ANFToolStripMenuItem,
             this.NBToolStripMenuItem,
             this.NB2ToolStripMenuItem,
@@ -4271,12 +4269,6 @@
             this.NR3ToolStripMenuItem.Name = "NR3ToolStripMenuItem";
             resources.ApplyResources(this.NR3ToolStripMenuItem, "NR3ToolStripMenuItem");
             this.NR3ToolStripMenuItem.Click += new System.EventHandler(this.mnuDSP_Click);
-            // 
-            // NR4ToolStripMenuItem
-            // 
-            this.NR4ToolStripMenuItem.Name = "NR4ToolStripMenuItem";
-            resources.ApplyResources(this.NR4ToolStripMenuItem, "NR4ToolStripMenuItem");
-            this.NR4ToolStripMenuItem.Click += new System.EventHandler(this.mnuDSP_Click);
             // 
             // ANFToolStripMenuItem
             // 
@@ -4848,7 +4840,6 @@
             this.nR2ToolStripMenuItem,
             this.NR2StripMenuItem2,
             this.NR3ToolStripMenuItem_rx2,
-            this.NR4ToolStripMenuItem_rx2,
             this.aNF2ToolStripMenuItem,
             this.nB2ToolStripMenuItem1,
             this.nBRX2ToolStripMenuItem,
@@ -4876,12 +4867,6 @@
             this.NR3ToolStripMenuItem_rx2.Name = "NR3ToolStripMenuItem_rx2";
             resources.ApplyResources(this.NR3ToolStripMenuItem_rx2, "NR3ToolStripMenuItem_rx2");
             this.NR3ToolStripMenuItem_rx2.Click += new System.EventHandler(this.mnuDSPRX2_Click);
-            // 
-            // NR4ToolStripMenuItem_rx2
-            // 
-            this.NR4ToolStripMenuItem_rx2.Name = "NR4ToolStripMenuItem_rx2";
-            resources.ApplyResources(this.NR4ToolStripMenuItem_rx2, "NR4ToolStripMenuItem_rx2");
-            this.NR4ToolStripMenuItem_rx2.Click += new System.EventHandler(this.mnuDSPRX2_Click);
             // 
             // aNF2ToolStripMenuItem
             // 
@@ -7917,9 +7902,7 @@
         private PictureBox pbAutoAttWarningRX2;
         private Panel pnlDisplay;
         private ToolStripMenuItem NR3ToolStripMenuItem;
-        private ToolStripMenuItem NR4ToolStripMenuItem;
         private ToolStripMenuItem NR3ToolStripMenuItem_rx2;
-        private ToolStripMenuItem NR4ToolStripMenuItem_rx2;
         private ButtonTS btnAPF_type;
         private ToolStripStatusLabel toolStripStatusLabel_PAstatus;
         private ToolStripStatusLabel toolStripStatus_PAspacer;

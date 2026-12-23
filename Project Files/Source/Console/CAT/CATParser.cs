@@ -28,6 +28,7 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Diagnostics;
 
+// MW0LGE(ai) WDSP 2.2.0
 namespace Thetis
 {
 	/// <summary>
@@ -1001,12 +1002,6 @@ namespace Thetis
                     break;
                 case "ZZNF":
                     rtncmd = cmdlist.ZZNF(suffix);
-                    break;
-                case "ZZNG":
-                    rtncmd = cmdlist.ZZNG(suffix);
-                    break;
-                case "ZZNH":
-                    rtncmd = cmdlist.ZZNH(suffix);
                     break;
                 //
                 case "ZZNL":

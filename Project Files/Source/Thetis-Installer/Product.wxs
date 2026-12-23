@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- MW0LGE(ai) WDSP 2.2.0 -->
 <!-- Full version number to display -->
 <?define VersionNumber="!(bind.FileVersion.ThetisEXE)" ?>
 <?define NetFx480MinRelease = 528040 ?>
@@ -264,6 +265,10 @@
       </Component>
 
       <Component Guid="*">
+        <File Id="wdspCalculus" Source="$(var.FilesPath)calculus" KeyPath="yes" />
+      </Component>
+
+      <Component Guid="*">
         <File Id="LibFFTW33DLL"
               Source="$(var.FilesPath)libfftw3-3.dll"
               KeyPath="yes"
@@ -276,29 +281,8 @@
               />
 		</Component>
 
-		<Component Guid="*">
-			<File Id="rnnoiseDLL"
-				  Source="$(var.FilesPath)rnnoise.dll"
-				  KeyPath="yes"
-				  Checksum="yes"
-              />
-		</Component>
 
-		<Component Guid="*">
-			<File Id="rnnoise_avx2DLL"
-				  Source="$(var.FilesPath)rnnoise_avx2.dll"
-				  KeyPath="yes"
-				  Checksum="yes"
-              />
-		</Component>
-		
-		<Component Guid="*">
-			<File Id="specbleachDLL"
-				  Source="$(var.FilesPath)specbleach.dll"
-				  KeyPath="yes"
-				  Checksum="yes"
-              />
-		</Component>
+
 
       <Component Guid="*">
         <File Id="PA19DLL"
@@ -340,22 +324,6 @@
       </Component>
         -->
 
-		<!-- rnnoise weights model binary files -->
-		<Component Guid="*">
-			<File Id="rnnoise_weights_small.bin"
-				  Source="$(var.FilesPath)rnnoise_weights_small.bin"
-				  KeyPath="yes"
-				  Checksum="yes"
-              />
-		</Component>
-		<Component Guid="*">
-			<File Id="rnnoise_weights_large.bin"
-				  Source="$(var.FilesPath)rnnoise_weights_large.bin"
-				  KeyPath="yes"
-				  Checksum="yes"
-              />
-		</Component>
-		
       <Component Guid="*">
         <File Id="Midi2CatDLL"
               Source="$(var.FilesPath)Midi2Cat.dll"

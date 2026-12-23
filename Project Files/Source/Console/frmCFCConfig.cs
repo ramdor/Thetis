@@ -48,21 +48,19 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
+// MW0LGE(ai) WDSP 2.2.0
 namespace Thetis
 {
     public partial class frmCFCConfig : Form
     {
-        private int _selected_index_eq;
-        private int _selected_index_comp;
-
-        private System.Threading.Timer _timer;
-        private bool _busy;
+        private Timer _timer;
+        private bool loadingProfile;
+        private string originalProfile, baselineProfile;
 
         private double[] _CFCCompValues;
         private double[] _cfc_data;
 
         private bool _ignore_udpates;
-        private bool _ignore_unselected;
 
         private bool _active;
 
@@ -72,16 +70,11 @@ namespace Thetis
             _cfc_data = null;
 
             _ignore_udpates = false;
-            _ignore_unselected = false;
-
-            _selected_index_eq = -1;
-            _selected_index_comp = -1;
-
-            _busy = false;
 
             _active = false;
 
             InitializeComponent();
+            InitCFCToolTips(); // MW0LGE(ai)
 
             Common.RestoreForm(this, "CFCConfig", false);
             Common.ForceFormOnScreen(this);
@@ -101,24 +94,62 @@ namespace Thetis
             udCFC_low.Value = (decimal)minHz;
             udCFC_high.Value = (decimal)maxHz;
 
-            updateSelected(null);
+            updateSelected();
             setTimer();
+        }
+
+        // MW0LGE(ai) Both graphs share frequencies, but each has its own levels and weights.
+        internal ToolTip ToolTip { get; private set; }
+
+        private void InitCFCToolTips()
+        {
+            if (components == null) components = new System.ComponentModel.Container();
+            ToolTip = new ToolTip(components);
+            void Tip(string text, params Control[] controls)
+            {
+                foreach (Control control in controls) ToolTip.SetToolTip(control, text);
+            }
+
+            Tip("Select a point by number, counting from the left, or click a dot on either graph.", nudCFC_selected_band, labelTS667);
+            Tip("Set the selected frequency in Hz on both graphs. Use Low and High for the end points.", nudCFC_f, labelTS664);
+            Tip("Increase or reduce compression across all frequencies. Higher settings even out more of your voice.", nudCFC_precomp, labelTS662, labelTS661);
+            Tip("Set how much compression to apply at the selected frequency.", nudCFC_c, labelTS672, labelTS673);
+            Tip("With NURBS on, a larger weight pulls the compression curve closer to this point.", nudCFC_cq, labelTS1);
+            Tip("Raise or lower the whole signal after compression when Post-CFC EQ is enabled.", nudCFC_posteqgain, labelTS671, labelTS670);
+            Tip("Boost or reduce the selected frequency after compression. 0 dB leaves it unchanged.", nudCFC_gain, labelTS666, labelTS663);
+            Tip("With NURBS on, a larger weight pulls the post-EQ curve closer to this point.", nudCFC_q, labelTS665);
+            Tip("Choose the number of points on both graphs. Changing it resets the points on both curves.", radCFC_5, radCFC_10, radCFC_18);
+            Tip("Set the lowest frequency in Hz. Both graphs move their points to fit the new range.", udCFC_low, labelTS668);
+            Tip("Set the highest frequency in Hz. Both graphs move their points to fit the new range.", udCFC_high, labelTS669);
+            Tip("Give low frequencies more space on both graphs without changing the sound.", chkLogScale);
+            Tip("Draw smooth curves using the weight (W) of each point. Untick for straight lines between points.", chkCFC_UseQFactors);
+            Tip("Apply changes while dragging. Untick to apply on release if the controls feel slow.", chkCFC_PanaEQ_live);
+            Tip("Reset compression, Pre-Comp and compression weights. Keep the frequencies and post-EQ settings.", btnResetComp);
+            Tip("Reset post-EQ levels and weights. Keep the frequencies and compression settings.", btnResetEQ);
+            Tip("Open W1AEX's guide to the original CFC controls in your web browser.", lblOGGuide);
+            const string drag = "Drag sideways or use Ctrl+wheel to change the frequency on both graphs.\r\n" +
+                "Use the wheel for level. With NURBS on, use the wheel for weight and Shift+wheel for level.";
+            Tip("Drag up for more compression. The triangle sets Pre-Comp.\r\nThe bars show compression as you speak.\r\n" + drag, ucCFC_comp);
+            Tip("Drag up to boost a frequency after compression. The triangle sets the overall post-EQ level.\r\n" + drag, ucCFC_eq);
         }
 
         private void radCFC_bands_CheckedChanged(object sender, EventArgs e)
         {
+            if (loadingProfile || !(sender is RadioButton button) || !button.Checked) return;
+            ucCFC_comp.SelectedIndex = -1;
             int bands = 10;
             if (radCFC_5.Checked) bands = 5;
             else if (radCFC_18.Checked) bands = 18;
 
-            nudCFC_selected_band.Maximum = bands;
-
             ucCFC_comp.BandCount = bands;
             ucCFC_eq.BandCount = bands;
+            nudCFC_selected_band.Maximum = bands;
+            ucCFC_comp.SelectedIndex = (int)nudCFC_selected_band.Value - 1; // MW0LGE(ai)
         }
 
         private void udCFC_low_ValueChanged(object sender, EventArgs e)
         {
+            if (loadingProfile) return;
             if (udCFC_low.Value > udCFC_high.Value - 1000)
             {
                 udCFC_low.Value = udCFC_high.Value - 1000;
@@ -130,6 +161,7 @@ namespace Thetis
 
         private void udCFC_high_ValueChanged(object sender, EventArgs e)
         {
+            if (loadingProfile) return;
             if (udCFC_high.Value < udCFC_low.Value + 1000)
             {
                 udCFC_high.Value = udCFC_low.Value + 1000;
@@ -217,7 +249,8 @@ namespace Thetis
 
         private void ucCFC_comp_PointDataChanged(object sender, ucParametricEq.EqPointDataChangedEventArgs e)
         {
-            ucCFC_eq.SetPointHz(e.BandId, e.FrequencyHz, e.IsDragging);
+            if (loadingProfile) return;
+            ucCFC_eq.SyncFrequencies(ucCFC_comp);
             int i = ucCFC_eq.GetIndexFromBandId(e.BandId);
             ucCFC_eq.SelectedIndex = i;
 
@@ -239,19 +272,17 @@ namespace Thetis
 
         private void ucCFC_comp_PointSelected(object sender, ucParametricEq.EqPointSelectionChangedEventArgs e)
         {
-            _selected_index_comp = e.Index;
             int i = ucCFC_eq.GetIndexFromBandId(e.BandId);
             ucCFC_eq.SelectedIndex = i;
-            updateSelected(e);
+            updateSelected();
         }
 
         private void ucCFC_comp_PointUnselected(object sender, ucParametricEq.EqPointSelectionChangedEventArgs e)
         {
-            if (_ignore_unselected) return;
+            if (ucCFC_comp.SelectedIndex >= 0) return;
 
-            _selected_index_comp = -1;
             ucCFC_eq.SelectedIndex = -1;
-            updateSelected(null);
+            updateSelected();
         }
 
         private void ucCFC_eq_GlobalGainChanged(object sender, ucParametricEq.EqDraggingEventArgs e)
@@ -268,7 +299,8 @@ namespace Thetis
 
         private void ucCFC_eq_PointDataChanged(object sender, ucParametricEq.EqPointDataChangedEventArgs e)
         {
-            ucCFC_comp.SetPointHz(e.BandId, e.FrequencyHz, e.IsDragging);
+            if (loadingProfile) return;
+            ucCFC_comp.SyncFrequencies(ucCFC_eq);
             int i = ucCFC_comp.GetIndexFromBandId(e.BandId);
             ucCFC_comp.SelectedIndex = i;
 
@@ -290,48 +322,33 @@ namespace Thetis
 
         private void ucCFC_eq_PointSelected(object sender, ucParametricEq.EqPointSelectionChangedEventArgs e)
         {
-            _selected_index_eq = e.Index;
             int i = ucCFC_comp.GetIndexFromBandId(e.BandId);
             ucCFC_comp.SelectedIndex = i;
-            updateSelected(e);
+            updateSelected();
         }
 
         private void ucCFC_eq_PointUnselected(object sender, ucParametricEq.EqPointSelectionChangedEventArgs e)
         {
-            if (_ignore_unselected) return;
+            if (ucCFC_eq.SelectedIndex >= 0) return;
 
-            _selected_index_eq = -1;
             ucCFC_comp.SelectedIndex = -1;
-            updateSelected(null);
+            updateSelected();
         }
-        private int SelectedIndex
-        {
-            get
-            {
-                if (_selected_index_comp != -1) return _selected_index_comp;
-                if (_selected_index_eq != -1) return _selected_index_eq;
-                return -1;
-            }
-        }
-        private void updateSelected(ucParametricEq.EqPointSelectionChangedEventArgs e)
+
+        private void updateSelected()
         {
             //enable/disable controls
-            bool enable = (_selected_index_comp != -1);
-            nudCFC_f.Enabled = enable;
-            nudCFC_precomp.Enabled = enable;
-            nudCFC_c.Enabled = enable;
-            nudCFC_cq.Enabled = enable;
-
-            nudCFC_posteqgain.Enabled = enable;
-            nudCFC_gain.Enabled = enable;
-            nudCFC_q.Enabled = enable;
-
-            if (SelectedIndex == -1 || e == null) return;
-
-            nudCFC_f.Value = (decimal)e.FrequencyHz;
+            // MW0LGE(ai) Refresh both readouts without writing rounded values back to the points.
+            int index = ucCFC_comp.SelectedIndex;
+            bool enable = index >= 0;
+            nudCFC_f.Enabled = nudCFC_c.Enabled = nudCFC_gain.Enabled = enable;
+            nudCFC_cq.Enabled = nudCFC_q.Enabled = enable && ucCFC_comp.ParametricEQ;
+            if (enable) setCFCProfile(index, true);
         }
+
         private void setCFCProfile(int index = -1, bool just_text = false)
         {
+            if (loadingProfile) return;
             double[] cf;
             double[] cg;
             double[] cq;
@@ -342,6 +359,8 @@ namespace Thetis
 
             ucCFC_comp.GetPointsData(out cf, out cg, out cq);
             ucCFC_eq.GetPointsData(out ef, out eg, out eq);
+            if (cf.Length < 2 || cf.Length != cg.Length || cf.Length != eg.Length ||
+                cf.Length != cq.Length || cf.Length != eq.Length || !cf.SequenceEqual(ef)) return;
 
             double pre_comp = (double)ucCFC_comp.GlobalGainDb;
             double post_eq_gain = (double)ucCFC_eq.GlobalGainDb;
@@ -349,6 +368,7 @@ namespace Thetis
             _ignore_udpates = true;
             nudCFC_precomp.Value = (decimal)pre_comp;
             nudCFC_posteqgain.Value = (decimal)post_eq_gain;
+            if (index < 0) index = ucCFC_comp.SelectedIndex;
             if (index >= 0 && index < cf.Length)
             {
                 nudCFC_selected_band.Value = (decimal)(index + 1);
@@ -379,23 +399,25 @@ namespace Thetis
             {
                 fixed (double* Fptr = &cf[0], Gptr = &cg[0], Eptr = &eg[0], GQptr = &cq[0], EQptr = &eq[0])
                 {
+                    int channel = WDSP.id(1, 0);
+                    int degree = use_q ? Math.Min(3, nfreqs - 1) : 1;
+                    WDSP.SetTXACFCOMPCompCurve(channel, degree, use_q ? 1 : 0, 0);
+                    WDSP.SetTXACFCOMPPeqCurve(channel, degree, use_q ? 1 : 0, 0);
+                    WDSP.SetTXACFCOMPprofile(channel, nfreqs, Fptr, Gptr, Eptr);
                     if (use_q)
                     {
-                        WDSP.SetTXACFCOMPprofile(WDSP.id(1, 0), nfreqs, Fptr, Gptr, Eptr, GQptr, EQptr);
+                        WDSP.SetTXACFCOMPCompWeights(channel, nfreqs, GQptr);
+                        WDSP.SetTXACFCOMPPeqWeights(channel, nfreqs, EQptr);
                     }
-                    else
-                    {
-                        WDSP.SetTXACFCOMPprofile(WDSP.id(1, 0), nfreqs, Fptr, Gptr, Eptr, null, null);
-                    }
+                    ucCFC_comp.ReadCurve(channel, WDSP.GetTXACFCOMPCompDraw, false);
+                    ucCFC_eq.ReadCurve(channel, WDSP.GetTXACFCOMPPeqDraw, false);
                 }
             }
         }
 
-        private void timerTick(object state)
+        private void timerTick(object sender, EventArgs e)
         {
-            if (_busy || this.Disposing || this.IsDisposed) return;
-
-            _busy = true;
+            if (!_active || loadingProfile || !Visible || Disposing || IsDisposed) return;
 
             int ready = 0;
             unsafe
@@ -408,7 +430,7 @@ namespace Thetis
             {
                 double start = ucCFC_comp.FrequencyMinHz;
                 double stop = ucCFC_comp.FrequencyMaxHz;
-                float binsPerHz = _CFCCompValues.Length / 48000f;
+                float binsPerHz = (_CFCCompValues.Length - 1) / 48000f;
                 int endIndex = (int)(stop * binsPerHz);
                 int startIndex = (int)(start * binsPerHz);
                 int len = endIndex - startIndex + 1;
@@ -427,7 +449,6 @@ namespace Thetis
                 ucCFC_comp.DrawBarChart(_cfc_data);
             }
 
-            _busy = false;
         }
 
         private void frmCFCConfig_VisibleChanged(object sender, EventArgs e)
@@ -440,38 +461,37 @@ namespace Thetis
 
             if (this.Visible)
             {
-                _timer = new System.Threading.Timer(
-                    timerTick,
-                    null,
-                    100,    // init delay
-                    50);   // interval
+                _timer = new Timer { Interval = 50 };
+                _timer.Tick += timerTick;
+                _timer.Start();
             }
         }
 
-        private void btnResetComp_Click(object sender, EventArgs e)
+        // MW0LGE(ai) The two CFC curves share the same frequencies and band IDs.
+        private void ResetCurve(ucParametricEq curve)
         {
-            ucCFC_comp.SelectedIndex = -1;
-            ucCFC_comp.GlobalGainDb = 0;
-            ucCFC_comp.ResetPoints();
+            curve.GetPointsData(out var frequencies, out _, out _);
+            loadingProfile = true;
+            try
+            {
+                curve.GlobalGainDb = 0;
+                curve.SetPointsData(frequencies, new double[frequencies.Length],
+                    Enumerable.Repeat(1.0, frequencies.Length).ToArray());
+            }
+            finally { loadingProfile = false; }
+            if (curve.SelectedIndex < 0) curve.SelectedIndex = 0;
+            setCFCProfile(curve.SelectedIndex);
         }
 
-        private void btnResetEQ_Click(object sender, EventArgs e)
-        {
-            ucCFC_eq.SelectedIndex = -1;
-            ucCFC_eq.GlobalGainDb = 0;
-            ucCFC_eq.ResetPoints();
-        }
+        private void btnResetComp_Click(object sender, EventArgs e) => ResetCurve(ucCFC_comp);
+
+        private void btnResetEQ_Click(object sender, EventArgs e) => ResetCurve(ucCFC_eq);
 
         private void nudCFC_selected_band_ValueChanged(object sender, EventArgs e)
         {
             if (_ignore_udpates) return;
 
-            _ignore_unselected = true;
-            ucCFC_comp.SelectedIndex = (int)(nudCFC_selected_band.Value - 1);
-            ucCFC_eq.SelectedIndex = ucCFC_comp.SelectedIndex;
-            _ignore_unselected = false;
-
-            setCFCProfile(ucCFC_eq.SelectedIndex, true);
+            ucCFC_comp.SelectedIndex = (int)nudCFC_selected_band.Value - 1;
         }
 
         private void frmCFCConfig_FormClosing(object sender, FormClosingEventArgs e)
@@ -483,95 +503,70 @@ namespace Thetis
 
         private void chkCFC_UseQFactors_CheckedChanged(object sender, EventArgs e)
         {
+            if (loadingProfile) return;
             ucCFC_comp.ParametricEQ = chkCFC_UseQFactors.Checked;
             ucCFC_eq.ParametricEQ = ucCFC_comp.ParametricEQ;
+            updateSelected();
 
             setCFCProfile(-1, false);
         }
+
+        // MW0LGE(ai) Validate both curves and their shared frequency grid before applying either.
+        private bool ValidPair(string[] pair)
+        {
+            return pair?.Length == 2 &&
+                ucCFC_comp.PointsFromJson(pair[0], out var f, out _, out _, out _, out var lo,
+                    out var hi, out var weighted, out var count) &&
+                (count == 5 || count == 10 || count == 18) && hi - lo >= 1000 &&
+                ucCFC_eq.PointsFromJson(pair[1], out var other, out _, out _, out _, out _, out _,
+                    out var otherWeighted, out _) && otherWeighted == weighted && f.SequenceEqual(other);
+        }
+
+        private string SerializePair() => ucCFC_comp.SaveToJson() + "<SEP>" + ucCFC_eq.SaveToJson();
 
         public string ConfigData
         {
             get
             {
-                try
-                {
-                    string j1 = ucCFC_comp.SaveToJson();
-                    string j2 = ucCFC_eq.SaveToJson();
-                    string total = j1 + "<SEP>" + j2;
-                    string comp = Common.Compress_gzip(total);
-                    return comp;
-                }
-                catch
-                {
-                    return "";
-                }
+                string json = SerializePair();
+                if (originalProfile != null && json == baselineProfile) return originalProfile;
+                if (!ValidPair(json.Split(new[] { "<SEP>" }, StringSplitOptions.None))) return null;
+                return Common.Compress_gzip(json);
             }
             set
             {
+                string[] pair = ucParametricEq.DecodeProfile(value)?.Split(new[] { "<SEP>" }, StringSplitOptions.None);
+                loadingProfile = _ignore_udpates = true;
                 try
                 {
-                    string exp = Common.Decompress_gzip(value);
-                    if (!string.IsNullOrEmpty(exp))
+                    ucCFC_comp.SelectedIndex = ucCFC_eq.SelectedIndex = -1;
+                    if (!ValidPair(pair) || !ucCFC_comp.LoadFromJson(pair[0]) || !ucCFC_eq.LoadFromJson(pair[1]))
                     {
-                        string[] parts = exp.Split(new string[] { "<SEP>" }, 2, StringSplitOptions.None);
-                        if (parts.Length == 2)
+                        // Never leave compression from one TX profile paired with EQ from another.
+                        if (!string.IsNullOrEmpty(value))
+                            Audio.console?.DspWarning("Invalid CFC profile. Using defaults.", false);
+                        foreach (var curve in new[] { ucCFC_comp, ucCFC_eq })
                         {
-                            string j1 = parts[0];
-                            string j2 = parts[1];
-
-                            bool ok = ucCFC_comp.LoadFromJson(j1);
-                            ok |= ucCFC_eq.LoadFromJson(j2);
-
-                            if (ok)
-                            {
-                                _ignore_udpates = true;
-                                switch (ucCFC_comp.BandCount)
-                                {
-                                    case 5:
-                                        radCFC_5.Checked = true;
-                                        nudCFC_selected_band.Maximum = 5;
-                                        break;
-                                    case 10:
-                                        radCFC_10.Checked = true;
-                                        nudCFC_selected_band.Maximum = 10;
-                                        break;
-                                    case 18:
-                                        radCFC_18.Checked = true;
-                                        nudCFC_selected_band.Maximum = 18;
-                                        break;
-                                }
-
-                                chkCFC_UseQFactors.Checked = ucCFC_comp.ParametricEQ;
-
-                                udCFC_low.Value = (decimal)ucCFC_comp.FrequencyMinHz;
-                                udCFC_high.Value = (decimal)ucCFC_comp.FrequencyMaxHz;
-                                _ignore_udpates = false;
-
-                                setCFCProfile(-1, false);
-
-                                _selected_index_comp = -1;
-                                _selected_index_eq = -1;
-                                updateSelected(null);
-
-                                return;
-                            }
+                            curve.BandCount = 10;
+                            curve.GlobalGainDb = 0;
+                            curve.ParametricEQ = false;
+                            curve.ResetPoints();
                         }
                     }
+                    int bands = ucCFC_comp.BandCount;
+                    radCFC_5.Checked = bands == 5;
+                    radCFC_10.Checked = bands == 10;
+                    radCFC_18.Checked = bands == 18;
+                    nudCFC_selected_band.Maximum = bands;
+                    chkCFC_UseQFactors.Checked = ucCFC_comp.ParametricEQ;
+                    udCFC_low.Value = (decimal)ucCFC_comp.FrequencyMinHz;
+                    udCFC_high.Value = (decimal)ucCFC_comp.FrequencyMaxHz;
+                    ucCFC_comp.SelectedIndex = (int)nudCFC_selected_band.Value - 1;
+                    baselineProfile = SerializePair();
+                    originalProfile = value;
                 }
-                catch { }
-
-                radCFC_10.Checked = true;
-                ucCFC_comp.BandCount = 10;
-                nudCFC_selected_band.Maximum = 10;
-                ucCFC_comp.GlobalGainDb = 0;
-                ucCFC_comp.ResetPoints();
-                ucCFC_eq.BandCount = 10;
-                ucCFC_eq.GlobalGainDb = 0;
-                ucCFC_eq.ResetPoints();
-
-                _selected_index_comp = -1;
-                _selected_index_eq = -1;
-                updateSelected(null);
+                finally { loadingProfile = _ignore_udpates = false; }
+                setCFCProfile();
             }
         }
 

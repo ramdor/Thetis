@@ -55,6 +55,7 @@ namespace Thetis
 
         public event Action FrameAvailable;
 
+        internal const int MaxDisplayPixels = 16384; // MW0LGE(ai) WDSP dMAX_PIXELS
         private const int DefaultPixels = 1024;
         private const int DefaultFrameRate = 15;
         private const int DefaultMaxFftSize = 262144;
@@ -132,7 +133,7 @@ namespace Thetis
             ThrowIfDisposed();
             ValidateReceiverId(receiverId);
 
-            pixels = ClampInt(pixels, 64, 32768);
+            pixels = ClampInt(pixels, 64, MaxDisplayPixels); // MW0LGE(ai)
             frameRate = ClampInt(frameRate, 1, 120);
             fftSize = NormalizeFftSize(fftSize);
 
@@ -194,7 +195,7 @@ namespace Thetis
             SpectrumEndpoint endpoint;
             if (!TryGetReceiverEndpoint(receiverId, out endpoint)) return false;
 
-            endpoint.SetPixels(ClampInt(pixels, 64, 32768));
+            endpoint.SetPixels(ClampInt(pixels, 64, MaxDisplayPixels)); // MW0LGE(ai)
             return true;
         }
 

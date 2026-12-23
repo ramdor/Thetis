@@ -1,0 +1,3 @@
+# MW0LGE(ai) Preserve the supplied WDSP 2.2.0 files byte for byte.
+wdsp/** -text
+wdsp/*.vcxproj* !text

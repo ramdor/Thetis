@@ -29,6 +29,158 @@ warren@wpratt.com
 cmaster cm  = {0};
 CMASTER pcm = &cm;
 
+// MW0LGE(ai) WDSP 2.2.0
+static int dsp_size[MAX_CHANNELS], dsp_rate[MAX_CHANNELS];
+static int open_result;
+static int rebuild_pending[MAX_CHANNELS];
+static volatile LONG exchange_errors[MAX_CHANNELS], last_error[MAX_CHANNELS];
+
+static void record_exchange(int channel, int error)
+{
+    if (error)
+    {
+        InterlockedExchange(&last_error[channel], error);
+        InterlockedIncrement(&exchange_errors[channel]);
+    }
+}
+
+PORT int CMGetExchangeErrors(int channel, int* last)
+{
+    if (channel < 0 || channel >= MAX_CHANNELS || !last) return WDSP_ERR_CHANNEL;
+    int count = InterlockedExchange(&exchange_errors[channel], 0);
+    *last = InterlockedCompareExchange(&last_error[channel], 0, 0);
+    return count;
+}
+
+// MW0LGE(ai) Let the stream finish the WDSP down-slew before excluding
+// exchanges for a rebuild. Serialize against power and RX/TX state changes.
+static SRWLOCK config_lock = SRWLOCK_INIT;
+
+PORT int CMSetChannelState(int channel, int state, int dmode)
+{
+    AcquireSRWLockExclusive(&config_lock);
+    int rc = state && channel >= 0 && channel < MAX_CHANNELS && rebuild_pending[channel]
+        ? WDSP_ERR_THREAD : SetChannelState(channel, state, dmode);
+    ReleaseSRWLockExclusive(&config_lock);
+    return rc;
+}
+
+static int pause_channels(int first, int count, int* previous)
+{
+    int i;
+    for (i = 0; i < count; ++i)
+    {
+        int rc = SetChannelState(first + i, 0, 0);
+        if (rc < 0)
+        {
+            for (int j = 0; j < i; ++j)
+                if (previous[j]) SetChannelState(first + j, 1, 0);
+            ReleaseSRWLockExclusive(&config_lock);
+            return rc;
+        }
+        previous[i] = rc;
+    }
+    for (i = 0; i < count; ++i) SetChannelState(first + i, 0, 1);
+    return WDSP_OK;
+}
+
+static int finish_update(int stream, int first, int count, int* previous, int result)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        if (!previous[i]) continue;
+        int rc = SetChannelState(first + i, 1, 0);
+        if (rc < 0)
+        {
+            if (rc == WDSP_ERR_THREAD) rebuild_pending[first + i] = 1;
+            result = rc;
+        }
+    }
+    LeaveCriticalSection(&pcm->update[stream]);
+    ReleaseSRWLockExclusive(&config_lock);
+    return result;
+}
+
+PORT int CMChannelStatus(void)
+{
+    AcquireSRWLockShared(&config_lock);
+    int result = open_result;
+    for (int i = 0; i < MAX_CHANNELS; ++i)
+        if (rebuild_pending[i]) result = WDSP_ERR_THREAD;
+    ReleaseSRWLockShared(&config_lock);
+    return result;
+}
+
+// MW0LGE(ai) WDSP_ERR_THREAD commits the new settings but leaves the channel
+// off. Rebuild it with the complete last accepted configuration before resuming.
+static int restore_channel(int stream, int channel)
+{
+    int out_rate = stype(stream) == 0 ? pcm->rcvr[rxid(stream)].ch_outrate
+        : pcm->xmtr[txid(stream)].ch_outrate;
+    int rc = SetChannelSizesAndRates(channel, pcm->xcm_insize[stream], dsp_size[channel],
+        pcm->xcm_inrate[stream], dsp_rate[channel], out_rate);
+    rebuild_pending[channel] = rc < 0;
+    return rc;
+}
+
+static int rollback_update(int stream, int first, int count, int* previous, int changed, int error)
+{
+    if (error == WDSP_ERR_THREAD) ++changed;
+    int failed = 0;
+    while (changed > 0)
+        if (restore_channel(stream, first + --changed) < 0) failed = 1;
+    return finish_update(stream, first, failed ? 0 : count, previous, failed ? WDSP_ERR_THREAD : error);
+}
+
+// Retry a failed rollback even on a request for the cached size or rate.
+static int lock_stream(int stream)
+{
+    AcquireSRWLockExclusive(&config_lock);
+    int count = stype(stream) == 0 ? pcm->cmSubRCVR : stype(stream) == 1 ? 1 : 0;
+    for (int i = 0; i < count; ++i)
+    {
+        int channel = chid(stream, i);
+        if (!rebuild_pending[channel]) continue;
+        EnterCriticalSection(&pcm->update[stream]);
+        int rc = restore_channel(stream, channel);
+        LeaveCriticalSection(&pcm->update[stream]);
+        if (rc < 0)
+        {
+            ReleaseSRWLockExclusive(&config_lock);
+            return WDSP_ERR_THREAD;
+        }
+    }
+    return WDSP_OK;
+}
+
+PORT int CMSetDSP(int channel, int size, int rate)
+{
+    if (channel < 0 || channel >= MAX_CHANNELS || !dsp_size[channel]) return WDSP_ERR_CHANNEL;
+    int stream = channel < pcm->cmSubRCVR * pcm->cmRCVR
+        ? channel / pcm->cmSubRCVR : channel - (pcm->cmSubRCVR - 1) * pcm->cmRCVR;
+    if (lock_stream(stream) < 0) return WDSP_ERR_THREAD;
+    if (size ? size == dsp_size[channel] : rate == dsp_rate[channel])
+    {
+        ReleaseSRWLockExclusive(&config_lock);
+        return WDSP_OK;
+    }
+    int previous;
+    int rc = pause_channels(channel, 1, &previous);
+    if (rc < 0) return rc;
+    EnterCriticalSection(&pcm->update[stream]);
+    rc = size ? SetDSPBuffsize(channel, size) : SetDSPSamplerate(channel, rate);
+    if (rc < 0) return rollback_update(stream, channel, 1, &previous, 0, rc);
+    if (size) dsp_size[channel] = size;
+    else dsp_rate[channel] = rate;
+    return finish_update(stream, channel, 1, &previous, rc);
+}
+
+static int configure_input(int channel, int rate, int out_rate)
+{
+    return SetChannelSizesAndRates(channel, getbuffsize(rate), dsp_size[channel],
+        rate, dsp_rate[channel], out_rate);
+}
+
 // standard receiver
 void create_rcvr()
 {
@@ -69,7 +221,7 @@ void create_rcvr()
 		// dsp channel, one per subreceiver
 		for (j = 0; j < pcm->cmSubRCVR; j++)
 		{
-			OpenChannel(
+			rc = OpenChannel(
 			chid (in_id, j),					// channel number
 			pcm->xcm_insize[in_id],				// input buffer size
 			4096,								// dsp buffer size
@@ -83,12 +235,16 @@ void create_rcvr()
 			0.000,								// tdelaydown
 			0.010,								// tslewdown
 			1);									// block until output available
+			if (rc < 0) open_result = rc;
+			dsp_size[chid(in_id, j)] = rc == WDSP_OK ? 4096 : 0;
+			dsp_rate[chid(in_id, j)] = 48000;
 		}
 		// displays
 		//if (i == 0)
 			//XCreateAnalyzer(i, &rc, 262144, 1, 3, "");	// sized for stitch = 3
 		//else
 			XCreateAnalyzer(i, &rc, 262144, 1, 1, "");
+			if (rc < 0) open_result = rc;
 	}
 	
 }
@@ -100,7 +256,11 @@ void destroy_rcvr()
 	{
 		DestroyAnalyzer(i);
 		for (j = 0; j < pcm->cmSubRCVR; j++)
-			CloseChannel (chid (inid (0, i), j));
+        {
+            int channel = chid(inid(0, i), j);
+            CloseChannel(channel);
+            dsp_size[channel] = 0;
+        }
 		destroy_nob (pcm->rcvr[i].pnob);
 		destroy_anb (pcm->rcvr[i].panb);
 		for (j = 0; j < pcm->cmSubRCVR; j++)
@@ -174,7 +334,7 @@ void create_xmtr()
 			0.000,								// tdelaydown
 			0.000);								// tslewdown
 		// dsp channel
-		OpenChannel(
+		rc = OpenChannel(
 			chid (in_id, 0),					// channel number
 			pcm->xcm_insize[in_id],				// input buffer size
 			4096,								// dsp buffer size
@@ -188,6 +348,9 @@ void create_xmtr()
 			0.000,								// tdelaydown
 			0.010,								// tslewdown
 			1);									// block until output is available
+		if (rc < 0) open_result = rc;
+		dsp_size[chid(in_id, 0)] = rc == WDSP_OK ? 4096 : 0;
+		dsp_rate[chid(in_id, 0)] = 96000;
 		// display
 		XCreateAnalyzer (
 			in_id, 
@@ -196,6 +359,7 @@ void create_xmtr()
 			1, 
 			1, 
 			"");
+		if (rc < 0) open_result = rc;
 		// Penelope gain
 		pcm->xmtr[i].pgain = create_txgain(
 			0,									// run fixed gain (Penelope)
@@ -263,6 +427,7 @@ void destroy_xmtr()
 		destroy_txgain (pcm->xmtr[i].pgain);
 		DestroyAnalyzer (inid (1, i));
 		CloseChannel (chid (inid (1, i), 0));
+		dsp_size[chid(inid(1, i), 0)] = 0;
 		destroy_aamix ((void *)(pcm->xmtr[i].pavoxmix), -1);
 		destroy_dexp (i);
 		for (j = 0; j < 3; j++)
@@ -272,6 +437,9 @@ void destroy_xmtr()
 
 void create_cmaster()
 {
+    open_result = WDSP_OK;
+    for (int ch = 0; ch < MAX_CHANNELS; ++ch)
+        exchange_errors[ch] = last_error[ch] = dsp_size[ch] = rebuild_pending[ch] = 0;
 	int i, j;
 	for (i = 0; i < pcm->cmSTREAM; i++)
 	{
@@ -363,7 +531,10 @@ void xcmaster (int stream)
 		}
 
 		for (j = 0; j < pcm->cmSubRCVR; j++)
+		{
 			fexchange0 (chid (stream, j), pcm->in[stream], pcm->rcvr[rx].audio[j], &error);		// dsp
+			record_exchange(chid(stream, j), error);
+		}
 		xpipe (stream, 1, pcm->rcvr[rx].audio);
 		for (j = 0; j < pcm->cmSubRCVR; j++)
 		{
@@ -387,6 +558,7 @@ void xcmaster (int stream)
 		xpipe (stream, 0, pcm->in);
 		xdexp (tx);																				// vox-dexp
 		fexchange0 (chid (stream, 0), pcm->in[stream], pcm->xmtr[tx].out[0], &error);			// dsp
+		record_exchange(chid(stream, 0), error);
 		// WriteAudio(10.0, pcm->xmtr[tx].ch_outrate, pcm->xmtr[tx].ch_outsize, pcm->xmtr[tx].out[0], 3);
 		xsidetone(tx);
 		xpipe (stream, 1, pcm->xmtr[tx].out);
@@ -451,12 +623,31 @@ void SetRunPanadapter (int id, int run)
 }
 
 PORT
-void SetXcmInrate (int in_id, int rate)	// 2014-12-18:  called for streams 0, 1, 3, 4 (RX).  Stream 2 (TX) called in CMCreateCMaster().
+int SetXcmInrate (int in_id, int rate)	// 2014-12-18:  called for streams 0, 1, 3, 4 (RX).  Stream 2 (TX) called in CMCreateCMaster().
 {
 	int i, rx, tx, sp0;
+    if (in_id < 0 || in_id >= pcm->cmSTREAM) return WDSP_ERR_CHANNEL;
+    if (rate <= 0 || rate > pcm->cmMAXInRate) return WDSP_ERR_RATE;
+    if (lock_stream(in_id) < 0) return WDSP_ERR_THREAD;
+    int previous[MAX_CHANNELS];
+    int paused = pcm->xcm_inrate[in_id] != rate ? (stype(in_id) == 0 ? pcm->cmSubRCVR : stype(in_id) == 1 ? 1 : 0) : 0;
+    int first = paused ? chid(in_id, 0) : 0;
+    int status = pause_channels(first, paused, previous);
+    if (status < 0) return status;
 	EnterCriticalSection (&pcm->update[in_id]);
 	if (pcm->xcm_inrate[in_id] != rate)
 	{
+        int type = stype(in_id);
+        if (type == 0 || type == 1)
+        {
+            int count = type == 0 ? pcm->cmSubRCVR : 1;
+            int out_rate = type == 0 ? pcm->rcvr[rxid(in_id)].ch_outrate : pcm->xmtr[txid(in_id)].ch_outrate;
+            for (i = 0; i < count; i++)
+            {
+                int rc = configure_input(chid(in_id, i), rate, out_rate);
+                if (rc < 0) return rollback_update(in_id, first, paused, previous, i, rc);
+            }
+        }
 		pcm->xcm_inrate[in_id] = rate;
 		pcm->xcm_insize[in_id] = getbuffsize (rate);
 		SetCMRingOutsize(in_id, pcm->xcm_insize[in_id]);
@@ -469,11 +660,6 @@ void SetXcmInrate (int in_id, int rate)	// 2014-12-18:  called for streams 0, 1,
 			SetRCVRNOBBuffsize (0, rx, pcm->xcm_insize[in_id]);					// set nob input size
 			SetRCVRNOBSamplerate (0, rx, rate);									// set nob input rate
 			// set display (currently in C#)
-			for (i = 0; i < pcm->cmSubRCVR; i++)
-			{
-				SetInputSamplerate (chid (in_id, i), rate);						// dsp channel input rate
-				SetInputBuffsize (chid (in_id, i), pcm->xcm_insize[in_id]);		// dsp channel input size
-			}
 			// PIPE - set wave player (leave in C# since player is there)
 			// PIPE - set wave recorder (leave in C# since player is there)
 			if (rx == 0) SetSiphonInsize (rx, pcm->xcm_insize[in_id]);			// PIPE - set siphon for phase2 display, RX1 only
@@ -481,8 +667,6 @@ void SetXcmInrate (int in_id, int rate)	// 2014-12-18:  called for streams 0, 1,
 			break;
 		case 1:  // transmitter
 			tx = txid (in_id);
-			SetInputSamplerate (chid (in_id, 0), rate);							// dsp channel input rate
-			SetInputBuffsize (chid (in_id, 0), pcm->xcm_insize[in_id]);			// dsp channel input size
 			//SetTXAVoxSize (tx, pcm->xcm_insize[in_id]);							// VOX size
 			SetDEXPSize (tx, pcm->xcm_insize[in_id]);							// vox-dexp size
 			SetDEXPRate (tx, rate);												// vox-dexp rate
@@ -504,7 +688,7 @@ void SetXcmInrate (int in_id, int rate)	// 2014-12-18:  called for streams 0, 1,
 			break;
 		}
 	}
-	LeaveCriticalSection (&pcm->update[in_id]);
+	return finish_update(in_id, first, paused, previous, WDSP_OK);
 }
 
 PORT
@@ -520,17 +704,30 @@ void SetCMAudioOutrate (int in_id, int rate)		// 2014-11-24:  NOT called by cons
 }
 
 PORT
-void SetRcvrChannelOutrate (int rcvr_id, int rate, int state)	// 2014-12-18:  NOT called by console as values are set at creation and
+int SetRcvrChannelOutrate (int rcvr_id, int rate, int state)	// 2014-12-18:  NOT called by console as values are set at creation and
 {																//   not changed.
 	int j;
+    if (rcvr_id < 0 || rcvr_id >= pcm->cmRCVR) return WDSP_ERR_CHANNEL;
+    if (rate <= 0 || rate > pcm->cmMAXAudioRate) return WDSP_ERR_RATE;
 	int in_id = inid (0, rcvr_id);
 	int mix_in_id;
+    if (lock_stream(in_id) < 0) return WDSP_ERR_THREAD;
+    int previous[MAX_CHANNELS];
+    int paused = pcm->rcvr[rcvr_id].ch_outrate != rate ? (pcm->cmSubRCVR) : 0;
+    int first = paused ? chid(in_id, 0) : 0;
+    int status = pause_channels(first, paused, previous);
+    if (status < 0) return status;
 	EnterCriticalSection (&pcm->update[in_id]);
+    for (j = 0; j < paused; j++)
+    {
+        int rc = SetOutputSamplerate(chid(in_id, j), rate);
+        if (rc < 0) return rollback_update(in_id, first, paused, previous, j, rc);
+    }
 	pcm->rcvr[rcvr_id].ch_outrate = rate;
 	pcm->rcvr[rcvr_id].ch_outsize = getbuffsize (rate);
 	for (j = 0; j < pcm->cmSubRCVR; j++)
 	{
-		SetOutputSamplerate(chid(in_id, j), rate);							// set DSP Channel output rate (sets size too)
+
 		mix_in_id = mixinid (in_id, j);										// set audio mixer
 		SetAAudioMixState (0, 0, mix_in_id, 0);								//	.Make this stream INACTIVE in AAMixer
 		SetAAudioStreamRate (0, 0, mix_in_id, rate);						//	.Set Mixer input rate (sets size too)
@@ -543,20 +740,30 @@ void SetRcvrChannelOutrate (int rcvr_id, int rate, int state)	// 2014-12-18:  NO
 	// PIPE - set Scope, PSDR RX1 Only (leave in C# since scope is there)
 	// PIPE - set wave recorder, rcvr0 (leave in C# since recorder is there)
 	// PIPE - set wave recorder, rcvr1 (leave in C# since recorder is there) 
-	LeaveCriticalSection (&pcm->update[in_id]);
+	return finish_update(in_id, first, paused, previous, WDSP_OK);
 }
 
 PORT
-void SetXmtrChannelOutrate (int xmtr_id, int rate, int state)	// 2014-11-24:  Called by console when TX rate is set
+int SetXmtrChannelOutrate (int xmtr_id, int rate, int state)	// 2014-11-24:  Called by console when TX rate is set
 {
+    if (xmtr_id < 0 || xmtr_id >= pcm->cmXMTR) return WDSP_ERR_CHANNEL;
+    if (rate <= 0 || rate > pcm->cmMAXTxOutRate) return WDSP_ERR_RATE;
 	int in_id = inid (1, xmtr_id);
 	int mix_in_id = mixinid (inid (1, xmtr_id), 0);
 	int size = getbuffsize (rate);
 	int i;
+    if (lock_stream(in_id) < 0) return WDSP_ERR_THREAD;
+    int previous[MAX_CHANNELS];
+    int paused = pcm->xmtr[xmtr_id].ch_outrate != rate ? (1) : 0;
+    int first = paused ? chid(in_id, 0) : 0;
+    int status = pause_channels(first, paused, previous);
+    if (status < 0) return status;
 	EnterCriticalSection (&pcm->update[in_id]);
+    int rc = paused ? SetOutputSamplerate(first, rate) : WDSP_OK;
+    if (rc < 0) return rollback_update(in_id, first, paused, previous, 0, rc);
 	pcm->xmtr[xmtr_id].ch_outrate = rate;									// channel out_rate
 	pcm->xmtr[xmtr_id].ch_outsize = size;									// channel out_size
-	SetOutputSamplerate(chid(in_id, 0), rate);								// set DSP Channel output rate (sets size too)
+
 	// set TX display (currently in C#)
 	setSidetoneRate(xmtr_id, rate);
 	setSidetoneSize(xmtr_id, size);
@@ -577,7 +784,7 @@ void SetXmtrChannelOutrate (int xmtr_id, int rate, int state)	// 2014-11-24:  Ca
 	for (i = 0; i < pcm->cmRCVR; i++)
 		SetTCITxMonitorRate (i, rate);
 	// PIPE - set Wave Recorder (leave in C# since recorder is there)
-	LeaveCriticalSection (&pcm->update[in_id]);
+	return finish_update(in_id, first, paused, previous, WDSP_OK);
 }
 
 PORT

@@ -52,6 +52,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
 
+// MW0LGE(ai) WDSP 2.2.0
 namespace Thetis
 {
     public partial class PSForm : Form
@@ -68,9 +69,19 @@ namespace Thetis
             Common.DoubleBufferAll(this, true);
 
             txtPSpeak.Text = "";
+            txtPSpeak.Leave += (sender, args) =>
+            {
+                PSpeak_TextChanged(this, args);
+                if (txtPSpeak.BackColor == Color.LightCoral)
+                {
+                    console.DspWarning("Use a PureSignal hardware peak above zero and no greater than 1.", false);
+                    txtPSpeak.Text = _PShwpeak.ToString();
+                }
+            };
 
             console = c;    // MW0LGE moved above restore, so that we actaully have console when control events fire because of restore form
             
+            SetDelayLimits(48000); // MW0LGE(ai) Allow all supported delays until the radio rate is restored.
             Common.RestoreForm(this, "PureSignal", false); // will also restore txtPSpeak //MW0LGE_21k9rc5
 
             _advancedON = chkAdvancedViewHidden.Checked; //MW0LGE_[2.9.0.6]
@@ -90,7 +101,15 @@ namespace Thetis
         private int _gcolor = (0xFF << 24) | (0xFF << 8);
         private static bool _autoON = false;
         private static bool _singlecalON = false;
-        private static bool _restoreON = false;
+        private PSCorrectionFile correction;
+        private string restoreResetReason;
+        private bool restoreResetSent;
+        private readonly Stopwatch fileTimer = new Stopwatch();
+        private int pendingTick;
+        private int tickCount;
+        private int lastSolution;
+        private bool singleAttempted;
+        private readonly Stopwatch attenuationDelay = new Stopwatch();
         private static bool _OFF = true;
         //private int oldCalCount = 0;
         //private int red, green, blue;
@@ -106,7 +125,7 @@ namespace Thetis
         private int _save_singlecalON = 0;
         private int _deltadB = 0;
 
-        private bool _power;
+        private volatile bool _power;
 
         private enum eCMDState
         {
@@ -165,6 +184,8 @@ namespace Thetis
         {
             _ps_closing = true;
             _bPSRunning = false;
+            correction?.Dispose();
+            correction = null;
             Debug.Print(DateTime.UtcNow.Ticks.ToString() + " PSForm: Stopping PS Thread");
             if (_ps_thread != null && _ps_thread.IsAlive) _ps_thread.Join(1000);
             Debug.Print(DateTime.UtcNow.Ticks.ToString()  + " PSForm: PS Thread Stopped");
@@ -189,34 +210,25 @@ namespace Thetis
         private void PSLoop()
         {
             _bPSRunning = true;
-            int nCount = 0;
-
-            while (_bPSRunning)
+            // MW0LGE(ai) Queue at most one UI update, including during shutdown and modal dialogs.
+            while (_bPSRunning && !_ps_closing)
             {
-                if (_ps_closing) break; // gated
-
-                int sleepDuration;
-                bool run = !_ps_closing && _power && !IsDisposed && IsHandleCreated;
-
-                if (run)
+                if (_power && console.IsHandleCreated && !IsDisposed && Interlocked.Exchange(ref pendingTick, 1) == 0)
                 {
-                    timer1code();
-                    if (nCount == 0)
-                        timer2code();
-
-                    nCount++;
-                    if (m_bQuckAttenuate || nCount == 10)
-                        nCount = 0;
-
-                    sleepDuration = 10;
+                    try
+                    {
+                        console.BeginInvoke((Action)(() =>
+                        {
+                            try
+                            {
+                                if (!_ps_closing && _bPSRunning && _power && !IsDisposed) timer1code();
+                            }
+                            finally { Interlocked.Exchange(ref pendingTick, 0); }
+                        }));
+                    }
+                    catch (InvalidOperationException) { Interlocked.Exchange(ref pendingTick, 0); }
                 }
-                else
-                {
-                    nCount = 0;
-                    sleepDuration = 100;
-                }
-
-                Thread.Sleep(sleepDuration);
+                Thread.Sleep(_power ? 10 : 100);
             }
             Debug.Print(DateTime.UtcNow.Ticks.ToString() + " PSForm: Exiting PS Thread");
         }
@@ -337,7 +349,7 @@ namespace Thetis
 
         private readonly Object _objLocker = new Object();
 
-        private static bool _mox = false;
+        private static volatile bool _mox = false;
         public bool Mox
         {
             get { return _mox; }
@@ -348,34 +360,13 @@ namespace Thetis
             }
         }
 
-        private int _ints = 16;
-        public int Ints
-        {
-            get { return _ints; }
-            set
-            {
-                _ints = value;
-            }
-        }
-
-        private int _spi = 256;
-        public int Spi
-        {
-            get { return _spi; }
-            set
-            {
-                _spi = value;
-            }
-        }
-
         private void psdefpeak(double value)
         {
             // note : PSpeak_TextChanged will fire if db recovers value into text box
             string sVal = value.ToString();
-            if(txtPSpeak.Text != sVal)
-                txtPSpeak.Text = value.ToString(); // causes text change event
-            else
-                PSpeak_TextChanged(this, EventArgs.Empty); // there would be no event as text the same, so fire it here
+            bool applyDirectly = txtPSpeak.Focused || txtPSpeak.Text == sVal;
+            txtPSpeak.Text = sVal;
+            if (applyDirectly) PSpeak_TextChanged(this, EventArgs.Empty); // there would be no event as text the same, so fire it here
 
             UpdateWarningSetPk();
         }
@@ -480,6 +471,14 @@ namespace Thetis
         //-W2PA Adds capability for CAT control via console
         public void SingleCalrun()
         {
+            // MW0LGE(ai) CAT can request a calibration before the PS window has been shown.
+            if (_ps_closing || !console.IsHandleCreated) return;
+            if (console.InvokeRequired)
+            {
+                try { console.BeginInvoke((Action)SingleCalrun); }
+                catch (InvalidOperationException) { }
+                return;
+            }
             btnPSCalibrate_Click(this, EventArgs.Empty); 
         }
 
@@ -500,9 +499,25 @@ namespace Thetis
             puresignal.SetPSLoopDelay(_txachannel, (double)udPSCalWait.Value);
         }
 
+        // MW0LGE(ai) WDSP allows 1024 samples plus one sample less a fractional delay step.
+        private void SetDelayLimits(int rate)
+        {
+            int phases = (int)Math.Round(1.0 / (20e-9 * rate), MidpointRounding.AwayFromZero);
+            decimal limit = (decimal)Math.Floor((1025.0 - 1.0 / phases) * 1e9 / rate);
+            udPSPhnum.Minimum = -limit;
+            udPSPhnum.Maximum = limit;
+        }
+
+        internal void UpdatePSDelay()
+        {
+            SetDelayLimits(cmaster.PSrate);
+            udPSPhnum_ValueChanged(this, EventArgs.Empty);
+        }
+
         private void udPSPhnum_ValueChanged(object sender, EventArgs e)
         {
-            double actual_delay = puresignal.SetPSTXDelay(_txachannel, (double)udPSPhnum.Value * 1.0e-09);
+            double applied = puresignal.SetPSTXDelay(_txachannel, (double)udPSPhnum.Value * 1e-9);
+            lblPSAppliedDelay.Text = $"Applied {applied * 1e9:F2} ns";
         }
 
         private void btnPSTwoToneGen_Click(object sender, EventArgs e)
@@ -521,44 +536,187 @@ namespace Thetis
             }
         }
 
-        private void btnPSSave_Click(object sender, EventArgs e)
-        {
-            System.IO.Directory.CreateDirectory(console.AppDataPath + "PureSignal\\");
-            SaveFileDialog savefile1 = new SaveFileDialog();
-            savefile1.InitialDirectory = console.AppDataPath + "PureSignal\\";
-            savefile1.RestoreDirectory = true;
-            if (savefile1.ShowDialog() == DialogResult.OK)
-                puresignal.PSSaveCorr(_txachannel, savefile1.FileName);
-        }
+        // MW0LGE(ai) Validate before disturbing the current calibration. Confirm the
+        // loaded curves by reading them back through the same serialized WDSP worker.
+        private void btnPSSave_Click(object sender, EventArgs e) => SelectCorrection(false);
+        private void btnPSRestore_Click(object sender, EventArgs e) => SelectCorrection(true);
 
-        private void btnPSRestore_Click(object sender, EventArgs e)
+        private void SelectCorrection(bool restore)
         {
-            OpenFileDialog openfile1 = new OpenFileDialog();
-            openfile1.InitialDirectory = console.AppDataPath + "PureSignal\\";
-            openfile1.RestoreDirectory = true;
-            if (openfile1.ShowDialog() == DialogResult.OK)
+            if (correction != null) return;
+            try
             {
-                console.ForcePureSignalAutoCalDisable();
-                _OFF = false;
-                puresignal.PSRestoreCorr(_txachannel, openfile1.FileName);
-                _restoreON = true;
+                using (FileDialog dialog = restore ? (FileDialog)new OpenFileDialog() : new SaveFileDialog())
+                {
+                    dialog.InitialDirectory = System.IO.Directory.CreateDirectory(
+                        System.IO.Path.Combine(console.AppDataPath, "PureSignal", "WDSP2")).FullName;
+                    dialog.RestoreDirectory = true;
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    if (!_power || (!restore && !puresignal.CorrectionsBeingApplied))
+                        throw new InvalidOperationException("Power on and check the active correction first.");
+                    correction = new PSCorrectionFile(dialog.FileName, restore);
+                }
+                btnPSSave.Enabled = btnPSRestore.Enabled = false;
+                fileTimer.Restart();
+                if (restore)
+                {
+                    console.ForcePureSignalAutoCalDisable();
+                    _OFF = _autoON = _singlecalON = false;
+                    _autoAttenuateState = eAAState.Monitor;
+                    _cmdstate = eCMDState.IntiateRestoredCorrection;
+                    puresignal.CorrectionPending = true;
+                    puresignal.SetPSControl(_txachannel, 1, 0, 0, 0);
+                    if (!PSEnabled) PSEnabled = true;
+                    Text = "PureSignal - verifying correction";
+                }
+                else correction.Submit(_txachannel);
+            }
+            catch (Exception ex)
+            {
+                if (correction != null) FinishCorrection(ex.Message);
+                else MessageBox.Show(this, ex.Message, "PureSignal");
             }
         }
+
+        private void FinishCorrection(string error = null)
+        {
+            if (correction == null) return;
+            bool restore = correction.Restoring;
+            // MW0LGE(ai) The restore worker is asynchronous. Do not accept a pre-restore
+            // LRESET or turn off feedback until WDSP has acknowledged the new reset.
+            if (restore && correction.Submitted && error != null)
+            {
+                if (!restoreResetSent)
+                {
+                    restoreResetReason = error;
+                    Text = "PureSignal - reset pending";
+                    if (puresignal.State == puresignal.EngineState.LSTAYON)
+                    {
+                        puresignal.SetPSControl(_txachannel, 1, 0, 0, 0);
+                        restoreResetSent = true;
+                    }
+                    return;
+                }
+                if (puresignal.State != puresignal.EngineState.LRESET || puresignal.Info[14] != 0) return;
+            }
+            restoreResetReason = null;
+            restoreResetSent = false;
+            correction.Dispose();
+            correction = null;
+            btnPSRestore.Enabled = true;
+            Text = "PureSignal 3.0";
+            if (restore)
+            {
+                if (error == null)
+                {
+                    puresignal.CorrectionPending = false;
+                    _cmdstate = eCMDState.StayON;
+                }
+                else
+                {
+                    puresignal.SetPSControl(_txachannel, 1, 0, 0, 0);
+                    _cmdstate = eCMDState.TurnOFF;
+                }
+            }
+            if (error != null) console.DspWarning("PureSignal: " + error);
+        }
+
+        private void CheckCorrection()
+        {
+            try
+            {
+                if (correction.Restoring)
+                {
+                    if (restoreResetReason != null)
+                    {
+                        FinishCorrection(restoreResetReason);
+                        return;
+                    }
+                    if (!correction.Submitted && (_OFF || _autoON || _singlecalON))
+                    {
+                        FinishCorrection("Restore cancelled.");
+                        return;
+                    }
+                    // MW0LGE(ai) RX has no PS feedback to advance the native state machine.
+                    if (!correction.Submitted && _mox && puresignal.State == puresignal.EngineState.LRESET &&
+                        puresignal.Info[14] == 0)
+                    {
+                        correction.Submit(_txachannel);
+                        fileTimer.Restart();
+                    }
+                    else if (correction.Submitted && puresignal.State == puresignal.EngineState.LSTAYON &&
+                             puresignal.Info[14] == 1 && !correction.ReadingBack)
+                    {
+                        correction.ReadBack(_txachannel);
+                        fileTimer.Restart();
+                    }
+                }
+                if (correction.TryFinish())
+                    FinishCorrection(correction.Restoring && (_OFF || _autoON || _singlecalON)
+                        ? "Restore cancelled." : null);
+                else if (correction.Restoring && !_mox)
+                {
+                    // The IQ correction worker can wait for a TX exchange.
+                    fileTimer.Restart();
+                    Text = !correction.Submitted ? "PureSignal - restore pending TX" :
+                        (_OFF || _autoON || _singlecalON) ? "PureSignal - reset pending" :
+                        "PureSignal - correction verification pending";
+                }
+                else if (fileTimer.ElapsedMilliseconds > 10000)
+                    FinishCorrection(correction.Restoring ? "Restore could not be verified." : "Save failed.");
+            }
+            catch (Exception ex) { FinishCorrection(ex.Message); }
+        }
+
         public void SetDefaultPeaks()
         {
             psdefpeak(HardwareSpecific.PSDefaultPeak);
         }
         #region PSLoops
 
-        private bool _performing_single_cal = false;
         private int _performing_single_cal_retries = 0;
         private void timer1code()
         {
             if (!_bPSRunning) return;
 
             puresignal.GetInfo(_txachannel);
+            bool pending = puresignal.CorrectionPending;
+            if (correction != null) CheckCorrection();
+            if (correction == null && puresignal.Info[14] == 0 && puresignal.State == puresignal.EngineState.LRESET)
+                puresignal.CorrectionPending = false;
 
-            if (puresignal.HasInfoChanged)
+            int solution = puresignal.Info[6];
+            bool attempt = puresignal.CalibrationAttemptsChanged;
+            bool single = _cmdstate == eCMDState.SingleCalibrate;
+            if (single && (attempt || puresignal.State == puresignal.EngineState.LCALC)) singleAttempted = true;
+            if ((solution & 2) != 0 && ((lastSolution & 2) == 0 || attempt))
+            {
+                console.DspWarning("PureSignal: probable severe overdrive. Check drive level.");
+                Text = "PureSignal - probable severe overdrive. Check drive level.";
+                if (single || _cmdstate == eCMDState.AutoCalibrate)
+                {
+                    _singlecalON = _autoON = false;
+                    console.ForcePureSignalAutoCalDisable();
+                    _OFF = true;
+                }
+            }
+            else if ((solution & 4) != 0 && (lastSolution & 4) == 0)
+            {
+                // MW0LGE(ai)
+                console.DspWarning("PureSignal cannot recalibrate. Raise the TX signal level to reach the top bucket.", false);
+                Text = "PureSignal - top bucket out of reach. Raise the TX signal level.";
+            }
+            else if (lastSolution != 0 && solution == 0 && correction == null) Text = "PureSignal 3.0";
+            lastSolution = solution;
+
+            // Consume the attempt on the same tick. Only the settling steps run at the slower cadence.
+            if (_OFF || !(single || _cmdstate == eCMDState.AutoCalibrate))
+                _autoAttenuateState = eAAState.Monitor;
+            else if (attempt || tickCount == 0) timer2code();
+            if (m_bQuckAttenuate || ++tickCount >= 10) tickCount = 0;
+
+            btnPSSave.Enabled = correction == null && puresignal.CorrectionsBeingApplied;
+            if (puresignal.HasInfoChanged || pending != puresignal.CorrectionPending)
             {
                 lblPSInfo0.Text = puresignal.Info[0].ToString();
                 lblPSInfo1.Text = puresignal.Info[1].ToString();
@@ -567,13 +725,17 @@ namespace Thetis
                 lblPSfb2.Text = puresignal.FeedbackLevel.ToString();
                 lblPSInfo5.Text = puresignal.CalibrationCount.ToString();
                 lblPSInfo6.Text = puresignal.Info[6].ToString();
-                lblPSInfo13.Text = puresignal.Info[13].ToString();
+                lblPSInfo7.Text = puresignal.Info[7].ToString();
+                int status = puresignal.Info[6];
+                lblPSInfo6.BackColor = (status & 2) != 0 ? Color.Red :
+                    (status & 4) != 0 ? Color.Orange : Color.Bisque;
+                toolTip1.SetToolTip(lblPSInfo6, (status & 2) != 0 ? "Severe overdrive" :
+                    (status & 4) != 0 ? "Top bucket out of reach. Raise the TX signal level to recalibrate." : "Calibration status");
                 lblPSInfo15.Text = puresignal.Info[15].ToString();
             }
 
             if (puresignal.CorrectionsBeingApplied)
             {
-                btnPSSave.Enabled = true;
                 if (puresignal.Correcting)
                 {
                     if (lblPSInfoCO.BackColor != Color.Lime)
@@ -587,7 +749,6 @@ namespace Thetis
             }
             else
             {
-                btnPSSave.Enabled = false;
                 if (lblPSInfoCO.BackColor != Color.Black)
                     lblPSInfoCO.BackColor = Color.Black;
             }
@@ -633,9 +794,7 @@ namespace Thetis
                     puresignal.SetPSControl(_txachannel, 1, 0, 0, 0);
                     if (PSEnabled) PSEnabled = false;
                     btnPSCalibrate.BackColor = SystemColors.Control;
-                    if (_restoreON)
-                        _cmdstate = eCMDState.IntiateRestoredCorrection;// 7;
-                    else if (_autoON)
+                    if (_autoON)
                         _cmdstate = eCMDState.TurnOnAutoCalibrate;// 1;
                     else if (_singlecalON)
                         _cmdstate = eCMDState.TurnOnSingleCalibrate;// 3;
@@ -650,14 +809,13 @@ namespace Thetis
                 case eCMDState.AutoCalibrate://2:     // Auto-Calibrate Mode
                     if (_OFF)
                         _cmdstate = eCMDState.TurnOFF;// 6;
-                    else if (_restoreON)
-                        _cmdstate = eCMDState.IntiateRestoredCorrection;// 7;
                     else if (_singlecalON)
                         _cmdstate = eCMDState.TurnOnSingleCalibrate;// 3;
                     break;
                 case eCMDState.TurnOnSingleCalibrate://3:     // Turn-ON Single-Calibrate Mode
                     _autoON = false;
-                    _performing_single_cal = true;
+                    singleAttempted = false;
+                    _performing_single_cal_retries = 0;
                     puresignal.SetPSControl(_txachannel, 1, 1, 0, 0);
                     if (!PSEnabled) PSEnabled = true;
                     btnPSCalibrate.BackColor = Color.FromArgb(_gcolor);
@@ -667,61 +825,46 @@ namespace Thetis
                     _singlecalON = false;
                     if (_OFF)
                         _cmdstate = eCMDState.TurnOFF;// 6;
-                    else if (_restoreON)
-                        _cmdstate = eCMDState.IntiateRestoredCorrection;// 7;
                     else if (_autoON)
                         _cmdstate = eCMDState.TurnOnAutoCalibrate;// 1;
-                    else if (puresignal.CorrectionsBeingApplied)
-                        _cmdstate = eCMDState.StayON;// 5;
+                    else if (_autoAttenuateState == eAAState.Monitor && singleAttempted)
+                    {
+                        if (puresignal.CorrectionsBeingApplied && puresignal.State == puresignal.EngineState.LSTAYON)
+                            _cmdstate = eCMDState.StayON;
+                        else if (puresignal.State == puresignal.EngineState.LRESET)
+                        {
+                            console.DspWarning("PureSignal: calibration failed.");
+                            _cmdstate = eCMDState.TurnOFF;
+                        }
+                    }
                     break;
                 case eCMDState.StayON://5:     // Stay-ON
                     if (PSEnabled) PSEnabled = false;
                     btnPSCalibrate.BackColor = SystemColors.Control;
                     if (_OFF)
                         _cmdstate = eCMDState.TurnOFF;// 6;
-                    else if (_restoreON)
-                        _cmdstate = eCMDState.IntiateRestoredCorrection;// 7;
                     else if (_autoON)
                         _cmdstate = eCMDState.TurnOnAutoCalibrate;// 1;
                     else if (_singlecalON)
                         _cmdstate = eCMDState.TurnOnSingleCalibrate;// 3;
-                    else if (_performing_single_cal)
-                    {
-                        // fix for when we were performing a single cal, but needed to change attenuation
-                        _performing_single_cal = false;
-                        if (!puresignal.IsFeedbackLevelOKRange && _performing_single_cal_retries < 5)
-                        {
-                            _performing_single_cal_retries++;
-                            _singlecalON = true;
-                        }
-                        else
-                            _performing_single_cal_retries = 0;
-                    }
                     break;
                 case eCMDState.TurnOFF://6:     // Turn-OFF
+                    _performing_single_cal_retries = 0;
                     //_autoON = false;
                     if(!_autocal_enabled) _autoON = false; // only want to turn this off if autocal is off MW0LGE_21k9rc4
                     puresignal.SetPSControl(_txachannel, 1, 0, 0, 0);
                     if (!PSEnabled) PSEnabled = true;
                     btnPSCalibrate.BackColor = SystemColors.Control;
                     _OFF = false;
-                    if (_restoreON)
-                        _cmdstate = eCMDState.IntiateRestoredCorrection;// 7;
-                    else if (_autoON)
+                    if (_autoON)
                         _cmdstate = eCMDState.TurnOnAutoCalibrate;// 1;
                     else if (_singlecalON)
                         _cmdstate = eCMDState.TurnOnSingleCalibrate;// 3;
                     else if (!puresignal.CorrectionsBeingApplied && puresignal.State == puresignal.EngineState.LRESET)
                         _cmdstate = eCMDState.OFF;// 0;
                     break;
-                case eCMDState.IntiateRestoredCorrection://7:     // Initiate Restored Correction
-                    _autoON = false;
-                    puresignal.SetPSControl(_txachannel, 0, 0, 0, 1);
-                    if (!PSEnabled) PSEnabled = true;
-                    btnPSCalibrate.BackColor = SystemColors.Control;
-                    _restoreON = false;
-                    if (puresignal.State == puresignal.EngineState.LSTAYON)
-                        _cmdstate = eCMDState.StayON;//5;
+                case eCMDState.IntiateRestoredCorrection:
+                    // CheckCorrection handles the asynchronous result.
                     break;
             }
         }
@@ -732,7 +875,9 @@ namespace Thetis
             switch (_autoAttenuateState)
             {
                 case eAAState.Monitor:// 0: // monitor
-                    if (_autoattenuate && puresignal.CalibrationAttemptsChanged
+                    if (_autoattenuate && puresignal.CalibrationAttemptsChanged && puresignal.Info[6] == 0
+                        && puresignal.FeedbackLevel > 0
+                        && (_cmdstate != eCMDState.SingleCalibrate || _performing_single_cal_retries < 5)
                         && puresignal.NeedToRecalibrate(console.SetupForm.ATTOnTX))
                     {
                         if (!console.ATTOnTX) AutoAttenuate = true; //MW0LGE
@@ -773,10 +918,14 @@ namespace Thetis
                         console.SetupForm.ATTOnTX = newAtten;
 
                         // give some additional time for the network msg to get to the radio before switching back on MW0LGE_21k9d5
-                        if (m_bQuckAttenuate) Thread.Sleep(100);
+                        if (m_bQuckAttenuate) attenuationDelay.Restart();
                     }
                     break;
                 case eAAState.RestoreOperation:// 2: // restore operation
+                    if (attenuationDelay.IsRunning && attenuationDelay.ElapsedMilliseconds < 100) break;
+                    attenuationDelay.Reset();
+                    singleAttempted = false;
+                    if (_save_singlecalON != 0) _performing_single_cal_retries++;
                     _autoAttenuateState = eAAState.Monitor;//0;
                     puresignal.SetPSControl(_txachannel, 0, _save_singlecalON, _save_autoON, 0);
                     break;
@@ -786,9 +935,12 @@ namespace Thetis
 
         private void PSpeak_TextChanged(object sender, EventArgs e)
         {
-            bool bOk = double.TryParse(txtPSpeak.Text, out double tmp);
+            bool bOk = double.TryParse(txtPSpeak.Text, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.CurrentCulture, out double tmp) && tmp > 0 && tmp <= 1 &&
+                !double.IsInfinity(1.0 / tmp);
+            txtPSpeak.BackColor = bOk ? Color.Bisque : Color.LightCoral;
 
-            if (bOk)
+            if (bOk && (!txtPSpeak.Focused || sender == this))
             {
                 _PShwpeak = tmp;
                 puresignal.SetPSHWPeak(_txachannel, _PShwpeak);
@@ -800,14 +952,6 @@ namespace Thetis
         public void UpdateWarningSetPk()
         {
             pbWarningSetPk.Visible = _PShwpeak != HardwareSpecific.PSDefaultPeak; //[2.10.3.7]MW0LGE show a warning if the setpk is different to what we expect for this hardware
-        }
-
-        private void chkPSRelaxPtol_CheckedChanged(object sender, EventArgs e)
-        {
-            if (chkPSRelaxPtol.Checked)
-                puresignal.SetPSPtol(_txachannel, 0.400);
-            else
-                puresignal.SetPSPtol(_txachannel, 0.800);
         }
 
         private void chkPSAutoAttenuate_CheckedChanged(object sender, EventArgs e)
@@ -830,60 +974,6 @@ namespace Thetis
             cmaster.PSLoopback = checkLoopback.Checked;
         }
 
-        private void chkPSPin_CheckedChanged(object sender, EventArgs e)
-        {
-            if (chkPSPin.Checked)
-                puresignal.SetPSPinMode(_txachannel, 1);
-            else
-                puresignal.SetPSPinMode(_txachannel, 0);
-        }
-
-        private void chkPSMap_CheckedChanged(object sender, EventArgs e)
-        {
-            if (chkPSMap.Checked)
-                puresignal.SetPSMapMode(_txachannel, 1);
-            else
-                puresignal.SetPSMapMode(_txachannel, 0);
-        }
-
-        private void chkPSStbl_CheckedChanged(object sender, EventArgs e)
-        {
-            if (chkPSStbl.Checked)
-                puresignal.SetPSStabilize(_txachannel, 1);
-            else
-                puresignal.SetPSStabilize(_txachannel, 0);
-        }
-
-        private void comboPSTint_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            switch (comboPSTint.SelectedIndex)
-            {
-                case 0:
-                    puresignal.SetPSIntsAndSpi(_txachannel, 16, 256);
-                    _ints = 16;
-                    _spi = 256;
-                    btnPSSave.Enabled = btnPSRestore.Enabled = true;
-                    break;
-                case 1:
-                    puresignal.SetPSIntsAndSpi(_txachannel, 8, 512);
-                    _ints = 8;
-                    _spi = 512;
-                    btnPSSave.Enabled = btnPSRestore.Enabled = false;
-                    break;
-                case 2:
-                    puresignal.SetPSIntsAndSpi(_txachannel, 4, 1024);
-                    _ints = 4;
-                    _spi = 1024;
-                    btnPSSave.Enabled = btnPSRestore.Enabled = false;
-                    break;
-                default:
-                    puresignal.SetPSIntsAndSpi(_txachannel, 16, 256);
-                    _ints = 16;
-                    _spi = 256;
-                    btnPSSave.Enabled = btnPSRestore.Enabled = true;
-                    break;
-            }
-        }
 
         private bool _advancedON = false; //MW0LGE_[2.9.0.7]
         private void btnPSAdvanced_Click(object sender, EventArgs e)
@@ -924,14 +1014,8 @@ namespace Thetis
         public void ForcePS()
         {
             EventArgs e = EventArgs.Empty;
-            if (!_autoON)
-            {
-                puresignal.SetPSControl(_txachannel, 1, 0, 0, 0);
-            }
-            else
-            {
-                puresignal.SetPSControl(_txachannel, 0, 0, 1, 0);
-            }
+            if (correction?.Restoring != true) // MW0LGE(ai) Preserve a pending native transition.
+                puresignal.SetPSControl(_txachannel, _autoON ? 0 : 1, 0, _autoON ? 1 : 0, 0);
             if (!_ttgenON)
                 WDSP.SetTXAPostGenRun(_txachannel, 0);
             else
@@ -940,14 +1024,9 @@ namespace Thetis
                 WDSP.SetTXAPostGenRun(_txachannel, 1);
             }
             udPSCalWait_ValueChanged(this, e);
-            udPSPhnum_ValueChanged(this, e);
+            UpdatePSDelay();
             udPSMoxDelay_ValueChanged(this, e);
-            chkPSRelaxPtol_CheckedChanged(this, e);
             chkPSAutoAttenuate_CheckedChanged(this, e);
-            chkPSPin_CheckedChanged(this, e);
-            chkPSMap_CheckedChanged(this, e);
-            chkPSStbl_CheckedChanged(this, e);
-            comboPSTint_SelectedIndexChanged(this, e);
             chkPSOnTop_CheckedChanged(this, e);
             chkQuickAttenuate_CheckedChanged(this, e);
             chkShow2ToneMeasurements_CheckedChanged(this, e);
@@ -1016,8 +1095,6 @@ namespace Thetis
         [DllImport("wdsp.dll", EntryPoint = "SetPSTXDelay", CallingConvention = CallingConvention.Cdecl)]
         public static extern double SetPSTXDelay(int channel, double delay);
 
-        [DllImport("wdsp.dll", EntryPoint = "psccF", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void psccF(int channel, int size, float* Itxbuff, float* Qtxbuff, float* Irxbuff, float* Qrxbuff, bool mox, bool solidmox);
 
         [DllImport("wdsp.dll", EntryPoint = "PSSaveCorr", CallingConvention = CallingConvention.Cdecl)]
         public static extern void PSSaveCorr(int channel, string filename);
@@ -1034,26 +1111,14 @@ namespace Thetis
         [DllImport("wdsp.dll", EntryPoint = "GetPSMaxTX", CallingConvention = CallingConvention.Cdecl)]
         public static extern void GetPSMaxTX(int channel, double* maxtx);
 
-        [DllImport("wdsp.dll", EntryPoint = "SetPSPtol", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetPSPtol(int channel, double ptol);
 
         [DllImport("wdsp.dll", EntryPoint = "GetPSDisp", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void GetPSDisp(int channel, IntPtr x, IntPtr ym, IntPtr yc, IntPtr ys, IntPtr cm, IntPtr cc, IntPtr cs);
+        public static extern void GetPSDisp(int channel, [Out] double[] x, [Out] double[] ym, [Out] double[] yc, [Out] double[] ys,
+            [Out] double[] xm, [Out] double[] mag, [Out] double[] xa, [Out] double[] angle, out int samples, out int points, out double phase);
 
         [DllImport("wdsp.dll", EntryPoint = "SetPSFeedbackRate", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetPSFeedbackRate(int channel, int rate);
 
-        [DllImport("wdsp.dll", EntryPoint = "SetPSPinMode", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetPSPinMode(int channel, int pin);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetPSMapMode", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetPSMapMode(int channel, int map);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetPSStabilize", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetPSStabilize(int channel, int stbl);
-
-        [DllImport("wdsp.dll", EntryPoint = "SetPSIntsAndSpi", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetPSIntsAndSpi(int channel, int ints, int spi);
 
         #endregion
 
@@ -1095,10 +1160,11 @@ namespace Thetis
             }
         }
         public static bool CalibrationAttemptsChanged {
-            get { return _info[5] != _oldInfo[5]; }
+            get { return _info[7] != _oldInfo[7]; }
         }
+        internal static bool CorrectionPending;
         public static bool CorrectionsBeingApplied {
-            get { return _info[14] == 1; }
+            get { return !CorrectionPending && _info[14] == 1; }
         }
         public static int CalibrationCount {
             get { return _info[5]; }

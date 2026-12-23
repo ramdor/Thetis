@@ -240,6 +240,9 @@ namespace Thetis
             if (!ds.Tables.Contains("TXProfileDef"))
                 AddTXProfileTable("TXProfileDef", true);
 
+            EnsureTXAudioOptions(ds.Tables["TXProfile"]); // MW0LGE(ai)
+            EnsureTXAudioOptions(ds.Tables["TXProfileDef"]);
+
             WriteDB();
         }
 
@@ -4296,6 +4299,22 @@ namespace Thetis
             }
         }
 
+        // MW0LGE(ai) Also covers databases created before the new TX options.
+        private static void EnsureTXAudioOptions(DataTable table)
+        {
+            foreach (string name in new[] { "CFCPhaseRotatorAuto", "ALCTruePeak" })
+            {
+                if (!table.Columns.Contains(name))
+                    table.Columns.Add(new DataColumn(name, typeof(bool)) { DefaultValue = false });
+                else
+                {
+                    table.Columns[name].DefaultValue = false;
+                    foreach (DataRow row in table.Rows)
+                        if (row.IsNull(name)) row[name] = false;
+                }
+            }
+        }
+
         private static void AddTXProfileTable(string sTableName, bool bIndcludeExtraProfiles = false)
         {
             ds.Tables.Add(sTableName);
@@ -4540,7 +4559,8 @@ namespace Thetis
             t.Columns.Add("CFCEqFreq8", typeof(int));
             t.Columns.Add("CFCEqFreq9", typeof(int));
 
-            t.Columns.Add("CFCParaEQData", typeof(string));            
+            t.Columns.Add("CFCParaEQData", typeof(string));
+            EnsureTXAudioOptions(t); // MW0LGE(ai)
 
             #region Default
 

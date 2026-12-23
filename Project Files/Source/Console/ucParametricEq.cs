@@ -219,20 +219,23 @@ namespace Thetis
 
         private sealed class EqJsonState
         {
-            [JsonProperty("band_count")]
+            [JsonProperty("band_count", Required = Required.Always)]
             public int BandCount { get; set; }
 
-            [JsonProperty("parametric_eq")]
+            [JsonProperty("parametric_eq", Required = Required.Always)]
             public bool ParametricEQ { get; set; }
 
+            // MW0LGE(ai) Omit the default so old EQ profiles and CFC data stay unchanged.
+            [JsonProperty("hold_end_gains", DefaultValueHandling = DefaultValueHandling.Ignore)]
+            public bool HoldEndGains { get; set; }
 
-            [JsonProperty("global_gain_db")]
+            [JsonProperty("global_gain_db", Required = Required.Always)]
             public double GlobalGainDb { get; set; }
 
-            [JsonProperty("frequency_min_hz")]
+            [JsonProperty("frequency_min_hz", Required = Required.Always)]
             public double FrequencyMinHz { get; set; }
 
-            [JsonProperty("frequency_max_hz")]
+            [JsonProperty("frequency_max_hz", Required = Required.Always)]
             public double FrequencyMaxHz { get; set; }
 
             [JsonProperty("points")]
@@ -241,14 +244,14 @@ namespace Thetis
 
         private sealed class EqJsonPoint
         {
-            [JsonProperty("frequency_hz")]
+            [JsonProperty("frequency_hz", Required = Required.Always)]
             public double FrequencyHz { get; set; }
 
-            [JsonProperty("gain_db")]
+            [JsonProperty("gain_db", Required = Required.Always)]
             public double GainDb { get; set; }
 
-            [JsonProperty("q")]
-            public double Q { get; set; }
+            [JsonProperty("weight")]
+            public double Q { get; set; } = 1.0;
         }
 
         private static readonly Color[] _default_band_palette = new Color[]
@@ -1127,8 +1130,18 @@ namespace Thetis
                 double t = (double)i / (double)(count - 1);
                 F[i] = min_hz + (t * span);
                 G[i] = 0.0;
-                Q[i] = 4.0;
+                Q[i] = 1.0;
             }
+        }
+
+        // MW0LGE(ai) A move can reorder bands or adjust neighbours to maintain spacing.
+        internal void SyncFrequencies(ucParametricEq source)
+        {
+            if (_points.Count != source._points.Count) return;
+            foreach (var point in _points)
+                point.FrequencyHz = source.findPointByBandId(point.BandId).FrequencyHz;
+            enforceOrdering(false);
+            Invalidate();
         }
 
         public bool SetPointHz(int band_id, double frequency_hz, bool is_dragging = false)
@@ -1254,7 +1267,7 @@ namespace Thetis
             EqPoint p = _points[index];
             frequency_hz = Math.Round(p.FrequencyHz, 3);
             gain_db = Math.Round(p.GainDb, 1);
-            q = _parametric_eq ? Math.Round(p.Q, 2) : 0.0;
+            q = Math.Round(p.Q, 2); // MW0LGE(ai) Keep the weight while editing linear curves.
         }
 
         public bool SetPointData(int index, double frequency_hz, double gain_db, double q)
@@ -1350,7 +1363,7 @@ namespace Thetis
             return true;
         }
 
-        public string SaveToJsonFromPoints(double[] F, double[] G, double[] Q, double global_gain_db, double frequency_min_hz, double frequency_max_hz, bool parametric_eq)
+        public string SaveToJsonFromPoints(double[] F, double[] G, double[] Q, double global_gain_db, double frequency_min_hz, double frequency_max_hz, bool parametric_eq, bool holdEndGains = false) // MW0LGE(ai)
         {
             if (F == null || G == null || Q == null) return null;
             if (F.Length < 2) return null;
@@ -1362,6 +1375,7 @@ namespace Thetis
 
             EqJsonState state = new EqJsonState();
             state.ParametricEQ = parametric_eq;
+            state.HoldEndGains = holdEndGains; // MW0LGE(ai)
             state.GlobalGainDb = Math.Round(clamp(global_gain_db, _db_min, _db_max), 1);
             state.FrequencyMinHz = Math.Round(frequency_min_hz, 3);
             state.FrequencyMaxHz = Math.Round(frequency_max_hz, 3);
@@ -1389,7 +1403,42 @@ namespace Thetis
             return JsonConvert.SerializeObject(state, settings);
         }
 
+        internal static string DecodeProfile(string value)
+        {
+            try { return Common.Decompress_gzip(value); }
+            catch (FormatException) { return null; }
+            catch (System.IO.InvalidDataException) { return null; }
+            catch (System.IO.IOException) { return null; }
+        }
+
+        // MW0LGE(ai) Reject incomplete, unordered or non-finite data before changing any controls.
+        private bool ValidProfile(EqJsonState state)
+        {
+            if (state?.Points == null || state.Points.Count < 2 || state.Points.Count > 256) return false;
+            if (state.BandCount != state.Points.Count ||
+                !(state.GlobalGainDb >= _db_min && state.GlobalGainDb <= _db_max) ||
+                !(state.FrequencyMinHz >= 0 && state.FrequencyMaxHz <= 20000 &&
+                  state.FrequencyMaxHz > state.FrequencyMinHz)) return false;
+            double previous = -1;
+            foreach (var p in state.Points)
+            {
+                if (p == null || !(p.FrequencyHz >= state.FrequencyMinHz && p.FrequencyHz <= state.FrequencyMaxHz &&
+                    Math.Round(p.FrequencyHz, 3) > previous && p.GainDb >= _db_min && p.GainDb <= _db_max &&
+                    p.Q >= _q_min && p.Q <= _q_max)) return false;
+                previous = Math.Round(p.FrequencyHz, 3);
+            }
+            return state.Points[0].FrequencyHz == state.FrequencyMinHz &&
+                   state.Points[state.BandCount - 1].FrequencyHz == state.FrequencyMaxHz;
+        }
+
         public bool PointsFromJson(string json, out double[] F, out double[] G, out double[] Q, out double global_gain_db, out double frequency_min_hz, out double frequency_max_hz, out bool parametric_eq, out int band_count)
+        {
+            return PointsFromJson(json, out F, out G, out Q, out global_gain_db, out frequency_min_hz,
+                out frequency_max_hz, out parametric_eq, out band_count, out _);
+        }
+
+        // MW0LGE(ai)
+        public bool PointsFromJson(string json, out double[] F, out double[] G, out double[] Q, out double global_gain_db, out double frequency_min_hz, out double frequency_max_hz, out bool parametric_eq, out int band_count, out bool holdEndGains)
         {
             F = null;
             G = null;
@@ -1399,6 +1448,7 @@ namespace Thetis
             frequency_max_hz = 0.0;
             parametric_eq = false;
             band_count = 0;
+            holdEndGains = false; // MW0LGE(ai)
 
             if (string.IsNullOrWhiteSpace(json)) return false;
 
@@ -1413,24 +1463,14 @@ namespace Thetis
                 return false;
             }
 
-            if (state == null) return false;
-            if (state.Points == null) return false;
-            if (state.Points.Count < 2) return false;
-
-            if (state.BandCount < 2) state.BandCount = state.Points.Count;
-
-            if (state.BandCount < 2) return false;
-            if (state.BandCount > 256) return false;
-            if (state.BandCount != state.Points.Count) return false;
-            if (double.IsNaN(state.FrequencyMinHz) || double.IsInfinity(state.FrequencyMinHz)) return false;
-            if (double.IsNaN(state.FrequencyMaxHz) || double.IsInfinity(state.FrequencyMaxHz)) return false;
-            if (state.FrequencyMaxHz <= state.FrequencyMinHz) return false;
+            if (!ValidProfile(state)) return false;
 
             int point_count = state.Points.Count;
 
             F = new double[point_count];
             G = new double[point_count];
             Q = new double[point_count];
+            holdEndGains = state.HoldEndGains; // MW0LGE(ai)
 
             parametric_eq = state.ParametricEQ;
             global_gain_db = Math.Round(clamp(state.GlobalGainDb, _db_min, _db_max), 1);
@@ -1500,18 +1540,7 @@ namespace Thetis
                 return false;
             }
 
-            if (state == null) return false;
-            if (state.Points == null) return false;
-            if (state.Points.Count < 2) return false;
-
-            if (state.BandCount < 2) state.BandCount = state.Points.Count;
-
-            if (state.BandCount < 2) return false;
-            if (state.BandCount > 256) return false;
-            if (state.BandCount != state.Points.Count) return false;
-            if (double.IsNaN(state.FrequencyMinHz) || double.IsInfinity(state.FrequencyMinHz)) return false;
-            if (double.IsNaN(state.FrequencyMaxHz) || double.IsInfinity(state.FrequencyMaxHz)) return false;
-            if (state.FrequencyMaxHz <= state.FrequencyMinHz) return false;
+            if (!ValidProfile(state)) return false;
 
             bool any_changed = false;
 
@@ -1592,19 +1621,11 @@ namespace Thetis
 
             drawGrid(g, plot);
 
-            Region old_clip = g.Clip;
-            g.SetClip(plot);
-
-            if (_show_band_shading) drawBandShading(g, plot);
             drawCurve(g, plot);
-            drawPoints(g, plot);
-
-            g.Clip = old_clip;
-
             if (_show_axis_scales) drawAxisScales(g, plot);
-
-            drawGlobalGainHandle(g, plot);
             drawBorder(g, plot);
+            drawPoints(g, plot); // MW0LGE(ai) Leave the end handles visible across the plot border.
+            drawGlobalGainHandle(g, plot);
             if (_show_readout) drawReadout(g, plot);
         }
 
@@ -1612,6 +1633,8 @@ namespace Thetis
         {
             if (disposing)
             {
+                _curveLayer?.Dispose(); // MW0LGE(ai)
+                _shadePixels = null;
                 if (_bar_chart_peak_timer != null)
                 {
                     _bar_chart_peak_timer.Stop();
@@ -2189,183 +2212,178 @@ namespace Thetis
             }
         }
 
-        private void drawBandShading(Graphics g, Rectangle plot)
+        // MW0LGE(ai) WDSP 2.2.0
+        private volatile PointF[] appliedCurve;
+        internal void ReadCurve(int channel, Action<int, double[], double[]> read, bool normalized)
         {
-            if (_points.Count == 0) return;
-
-            if (_parametric_eq)
+            var x = new double[1024];
+            var y = new double[1024];
+            read(channel, x, y);
+            if (!(x[1023] > x[0])) return;
+            var curve = new PointF[1024];
+            for (int i = 0; i < curve.Length; i++)
             {
-                int samples = plot.Width;
-                if (samples < 64) samples = 64;
-
-                double span = _frequency_max_hz - _frequency_min_hz;
-                if (span <= 0.0) span = 1.0;
-
-                float baseline_y = yFromDb(plot, 0.0);
-
-                for (int band = 0; band < _points.Count; band++)
-                {
-                    EqPoint p = _points[band];
-                    if (Math.Abs(p.GainDb) < 0.000001) continue;
-
-                    double q = clamp(p.Q, _q_min, _q_max);
-
-                    double fwhm = span / (q * 3.0);
-                    double min_fwhm = span / 6000.0;
-                    if (fwhm < min_fwhm) fwhm = min_fwhm;
-
-                    double sigma = fwhm / 2.3548200450309493;
-
-                    Color base_col = p.BandColor;
-                    if (base_col == Color.Empty) base_col = getBandBaseColor(band);
-
-                    Color fill_col = Color.FromArgb(_band_shade_alpha, base_col.R, base_col.G, base_col.B);
-                    if (!_use_per_band_colours) fill_col = Color.FromArgb(_band_shade_alpha, _band_shade_color.R, _band_shade_color.G, _band_shade_color.B);
-
-                    PointF[] poly = new PointF[samples + 2];
-                    poly[0] = new PointF(plot.Left, baseline_y);
-
-                    for (int i = 0; i < samples; i++)
-                    {
-                        double t = (double)i / (double)(samples - 1);
-                        double f = _frequency_min_hz + t * span;
-
-                        double d = (f - p.FrequencyHz) / sigma;
-                        double w = Math.Exp(-0.5 * d * d);
-
-                        double band_db = 0.0;
-                        if (w >= _band_shade_weight_cutoff) band_db = p.GainDb * w;
-
-                        float x = _log_scale ? xFromFreq(plot, f) : (plot.Left + (float)(t * plot.Width));
-                        float y = yFromDb(plot, band_db);
-                        poly[i + 1] = new PointF(x, y);
-                    }
-
-                    poly[samples + 1] = new PointF(plot.Right, baseline_y);
-
-                    using (SolidBrush shade = new SolidBrush(fill_col))
-                    {
-                        g.FillPolygon(shade, poly, FillMode.Winding);
-                    }
-                }
-
-                return;
+                // Normalised EQ coordinates are scaled by the two fixed editor edges at draw time.
+                double frequency = normalized ? (x[i] - x[0]) / (x[1023] - x[0]) : x[i];
+                curve[i] = new PointF((float)frequency, (float)y[i]);
             }
-
-            float base_y = yFromDb(plot, 0.0);
-
-            double prev_f = _frequency_min_hz;
-            double prev_db = 0.0;
-            Color prev_col = Color.Empty;
-
-            if (_points.Count > 0)
+            normalizedCurve = normalized;
+            appliedCurve = curve;
+            if (IsDisposed || !IsHandleCreated) return;
+            if (InvokeRequired)
             {
-                prev_col = _points[0].BandColor;
-                if (prev_col == Color.Empty) prev_col = getBandBaseColor(0);
+                try { BeginInvoke((Action)Invalidate); }
+                catch (InvalidOperationException) { } // The form closed between checks.
             }
-            else
-            {
-                prev_col = _band_shade_color;
-            }
-
-            for (int i = 0; i <= _points.Count; i++)
-            {
-                double next_f;
-                double next_db;
-                Color next_col;
-
-                if (i < _points.Count)
-                {
-                    EqPoint p = _points[i];
-                    next_f = p.FrequencyHz;
-                    next_db = p.GainDb;
-                    next_col = p.BandColor;
-                    if (next_col == Color.Empty) next_col = getBandBaseColor(i);
-                }
-                else
-                {
-                    next_f = _frequency_max_hz;
-                    next_db = 0.0;
-                    if (_points.Count > 0)
-                    {
-                        next_col = _points[_points.Count - 1].BandColor;
-                        if (next_col == Color.Empty) next_col = getBandBaseColor(_points.Count - 1);
-                    }
-                    else
-                    {
-                        next_col = _band_shade_color;
-                    }
-                }
-
-                if (next_f < _frequency_min_hz) next_f = _frequency_min_hz;
-                if (next_f > _frequency_max_hz) next_f = _frequency_max_hz;
-
-                float x0 = xFromFreq(plot, prev_f);
-                float x1 = xFromFreq(plot, next_f);
-                if (Math.Abs(x1 - x0) < 0.5f)
-                {
-                    prev_f = next_f;
-                    prev_db = next_db;
-                    prev_col = next_col;
-                    continue;
-                }
-
-                float y0 = yFromDb(plot, prev_db);
-                float y1 = yFromDb(plot, next_db);
-
-                PointF[] poly = new PointF[4];
-                poly[0] = new PointF(x0, base_y);
-                poly[1] = new PointF(x0, y0);
-                poly[2] = new PointF(x1, y1);
-                poly[3] = new PointF(x1, base_y);
-
-                Color c0 = prev_col;
-                Color c1 = next_col;
-                if (!_use_per_band_colours)
-                {
-                    c0 = _band_shade_color;
-                    c1 = _band_shade_color;
-                }
-
-                Color a0 = Color.FromArgb(_band_shade_alpha, c0.R, c0.G, c0.B);
-                Color a1 = Color.FromArgb(_band_shade_alpha, c1.R, c1.G, c1.B);
-
-                using (LinearGradientBrush br = new LinearGradientBrush(new PointF(x0, 0f), new PointF(x1, 0f), a0, a1))
-                {
-                    g.FillPolygon(br, poly, FillMode.Winding);
-                }
-
-                prev_f = next_f;
-                prev_db = next_db;
-                prev_col = next_col;
-            }
+            else Invalidate();
         }
+
+        private bool normalizedCurve;
+        // MW0LGE(ai) Cache the response separately from the live CFC bars and peak markers.
+        private Bitmap _curveLayer;
+        private int[] _shadePixels;
+        private (PointF[] curve, Size size, bool normalized, bool log, double low, double high,
+            double minDb, double maxDb, double gain, bool preComp, bool weighted, int selected,
+            bool shade, int alpha, double cutoff) _curveKey;
+        private (double hz, double db, double weight, Color color)[] _bandState;
 
         private void drawCurve(Graphics g, Rectangle plot)
         {
-            if (_points.Count == 0) return;
+            if (_points.Count < 2) return;
+            var curve = appliedCurve;
+            var key = (curve, plot.Size, normalized: normalizedCurve, _log_scale, _frequency_min_hz, _frequency_max_hz,
+                _db_min, _db_max, _global_gain_db, _global_gain_is_horiz_line, _parametric_eq, _selected_index,
+                _show_band_shading, _band_shade_alpha, _band_shade_weight_cutoff);
 
-            int samples = plot.Width;
-            if (samples < 64) samples = 64;
-
-            PointF[] pts = new PointF[samples];
-
-            for (int i = 0; i < samples; i++)
+            bool changed = !_curveKey.Equals(key);
+            if (_bandState == null || _bandState.Length != _points.Count)
             {
-                double t = (double)i / (double)(samples - 1);
-                double f = _log_scale ? frequencyFromNormalizedPosition(t) : (_frequency_min_hz + t * (_frequency_max_hz - _frequency_min_hz));
-
-                double db = responseDbAtFrequency(f);
-                if (!_global_gain_is_horiz_line) db = db + _global_gain_db;
-
-                float x = _log_scale ? xFromFreq(plot, f) : (plot.Left + (float)(t * plot.Width));
-                float y = yFromDb(plot, db);
-                pts[i] = new PointF(x, y);
+                _bandState = new (double, double, double, Color)[_points.Count];
+                changed = true;
+            }
+            for (int i = 0; i < _points.Count; i++)
+            {
+                var p = _points[i];
+                var band = (p.FrequencyHz, p.GainDb, p.Q, _use_per_band_colours ? getPointDisplayColor(i) : _band_shade_color);
+                if (!_bandState[i].Equals(band)) changed = true;
+                _bandState[i] = band;
             }
 
-            using (Pen curve_pen = new Pen(Color.White, 2f))
+            if (changed || _curveLayer == null)
             {
-                g.DrawLines(curve_pen, pts);
+                if (_curveLayer == null || _curveLayer.Size != plot.Size)
+                {
+                    _curveLayer?.Dispose();
+                    _curveLayer = new Bitmap(plot.Width, plot.Height);
+                    _shadePixels = new int[plot.Width * plot.Height];
+                }
+                var bounds = new Rectangle(Point.Empty, plot.Size);
+                var pts = new PointF[curve == null ? _points.Count : curve.Length];
+                for (int i = 0; i < pts.Length; i++)
+                {
+                    double f = curve == null ? _points[i].FrequencyHz : curve[i].X;
+                    if (curve != null && key.normalized)
+                        f = _frequency_min_hz + f * (_frequency_max_hz - _frequency_min_hz);
+                    double db = curve == null ? _points[i].GainDb : curve[i].Y;
+                    if (!_global_gain_is_horiz_line) db += _global_gain_db;
+                    pts[i] = new PointF(xFromFreq(bounds, f), yFromDb(bounds, db));
+                }
+
+                Array.Clear(_shadePixels, 0, _shadePixels.Length);
+                if (_show_band_shading && _band_shade_alpha > 0)
+                    drawBandShading(bounds, pts, curve != null && _parametric_eq);
+
+                var data = _curveLayer.LockBits(bounds, System.Drawing.Imaging.ImageLockMode.WriteOnly, _curveLayer.PixelFormat);
+                try { System.Runtime.InteropServices.Marshal.Copy(_shadePixels, 0, data.Scan0, _shadePixels.Length); }
+                finally { _curveLayer.UnlockBits(data); }
+
+                using (var layer = Graphics.FromImage(_curveLayer))
+                using (var pen = new Pen(Color.White, 2f) { LineJoin = LineJoin.Round })
+                {
+                    layer.SmoothingMode = SmoothingMode.AntiAlias;
+                    layer.DrawLines(pen, pts);
+                }
+                _curveKey = key;
+            }
+            g.DrawImageUnscaled(_curveLayer, plot.Location);
+        }
+
+        // MW0LGE(ai) WDSP samples each knot span separately. Use its basis for colour only.
+        private void drawBandShading(Rectangle plot, PointF[] pts, bool weighted)
+        {
+            int count = _bandState.Length;
+            int degree = weighted ? Math.Min(3, count - 1) : 1;
+            int spans = count - degree;
+            var knots = new double[count + degree + 1];
+            for (int i = 0; i < knots.Length; i++)
+            {
+                double pos = clamp((double)(i - degree) / spans, 0, 1) * (count - 1);
+                int j = Math.Min((int)pos, count - 2);
+                knots[i] = _bandState[j].hz + (pos - j) * (_bandState[j + 1].hz - _bandState[j].hz);
+            }
+
+            var basis = new double[degree + 1];
+            double zero = yFromDb(plot, 0);
+            double opacity = _band_shade_alpha * (_global_gain_is_horiz_line ? 0.52 : 1.0);
+            int segment = 0, span = 0, last = pts.Length - 1;
+            for (int x = 0; x < plot.Width; x++)
+            {
+                if (x < pts[0].X || x > pts[last].X) continue;
+                while (segment < last - 1 && pts[segment + 1].X <= x) segment++;
+                PointF a = pts[segment], b = pts[segment + 1];
+                double dx = b.X - a.X;
+                double t = dx > 0 ? (x - a.X) / dx : 0;
+                double edge = a.Y + t * (b.Y - a.Y);
+                double sample = segment + t;
+                while (span < spans - 1 && sample >= (span + 1) * last / spans) span++;
+                int start = span * last / spans, end = (span + 1) * last / spans;
+                int k = span + degree;
+                double u = knots[k] + (sample - start) / (end - start) * (knots[k + 1] - knots[k]);
+
+                // Cox-de Boor basis for the two or four points influencing this part of the curve.
+                basis[0] = 1;
+                for (int d = 1; d <= degree; d++)
+                {
+                    double carry = 0;
+                    for (int j = 0; j < d; j++)
+                    {
+                        double lo = knots[k + 1 + j - d], hi = knots[k + 1 + j];
+                        double scale = hi > lo ? basis[j] / (hi - lo) : 0;
+                        basis[j] = carry + (hi - u) * scale;
+                        carry = (u - lo) * scale;
+                    }
+                    basis[d] = carry;
+                }
+
+                double r = 0, g = 0, bMix = 0, total = 0, selected = 0;
+                for (int j = 0; j <= degree; j++)
+                {
+                    var band = _bandState[span + j];
+                    double w = basis[j] * (weighted ? band.weight : 1);
+                    total += w;
+                    if (span + j == _selected_index) selected = w;
+                    r += w * band.color.R * band.color.R;
+                    g += w * band.color.G * band.color.G;
+                    bMix += w * band.color.B * band.color.B;
+                }
+                if (total <= 0) continue;
+                int rgb = ((int)Math.Sqrt(r / total) << 16) | ((int)Math.Sqrt(g / total) << 8) | (int)Math.Sqrt(bMix / total);
+                double focus = selected / total;
+                double alpha = opacity * (focus > _band_shade_weight_cutoff ? 1 + 0.55 * focus : 1);
+
+                // Fade boosts and cuts towards zero, with a narrow glow either side of the line.
+                double slope = Math.Abs(b.Y - a.Y) / Math.Max(0.01, dx);
+                double radius = Math.Min(18, 8 * Math.Sqrt(1 + slope * slope));
+                int top = Math.Max(0, (int)Math.Min(zero, edge - radius));
+                int bottom = Math.Min(plot.Height - 1, (int)Math.Max(zero, edge + radius));
+                for (int y = top; y <= bottom; y++)
+                {
+                    double fill = edge == zero ? 0 : (y - zero) / (edge - zero);
+                    if (fill < 0 || fill > 1) fill = 0;
+                    double glow = Math.Max(0, 1 - Math.Abs(y - edge) / radius);
+                    int intensity = (int)Math.Min(255, alpha * (fill * (1.20 + 0.55 * fill) + glow * glow));
+                    _shadePixels[y * plot.Width + x] = (intensity << 24) | rgb;
+                }
             }
         }
 
@@ -2394,8 +2412,12 @@ namespace Thetis
 
         private void drawPoints(Graphics g, Rectangle plot)
         {
-            for (int i = 0; i < _points.Count; i++)
+            // MW0LGE(ai) Draw the selection and its readout last when points overlap.
+            for (int pass = 0; pass <= _points.Count; pass++)
             {
+                if (pass == _selected_index) continue;
+                int i = pass == _points.Count ? _selected_index : pass;
+                if (i < 0 || i >= _points.Count) break;
                 EqPoint p = _points[i];
 
                 float x = xFromFreq(plot, p.FrequencyHz);
@@ -2408,12 +2430,30 @@ namespace Thetis
                 float r = _point_radius;
                 if (selected) r = r + 1f;
 
+                // MW0LGE(ai) Keep the band's colour when selected and mark it with a soft halo.
+                if (selected)
+                {
+                    float outer = r + 10f;
+                    using (var path = new GraphicsPath())
+                    {
+                        path.AddEllipse(x - outer, y - outer, outer * 2, outer * 2);
+                        using (var halo = new PathGradientBrush(path))
+                        {
+                            halo.CenterColor = Color.FromArgb(190, dot_col);
+                            halo.SurroundColors = new[] { Color.FromArgb(0, dot_col) };
+                            g.FillPath(halo, path);
+                        }
+                    }
+                    using (var ring = new Pen(Color.FromArgb(230, Color.White), 1.4f))
+                        g.DrawEllipse(ring, x - r - 1f, y - r - 1f, r * 2 + 2f, r * 2 + 2f);
+                }
+
                 using (SolidBrush b = new SolidBrush(dot_col))
                 {
                     g.FillEllipse(b, x - r, y - r, r * 2f, r * 2f);
                 }
 
-                using (Pen outline = new Pen(Color.FromArgb(35, 35, 35), 1f))
+                using (Pen outline = new Pen(Color.FromArgb(16, 18, 22), 1.5f))
                 {
                     g.DrawEllipse(outline, x - r, y - r, r * 2f, r * 2f);
                 }
@@ -2428,7 +2468,7 @@ namespace Thetis
         private void drawDotReading(Graphics g, Rectangle plot, EqPoint p, float dot_x, float dot_y, float dot_radius)
         {
             string text = "F " + formatDotReadingHz(p.FrequencyHz) + "   " + (_show_dot_readings_as_comp ? "C" : "G") + " " + formatDotReadingDb(p.GainDb);
-            if (_parametric_eq) text += "   Q " + p.Q.ToString("0.00");
+            if (_parametric_eq) text += "   W " + p.Q.ToString("0.00");
 
             Size text_size = TextRenderer.MeasureText(text, Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
 
@@ -2667,7 +2707,7 @@ namespace Thetis
                     s = "P" + band_id.ToString() +
                         "  F " + formatHz(p.FrequencyHz) +
                         "  G " + formatDb(p.GainDb) +
-                        "  Q " + p.Q.ToString("0.00");
+                        "  W " + p.Q.ToString("0.00");
 
                     s += "     Global " + formatDb(_global_gain_db);
                 }
@@ -2689,63 +2729,6 @@ namespace Thetis
             {
                 g.DrawString(s, Font, tb, x, readout_y);
             }
-        }
-
-        private double responseDbAtFrequency(double frequency_hz)
-        {
-            if (!_parametric_eq)
-            {
-                if (_points.Count == 0) return 0.0;
-
-                double f = frequency_hz;
-
-                if (f <= _points[0].FrequencyHz) return _points[0].GainDb;
-                if (f >= _points[_points.Count - 1].FrequencyHz) return _points[_points.Count - 1].GainDb;
-
-                for (int i = 1; i < _points.Count; i++)
-                {
-                    EqPoint left = _points[i - 1];
-                    EqPoint right = _points[i];
-
-                    if (f <= right.FrequencyHz)
-                    {
-                        double denom = right.FrequencyHz - left.FrequencyHz;
-                        if (denom <= 0.0000001) return right.GainDb;
-
-                        double t = (f - left.FrequencyHz) / denom;
-                        if (t < 0.0) t = 0.0;
-                        if (t > 1.0) t = 1.0;
-
-                        return left.GainDb + ((right.GainDb - left.GainDb) * t);
-                    }
-                }
-
-                return _points[_points.Count - 1].GainDb;
-            }
-
-            double span = _frequency_max_hz - _frequency_min_hz;
-            if (span <= 0.0) span = 1.0;
-
-            double sum = 0.0;
-
-            for (int i = 0; i < _points.Count; i++)
-            {
-                EqPoint p = _points[i];
-
-                double q = clamp(p.Q, _q_min, _q_max);
-
-                double fwhm = span / (q * 3.0);
-                double min_fwhm = span / 6000.0;
-                if (fwhm < min_fwhm) fwhm = min_fwhm;
-
-                double sigma = fwhm / 2.3548200450309493;
-                double d = (frequency_hz - p.FrequencyHz) / sigma;
-                double w = Math.Exp(-0.5 * d * d);
-
-                sum += p.GainDb * w;
-            }
-
-            return sum;
         }
 
         private void barChartPeakTimer_Tick(object sender, EventArgs e)
@@ -2877,11 +2860,7 @@ namespace Thetis
             Color base_col = p.BandColor;
             if (base_col == Color.Empty) base_col = getBandBaseColor(p.BandId - 1);
 
-            Color dot_col = _use_per_band_colours ? base_col : Color.FromArgb(90, 200, 255);
-
-            if (index == _selected_index) dot_col = Color.FromArgb(255, 200, 80);
-
-            return dot_col;
+            return _use_per_band_colours ? base_col : Color.FromArgb(90, 200, 255);
         }
 
         private string formatHz(double hz)
@@ -3185,7 +3164,7 @@ namespace Thetis
                 double t = (double)i / (double)(count - 1);
                 double f = _frequency_min_hz + t * span;
                 double g = 0.0;
-                double q = 4.0;
+                double q = 1.0;
                 int band_id = i + 1;
                 Color band_col = getBandBaseColor(i);
                 _points.Add(new EqPoint(band_id, band_col, f, g, q));

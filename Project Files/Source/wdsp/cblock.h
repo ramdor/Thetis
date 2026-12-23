@@ -2,7 +2,7 @@
 
 This file is part of a program that implements a Software-Defined Radio.
 
-Copyright (C) 2013 Warren Pratt, NR0V
+Copyright (C) 2013, 2026 Warren Pratt, NR0V
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
@@ -20,29 +20,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 The author can be reached by email at  
 
-warren@wpratt.com
+warren@pratt.one
 
 */
 
 #ifndef _cblock_h
 #define _cblock_h
 
-typedef struct _cbl
-{
-	int run;							//run
-	int buff_size;						//buffer size
-	double *in_buff;					//pointer to input buffer
-	double *out_buff;					//pointer to output buffer
-	int mode;
-	double sample_rate;					//sample rate
-	double prevIin;
-	double prevQin;
-	double prevIout;
-	double prevQout;
-	double tau;							//carrier removal time constant
-	double mtau;						//carrier removal multiplier
-	double position;					//0 before AGC, 1 after AGC
-} cbl, *CBL;
+typedef struct _cbl* CBL;
 
 extern CBL create_cbl
 	(
@@ -52,25 +37,19 @@ extern CBL create_cbl
 	double *out_buff,
 	int mode,
 	int sample_rate,
-	double tau,
-	int position
+	double tau
 	);
 
 extern void destroy_cbl (CBL a);
 
 extern void flush_cbl (CBL a);
 
-extern void xcbl (CBL a, int position);
+extern void xcbl (CBL a);
 
 extern void setBuffers_cbl (CBL a, double* in, double* out);
 
 extern void setSamplerate_cbl (CBL a, int rate);
 
 extern void setSize_cbl (CBL a, int size);
-
-// RXA Properties
-
-extern __declspec (dllexport) void SetRXACBLRun(int channel, int setit);
-extern __declspec (dllexport) void SetRXACBLPosition(int channel, int position);
 
 #endif

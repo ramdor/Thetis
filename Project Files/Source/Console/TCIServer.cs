@@ -8355,7 +8355,7 @@ namespace Thetis
         private static int clampDisplayPixels(int pixels)
         {
             if (pixels < 64) return 64;
-            if (pixels > 32768) return 32768;
+            if (pixels > clsSpectrumProcessor.MaxDisplayPixels) return clsSpectrumProcessor.MaxDisplayPixels; // MW0LGE(ai)
             return pixels;
         }
         private static int clampDisplayFrameRate(int frameRate)

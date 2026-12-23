@@ -2,7 +2,7 @@
 
 This file is part of a program that implements a Software-Defined Radio.
 
-Copyright (C) 2013 Warren Pratt, NR0V
+Copyright (C) 2013, 2026 Warren Pratt, NR0V
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
@@ -20,7 +20,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 The author can be reached by email at  
 
-warren@wpratt.com
+warren@pratt.one
 
 */
 
@@ -32,25 +32,27 @@ void wdspmain (void *pargs)
 	HANDLE hTask = AvSetMmThreadCharacteristics(TEXT("Pro Audio"), &taskIndex);
 	if (hTask != 0) AvSetMmThreadPriority(hTask, 2);
 	else SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+	flush_to_zero_on ();
 
 	int channel = (int)(uintptr_t)pargs;
+	wdsp_set_thread_name ("Wchan", channel);
 	while (_InterlockedAnd (&ch[channel].run, 1))
 	{
-		WaitForSingleObject(ch[channel].iob.pd->Sem_BuffReady,INFINITE);
+		WaitForSingleObject(ch[channel].iob.p->Sem_BuffReady,INFINITE);
 		EnterCriticalSection (&ch[channel].csDSP);
-		if (!_InterlockedAnd (&ch[channel].iob.pd->exec_bypass, 1))
+		if (!_InterlockedAnd (&ch[channel].iob.p->exec_bypass, 1))
 		{
 			switch (ch[channel].type)
 			{
-			case 0:		// rxa
-				dexchange (channel, rxa[channel].outbuff, rxa[channel].inbuff);
-				xrxa (channel);
+			case 0:
+				if (dexchange (channel, rxa[channel].outbuff, rxa[channel].inbuff))
+					xrxa (channel);
 				break;
-			case 1:		// txa
-				dexchange (channel, txa[channel].outbuff, txa[channel].inbuff);
-				xtxa (channel);
+			case 1:
+				if (dexchange (channel, txa[channel].outbuff, txa[channel].inbuff))
+					xtxa (channel);
 				break;
-			case 31:	//
+			case 31:
 
 				break;
 			}
@@ -58,6 +60,8 @@ void wdspmain (void *pargs)
 		LeaveCriticalSection (&ch[channel].csDSP);
 	}
 	if (hTask != 0) AvRevertMmThreadCharacteristics (hTask);
+	InterlockedBitTestAndReset (&ch[channel].main_alive, 0);
+	SetEvent (ch[channel].iob.p->Evt_MainExited);
 }
 
 void create_main (int channel)
@@ -70,7 +74,7 @@ void create_main (int channel)
 	case 1:
 		create_txa (channel);
 		break;
-	case 31:  //
+	case 31:
 		
 		break;
 	}
@@ -86,7 +90,7 @@ void destroy_main (int channel)
 	case 1:
 		destroy_txa (channel);
 		break;
-	case 31:  //
+	case 31:
 		
 		break;
 	}
@@ -118,7 +122,7 @@ void setInputSamplerate_main (int channel)
 	case 1:
 		setInputSamplerate_txa (channel);
 		break;
-	case 31:  //
+	case 31:
 
 		break;
 	}
@@ -134,7 +138,7 @@ void setOutputSamplerate_main (int channel)
 	case 1:
 		setOutputSamplerate_txa (channel);
 		break;
-	case 31:  //
+	case 31:
 
 		break;
 	}
@@ -150,7 +154,7 @@ void setDSPSamplerate_main (int channel)
 	case 1:
 		setDSPSamplerate_txa (channel);
 		break;
-	case 31:  //
+	case 31:
 
 		break;
 	}
@@ -166,8 +170,21 @@ void setDSPBuffsize_main (int channel)
 	case 1:
 		setDSPBuffsize_txa (channel);
 		break;
-	case 31:  //
+	case 31:
 
 		break;
+	}
+}
+
+int getMinNC_main (int channel)
+{
+	switch (ch[channel].type)
+	{
+	case 0:
+		return getMinNC_rxa (channel);
+	case 1:
+		return getMinNC_txa (channel);
+	default:
+		return WDSP_MAX_NC;
 	}
 }

@@ -102,8 +102,9 @@ namespace Thetis
 
 		public static void CreateDSP()
 		{
-            //check for old wdspWisdom00 file - [2.10.3.9]MW0LGE
-            string filePath = Path.Combine(Path.GetDirectoryName(app_data_path), "wdspWisdom00");
+            //check for old wdspWisdom01 file - [2.10.3.9]MW0LGE
+            string directory = Path.GetFullPath(app_data_path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string filePath = Path.Combine(directory, "wdspWisdom01");
             if (File.Exists(filePath))
             {
                 if (File.GetLastWriteTime(filePath) < DateTime.Now.AddMonths(-3))
@@ -132,77 +133,34 @@ namespace Thetis
             }
 
             // restore or rebuild wisdom as needed
-            bool rebuilt = WDSP.WDSPwisdom(app_data_path) == 1;
-            
-            if (rebuilt)
+            int wisdom = WDSP.WDSPwisdom(directory);
+            // MW0LGE(ai) A return of 1 also covers a failed attempt to save the file.
+            if (wisdom < 0 || (wisdom == 1 && WDSP.WisdomStatus?.Contains("could not be written") == true))
             {
-                // wisdom00 rebuilt, so remove any existing impulse cache as it is now invalid
-                // best that we start afresh, because depending on config this may be left behind
-                try
-                {
-                    string file = Path.Combine(app_data_path, "impulse_cache.dat");
-                    if (File.Exists(file)) File.Delete(file);
-                }
-                catch { }
-
-                // wisdom has been rebuilt, pop a message
-                MessageBox.Show("The fft wisdom file has been rebuilt.\n\nIt is now safe to close the output console window.", "Wisdom File", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
+                string reason = wisdom < 0 ? "WDSP could not use the FFT wisdom path." :
+                    "FFT optimisation finished, but WDSP could not save the wisdom file.";
+                Trace.TraceWarning($"{reason} {filePath}");
+                MessageBox.Show($"{reason}\n\n{filePath}\n\nThetis may need to repeat the work next time it starts.",
+                    "Wisdom File", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
+            }
+            else if (wisdom == 1)
+            {
+                MessageBox.Show("The FFT wisdom file has been updated.", "Wisdom File", MessageBoxButtons.OK,
+                    MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
             }
 
-            WDSP.init_impulse_cache(_cache_impulse ? 1 : 0);
 
-            if (_cache_impulse_save_restore && !rebuilt)
-            {
-                // read any impulse cache if we have previously saved it. Ignored if wisdom00 is rebuilt
-                WDSP.read_impulse_cache(Path.Combine(app_data_path, "impulse_cache.dat"));
-            }
-
-            cmaster.CMCreateCMaster();            
+            cmaster.CMCreateCMaster();
+            if (WDSP.SetTXACFCOMPFFTSize(WDSP.id(1, 0), 2048) < 0)
+                System.Diagnostics.Trace.TraceWarning("CFC FFT size 2048 unavailable");
 		}
 
 		public static void DestroyDSP()
 		{
-            if (_cache_impulse && _cache_impulse_save_restore)
-            {
-                WDSP.save_impulse_cache(Path.Combine(app_data_path, "impulse_cache.dat"));
-            }
-            else
-            {
-                // try to remove file if exists
-                try
-                {
-                    string file = Path.Combine(app_data_path, "impulse_cache.dat");
-                    if (File.Exists(file)) File.Delete(file);
-                }
-                catch { }
-            }
-
-            WDSP.destroy_impulse_cache();
-
-            WDSP.RNNRloadModel(""); // this will cause a clear up of a loaded model
-
             cmaster.StopTCIStreamThreads();
 
             cmaster.DestroyRadio();            
 		}
-
-        private static bool _cache_impulse = true;
-        public static bool CacheImpulse
-        {
-            get { return _cache_impulse; }
-            set
-            {
-                _cache_impulse = value;
-                WDSP.use_impulse_cache(_cache_impulse ? 1 : 0);
-            }
-        }
-
-        private static bool _cache_impulse_save_restore = true;
-        public static bool CacheImpulseSaveRestore
-        {
-            get { return _cache_impulse_save_restore; }
-            set { _cache_impulse_save_restore = value; }
-        }
 
         private static DSPMode rx1_dsp_mode = DSPMode.FIRST;
         public static DSPMode RX1DSPMode
@@ -218,41 +176,27 @@ namespace Thetis
             set { rx2_dsp_mode = value; }
         }
         
-        //private static double sample_rate = 48000.0;
-        private static int rx1_dsp_rate = 48000;
-        private static int rx2_dsp_rate = 48000;
-		public static double SampleRate
-		{
-			//get { return sample_rate; }
-			set 
-			{
-                switch (rx1_dsp_mode)
-                {
-                    case DSPMode.FM:
-                        rx1_dsp_rate = 192000;
-                        break;
-                    default:
-                        rx1_dsp_rate = 48000;
-                        break;
-                }
+        // MW0LGE(ai) Preserve the public rate refresh for callers outside the console.
+        public static double SampleRate
+        {
+            set
+            {
+                var radio = Audio.console?.radio;
+                for (int rx = 0; rx < 2; rx++)
+                    for (int sub = 0; sub < 2; sub++)
+                    {
+                        int rate = radio?.GetDSPRX(rx, sub).BroadcastRate ?? 0;
+                        WDSP.SetDSPSamplerate(WDSP.id((uint)rx * 2, (uint)sub), rate == 0 ? 48000 : rate);
+                    }
+            }
+        }
 
-                switch (rx2_dsp_mode)
-                {
-                    case DSPMode.FM:
-                        rx2_dsp_rate = 192000;
-                        break;
-                    default:
-                        rx2_dsp_rate = 48000;
-                        break;
-                }
-                
-                //sample_rate = value;
-				WDSP.SetDSPSamplerate(WDSP.id(0, 0), rx1_dsp_rate);
-				WDSP.SetDSPSamplerate(WDSP.id(0, 1), rx1_dsp_rate);
-				WDSP.SetDSPSamplerate(WDSP.id(2, 0), rx2_dsp_rate);
-				WDSP.SetDSPSamplerate(WDSP.id(2, 1), rx2_dsp_rate);
-			}		
-		}
+        // MW0LGE(ai) Ordinary FM now runs at the normal 48 kHz receive DSP rate.
+        internal static int BroadcastRate(int inputRate, int requested)
+        {
+            if (inputRate < 192000 || requested == 0) return 0;
+            return inputRate >= 384000 && requested == 384000 ? 384000 : 192000;
+        }
 
         private static string app_data_path = "";
         public static string AppDataPath
@@ -335,7 +279,6 @@ namespace Thetis
             this.RXANFPosition = rx.rx_anf_position;
             this.RXANRPosition = rx.rx_anr_position;
             this.RXCBLRun = rx.rx_cbl_run;
-            this.RXCBLPosition = rx.rx_cbl_position;
             this.RXAMDFadeLevel = rx.rx_amd_fadelevel;
             this.RXAMDSBMode = rx.rx_amd_sbmode;
             this.RXBandpassWindow = rx.rx_bandpass_window;
@@ -369,17 +312,8 @@ namespace Thetis
             this.RXANR2Run = rx.rx_nr2_run;
             this.RXANR2Position = rx.rx_nr2_position;
             //
+            ConfigureNNR(rx.nnrPremium, rx.nnrFloor);
             this.RXANR3Run = rx.rx_nr3_run;
-            this.RXANR3Position = rx.rx_nr3_position;
-            this.RXANR3FixedGain = rx.rx_nr3_fixed_gain;
-            this.RXANR4Run = rx.rx_nr4_run;
-            this.RXANR4Position = rx.rx_nr4_position;
-            this.RXASBNRreductionAmount = rx.rx_nr4_reductionAmount;
-            this.RXASBNRsmoothingFactor = rx.rx_nr4_smoothingFactor;
-            this.RXASBNRwhiteningFactor = rx.rx_nr4_whiteningFactor;
-            this.RXASBNRnoiseRescale = rx.rx_nr4_noiseRescale;
-            this.RXASBNRpostFilterThreshold = rx.rx_nr4_postFilterThreshold;
-            this.RXASBNRnoiseScalingType = rx.rx_nr4_noiseScalingType;
             //
             this.RXFilterLow = rx.rx_filter_low;
             this.RXFilterHigh = rx.rx_filter_high;
@@ -438,7 +372,6 @@ namespace Thetis
             RXANFPosition = rx_anf_position;
             RXANRPosition = rx_anr_position;
             RXCBLRun = rx_cbl_run;
-            RXCBLPosition = rx_cbl_position;
             RXAMDFadeLevel = rx_amd_fadelevel;
             RXAMDSBMode = rx_amd_sbmode;
             RXBandpassWindow = rx_bandpass_window;
@@ -473,19 +406,8 @@ namespace Thetis
             RXANR2Position = rx_nr2_position;
             //
             RXANR3Run = rx_nr3_run;
-            RXANR3Position = rx_nr3_position;
-            RXANR3FixedGain = rx_nr3_fixed_gain;
-            RXANR4Run = rx_nr4_run;
-            RXANR4Position = rx_nr4_position;
-            RXASBNRreductionAmount = rx_nr4_reductionAmount;
-            RXASBNRsmoothingFactor = rx_nr4_smoothingFactor;
-            RXASBNRwhiteningFactor = rx_nr4_whiteningFactor;
-            RXASBNRnoiseRescale = rx_nr4_noiseRescale;
-            RXASBNRpostFilterThreshold = rx_nr4_postFilterThreshold;
-            RXASBNRnoiseScalingType = rx_nr4_noiseScalingType;
             //
-            RXFMLowCut = rx_fm_lowcut;
-            RXFMHighCut = rx_fm_highcut;
+            SetRXFMAudioFilter(rx_fm_lowcut, rx_fm_highcut); // MW0LGE(ai)
         }
 
 		#region Non-Static Properties & Routines
@@ -525,15 +447,15 @@ namespace Thetis
 			get { return buffer_size; }
 			set
 			{
-                buffer_size = value;
 				if(update)
 				{
 					if(value != buffer_size_dsp || force)
 					{
-                        WDSP.SetDSPBuffsize(WDSP.id(thread, subrx), value);
+                        if (!WDSP.SetDSPBuffsize(WDSP.id(thread, subrx), value)) return;
 						buffer_size_dsp = value;
 					}
 				}
+                buffer_size = value;
             }
         }
 
@@ -544,15 +466,19 @@ namespace Thetis
             get { return filter_size; }
             set
             {
-                filter_size = value;
                 if (update)
                 {
                     if (value != filter_size_dsp || force)
                     {
-                        WDSP.RXASetNC(WDSP.id(thread, subrx), value);
+                        if (WDSP.RXASetNC(WDSP.id(thread, subrx), value) < 0)
+                        {
+                            Audio.console?.DspWarning($"WDSP rejected filter size {value}.", false);
+                            return;
+                        }
                         filter_size_dsp = value;
                     }
                 }
+                filter_size = value;
             }
         }
 
@@ -575,7 +501,35 @@ namespace Thetis
             }
         }
 
-		private DSPMode dsp_mode_dsp = DSPMode.USB;
+        // MW0LGE(ai) Keep the RX-only FM variant out of saved mode numbers and the TX path.
+        private int receiveRate = 48000;
+        internal int BroadcastRate { get; private set; }
+        internal void SetReceiveMode(DSPMode mode, int broadcastRate)
+        {
+            if (mode != DSPMode.FM) broadcastRate = 0;
+            int rate = broadcastRate == 0 ? 48000 : broadcastRate;
+            if (receiveRate != rate)
+            {
+                int channel = WDSP.id(thread, subrx);
+                // Leave the wide demodulator before reducing the live channel to 48 kHz.
+                if (BroadcastRate != 0 && broadcastRate == 0)
+                    WDSP.SetRXAMode(channel, mode);
+                WDSP.SetDSPSamplerate(channel, rate);
+                receiveRate = rate;
+            }
+            if (BroadcastRate != broadcastRate) dsp_mode_dsp = DSPMode.FIRST;
+            BroadcastRate = broadcastRate;
+            DSPMode = mode;
+        }
+
+        internal void UseNormalMode(DSPMode mode) // MW0LGE(ai) Keep the last accepted DSP rate on a rejected change.
+        {
+            BroadcastRate = 0;
+            dsp_mode_dsp = DSPMode.FIRST;
+            DSPMode = mode;
+        }
+
+        private DSPMode dsp_mode_dsp = DSPMode.USB;
 		private DSPMode dsp_mode = DSPMode.USB;
 		public DSPMode DSPMode
 		{
@@ -587,7 +541,8 @@ namespace Thetis
 				{
 					if(value != dsp_mode_dsp || force)
 					{
-                        WDSP.SetRXAMode(WDSP.id(thread, subrx), value);
+                        WDSP.SetRXAMode(WDSP.id(thread, subrx), value, BroadcastRate != 0); // MW0LGE(ai)
+                        if (rx_nr3_run != 0) ApplyNNR();
 						dsp_mode_dsp = value;
 					}
 				}
@@ -779,6 +734,18 @@ namespace Thetis
             set { _legacy_eq = value; }
         }
 
+        // MW0LGE(ai) WDSP resets this mode on each legacy graphic EQ update.
+        private bool holdEQEnds;
+        internal bool HoldEQEnds
+        {
+            get { return holdEQEnds; }
+            set
+            {
+                holdEQEnds = value;
+                WDSP.SetRXAEQCtfmode(WDSP.id(thread, subrx), value ? 1 : 0);
+            }
+        }
+
         private int[] rx_eq3_dsp = new int[4];
 		private int[] rx_eq3 = new int[4];
 		public int[] RXEQ3
@@ -793,7 +760,11 @@ namespace Thetis
                     unsafe
                     {
                         fixed (int* ptr = &(rx_eq3[0]))
-                            WDSP.SetRXAGrphEQ(WDSP.id(thread, subrx), ptr);
+                            {
+                                WDSP.SetRXAEQCurve(WDSP.id(thread, subrx), 1, 0, 0); // MW0LGE(ai) Keep the previous 0 Hz profile valid while switching to legacy EQ.
+                                WDSP.SetRXAGrphEQ(WDSP.id(thread, subrx), ptr);
+                                if (holdEQEnds) WDSP.SetRXAEQCtfmode(WDSP.id(thread, subrx), 1); // MW0LGE(ai)
+                            }
                     }
 						for(int i=0; i<rx_eq3_dsp.Length && i<value.Length; i++)
 							rx_eq3_dsp[i] = value[i];
@@ -815,7 +786,11 @@ namespace Thetis
                     unsafe
                     {
                         fixed (int* ptr = &(rx_eq10[0]))
-                            WDSP.SetRXAGrphEQ10(WDSP.id(thread, subrx), ptr);
+                            {
+                                WDSP.SetRXAEQCurve(WDSP.id(thread, subrx), 1, 0, 0); // MW0LGE(ai) Keep the previous 0 Hz profile valid while switching to legacy EQ.
+                                WDSP.SetRXAGrphEQ10(WDSP.id(thread, subrx), ptr);
+                                if (holdEQEnds) WDSP.SetRXAEQCtfmode(WDSP.id(thread, subrx), 1); // MW0LGE(ai)
+                            }
                     }
 						for(int i=0; i<rx_eq10_dsp.Length && i<value.Length; i++)
 							rx_eq10_dsp[i] = value[i];
@@ -1572,36 +1547,26 @@ namespace Thetis
         public double RXFMLowCut
         {
             get { return rx_fm_lowcut; }
-            set
-            {
-                rx_fm_lowcut = value;
-                if (update)
-                {
-                    if (value != rx_fm_lowcut_dsp || force)
-                    {
-                        WDSP.SetRXAFMAFFilter(WDSP.id(thread, subrx), value, rx_fm_highcut_dsp);
-                        rx_fm_lowcut_dsp = value;
-                    }
-                }
-            }
+            set { SetRXFMAudioFilter(value, rx_fm_highcut); }
         }
         public double RXFMHighCut
         {
             get { return rx_fm_highcut; }
-            set
+            set { SetRXFMAudioFilter(rx_fm_lowcut, value); }
+        }
+
+        internal void SetRXFMAudioFilter(double low, double high) // MW0LGE(ai)
+        {
+            if (!(low > 0 && low < high && high <= 8000)) return;
+            rx_fm_lowcut = low;
+            rx_fm_highcut = high;
+            if (update && (force || low != rx_fm_lowcut_dsp || high != rx_fm_highcut_dsp))
             {
-                rx_fm_highcut = value;
-                if (update)
-                {
-                    if (value != rx_fm_highcut_dsp || force)
-                    {
-                        WDSP.SetRXAFMAFFilter(WDSP.id(thread, subrx), rx_fm_lowcut_dsp, value);
-                        rx_fm_highcut_dsp = value;
-                    }
-                }
+                WDSP.SetRXAFMAFFilter(WDSP.id(thread, subrx), low, high);
+                rx_fm_lowcut_dsp = low;
+                rx_fm_highcut_dsp = high;
             }
         }
-        //
 
         private int rx_anf_position_dsp = 1;
         private int rx_anf_position = 1;
@@ -1660,24 +1625,6 @@ namespace Thetis
             }
         }
 
-        private int rx_cbl_position_dsp = 1; //0=before agc, 1=after
-        private int rx_cbl_position = 1;
-        public int RXCBLPosition
-        {
-            get { return rx_cbl_position; }
-            set
-            {
-                rx_cbl_position = value;
-                if (update)
-                {
-                    if (value != rx_cbl_position_dsp || force)
-                    {
-                        WDSP.SetRXACBLPosition(WDSP.id(thread, subrx), value);
-                        rx_cbl_position_dsp = value;
-                    }
-                }
-            }
-        }
 
         private int rx_amd_fadelevel_dsp = 1;
         private int rx_amd_fadelevel = 1;
@@ -2253,214 +2200,50 @@ namespace Thetis
             }
         }
 
-        //rnnoise
-        private int rx_nr3_run = 0;
-        private int rx_nr3_run_dsp = 0;
+        // MW0LGE(ai) WDSP NNR
+        private int rx_nr3_run;
+        private bool nnrPremium;
+        private double nnrFloor = -25;
         public int RXANR3Run
         {
             get { return rx_nr3_run; }
             set
             {
                 rx_nr3_run = value;
-                if (update)
-                {
-                    if (value != rx_nr3_run_dsp || force)
-                    {
-                        WDSP.SetRXARNNRRun(WDSP.id(thread, subrx), value);
-                        rx_nr3_run_dsp = value;
-                    }
-                }
-            }
-        }
-        private int rx_nr3_position = 1;
-        private int rx_nr3_position_dsp = 1;
-        public int RXANR3Position
-        {
-            get { return rx_nr3_position; }
-            set
-            {
-                rx_nr3_position = value;
-                if (update)
-                {
-                    if (value != rx_nr3_position_dsp || force)
-                    {
-                        WDSP.SetRXARNNRPosition(WDSP.id(thread, subrx), value);
-                        rx_nr3_position_dsp = value;
-                    }
-                }
-            }
-        }
-        private int rx_nr3_fixed_gain = 1;
-        private int rx_nr3_fixed_gain_dsp = 1;
-        public int RXANR3FixedGain
-        {
-            get { return rx_nr3_fixed_gain; }
-            set
-            {
-                rx_nr3_fixed_gain = value;
-                if (update)
-                {
-                    if (value != rx_nr3_fixed_gain_dsp || force)
-                    {
-                        WDSP.SetRXARNNRUseDefaultGain(WDSP.id(thread, subrx), value);
-                        rx_nr3_fixed_gain_dsp = value;
-                    }
-                }
-            }
-        }
-        //libspecbleach
-        private int rx_nr4_run = 0;
-        private int rx_nr4_run_dsp = 0;
-        public int RXANR4Run
-        {
-            get { return rx_nr4_run; }
-            set
-            {
-                rx_nr4_run = value;
-                if (update)
-                {
-                    if (value != rx_nr4_run_dsp || force)
-                    {
-                        WDSP.SetRXASBNRRun(WDSP.id(thread, subrx), value);
-                        rx_nr4_run_dsp = value;
-                    }
-                }
+                if (!update) return;
+                if (value != 0) ApplyNNR();
+                WDSP.SetRXANNRRun(WDSP.id(thread, subrx), value);
             }
         }
 
-        private int rx_nr4_position = 1;
-        private int rx_nr4_position_dsp = 1;
-        public int RXANR4Position
+        public void ConfigureNNR(bool premium, double floor)
         {
-            get { return rx_nr4_position; }
-            set
+            nnrPremium = premium;
+            nnrFloor = floor;
+            if (update && rx_nr3_run != 0) ApplyNNR();
+        }
+
+        // MW0LGE(ai) Report the model selected by the engine, including a fallback.
+        internal string NNRStatus
+        {
+            get
             {
-                rx_nr4_position = value;
-                if (update)
-                {
-                    if (value != rx_nr4_position_dsp || force)
-                    {
-                        WDSP.SetRXASBNRPosition(WDSP.id(thread, subrx), value);
-                        rx_nr4_position_dsp = value;
-                    }
-                }
+                if (rx_nr3_run == 0 || !update) return "NR3 off";
+                int active = WDSP.GetRXANNRModel(WDSP.id(thread, subrx));
+                if (active < 0 || active > 3) return "Model unavailable";
+                return (active >= 2 ? "CW" : "Voice") + ((active & 1) != 0 ? " premium" : " standard");
             }
         }
 
-        private float rx_nr4_reductionAmount = 10;
-        private float rx_nr4_reductionAmount_dsp = 10;
-        public float RXASBNRreductionAmount
+        private void ApplyNNR()
         {
-            get { return rx_nr4_reductionAmount; }
-            set
-            {
-                rx_nr4_reductionAmount = value;
-                if (update)
-                {
-                    if (value != rx_nr4_reductionAmount_dsp || force)
-                    {
-                        WDSP.SetRXASBNRreductionAmount(WDSP.id(thread, subrx), value);
-                        rx_nr4_reductionAmount_dsp = value;
-                    }
-                }
-            }
+            int channel = WDSP.id(thread, subrx);
+            int slot = (dsp_mode == DSPMode.CWL || dsp_mode == DSPMode.CWU ? 2 : 0) + (nnrPremium ? 1 : 0);
+            int active = WDSP.SetRXANNRModel(channel, slot);
+            if (active != slot)
+                Audio.console?.DspWarning($"NNR channel {channel} could not load model {slot}. Active model is {NNRStatus}.", false);
+            WDSP.SetRXANNRMaskFloor(channel, nnrFloor);
         }
-
-        private float rx_nr4_smoothingFactor = 0;
-        private float rx_nr4_smoothingFactor_dsp = 0;
-        public float RXASBNRsmoothingFactor
-        {
-            get { return rx_nr4_smoothingFactor; }
-            set
-            {
-                rx_nr4_smoothingFactor = value;
-                if (update)
-                {
-                    if (value != rx_nr4_smoothingFactor_dsp || force)
-                    {
-                        WDSP.SetRXASBNRsmoothingFactor(WDSP.id(thread, subrx), value);
-                        rx_nr4_smoothingFactor_dsp = value;
-                    }
-                }
-            }
-        }
-
-        private float rx_nr4_whiteningFactor = 0;
-        private float rx_nr4_whiteningFactor_dsp = 0;
-        public float RXASBNRwhiteningFactor
-        {
-            get { return rx_nr4_whiteningFactor; }
-            set
-            {
-                rx_nr4_whiteningFactor = value;
-                if (update)
-                {
-                    if (value != rx_nr4_whiteningFactor_dsp || force)
-                    {
-                        WDSP.SetRXASBNRwhiteningFactor(WDSP.id(thread, subrx), value);
-                        rx_nr4_whiteningFactor_dsp = value;
-                    }
-                }
-            }
-        }
-
-        private float rx_nr4_noiseRescale = 2;
-        private float rx_nr4_noiseRescale_dsp = 2;
-        public float RXASBNRnoiseRescale
-        {
-            get { return rx_nr4_noiseRescale; }
-            set
-            {
-                rx_nr4_noiseRescale = value;
-                if (update)
-                {
-                    if (value != rx_nr4_noiseRescale_dsp || force)
-                    {
-                        WDSP.SetRXASBNRnoiseRescale(WDSP.id(thread, subrx), value);
-                        rx_nr4_noiseRescale_dsp = value;
-                    }
-                }
-            }
-        }
-
-        private float rx_nr4_postFilterThreshold = 0;
-        private float rx_nr4_postFilterThreshold_dsp = 0;
-        public float RXASBNRpostFilterThreshold
-        {
-            get { return rx_nr4_postFilterThreshold; }
-            set
-            {
-                rx_nr4_postFilterThreshold = value;
-                if (update)
-                {
-                    if (value != rx_nr4_postFilterThreshold_dsp || force)
-                    {
-                        WDSP.SetRXASBNRpostFilterThreshold(WDSP.id(thread, subrx), value);
-                        rx_nr4_postFilterThreshold_dsp = value;
-                    }
-                }
-            }
-        }
-
-        private int rx_nr4_noiseScalingType = 0;
-        private int rx_nr4_noiseScalingType_dsp = 0;
-        public int RXASBNRnoiseScalingType
-        {
-            get { return rx_nr4_noiseScalingType; }
-            set
-            {
-                rx_nr4_noiseScalingType = value;
-                if (update)
-                {
-                    if (value != rx_nr4_noiseScalingType_dsp || force)
-                    {
-                        WDSP.SetRXASBNRnoiseScalingType(WDSP.id(thread, subrx), value);
-                        rx_nr4_noiseScalingType_dsp = value;
-                    }
-                }
-            }
-        }
-        //
         #endregion
     }
 
@@ -2551,8 +2334,7 @@ namespace Thetis
             MicGain = mic_gain;
             TXFilterLow = tx_filter_low;
             TXFilterHigh = tx_filter_high;
-            TXFMLowCut = tx_fm_lowcut;
-            TXFMHighCut = tx_fm_highcut;
+            SetTXFMAudioFilter(tx_fm_lowcut, tx_fm_highcut); // MW0LGE(ai)
             // tone pulse
             TXPostGenPulseIQOut = tx_postgen_pulse_iqout;
             TXPostGenPulseToneFreq = tx_postgen_pulse_tonefreq;
@@ -2610,17 +2392,17 @@ namespace Thetis
 			get { return buffer_size; }
 			set
 			{				
-				buffer_size = value;
 				if(update)
 				{
 					if(value != buffer_size_dsp || force)
 					{
-                        WDSP.SetDSPBuffsize(WDSP.id(thread, 0), value);
+                        if (!WDSP.SetDSPBuffsize(WDSP.id(thread, 0), value)) return;
                         Audio.console.specRX.GetSpecRX(cmaster.inid(1, 0)).BlockSize = value;
                         Audio.console.specRX.GetSpecRX(cmaster.inid(1, 0)).SampleRate = 96000;
 						buffer_size_dsp = value;
 					}
 				}
+                buffer_size = value;
 			}
 		}
 
@@ -2632,15 +2414,19 @@ namespace Thetis
             get { return filter_size; }
             set
             {
-                filter_size = value;
                 if (update)
                 {
                     if (value != filter_size_dsp || force)
                     {
-                        WDSP.TXASetNC(WDSP.id(thread, 0), value);
+                        if (WDSP.TXASetNC(WDSP.id(thread, 0), value) < 0)
+                        {
+                            Audio.console?.DspWarning($"WDSP rejected filter size {value}.", false);
+                            return;
+                        }
                         filter_size_dsp = value;
                     }
                 }
+                filter_size = value;
             }
         }
 
@@ -3473,6 +3259,7 @@ namespace Thetis
             get { return tx_pregen_sawtooth_freq; }
             set
             {
+                value = Math.Max(0.01, value); // MW0LGE(ai)
                 tx_pregen_sawtooth_freq = value;
                 if (update)
                 {
@@ -3511,6 +3298,7 @@ namespace Thetis
             get { return tx_pregen_triangle_freq; }
             set
             {
+                value = Math.Max(0.01, value); // MW0LGE(ai)
                 tx_pregen_triangle_freq = value;
                 if (update)
                 {
@@ -4152,35 +3940,24 @@ namespace Thetis
         public double TXFMLowCut
         {
             get { return tx_fm_lowcut; }
-            set
-            {
-                tx_fm_lowcut = value;
-                if (update)
-                {
-                    if (value != tx_fm_lowcut_dsp || force)
-                    {
-                        //WDSP.SetTXABandpassFreqs(WDSP.id(thread, 0), value, tx_filter_high_dsp); //done in setfilters in console.cs
-                        WDSP.SetTXAFMAFFilter(WDSP.id(thread, 0), value, tx_fm_highcut_dsp);
-                        tx_fm_lowcut_dsp = value;
-                    }
-                }
-            }
+            set { SetTXFMAudioFilter(value, tx_fm_highcut); }
         }
         public double TXFMHighCut
         {
             get { return tx_fm_highcut; }
-            set
+            set { SetTXFMAudioFilter(tx_fm_lowcut, value); }
+        }
+
+        internal void SetTXFMAudioFilter(double low, double high) // MW0LGE(ai)
+        {
+            if (!(low > 0 && low < high && high <= 8000)) return;
+            tx_fm_lowcut = low;
+            tx_fm_highcut = high;
+            if (update && (force || low != tx_fm_lowcut_dsp || high != tx_fm_highcut_dsp))
             {
-                tx_fm_highcut = value;
-                if (update)
-                {
-                    if (value != tx_fm_highcut_dsp || force)
-                    {
-                        //WDSP.SetTXABandpassFreqs(WDSP.id(thread, 0), tx_filter_low_dsp, value); //done in setfilters in console.cs
-                        WDSP.SetTXAFMAFFilter(WDSP.id(thread, 0), tx_fm_lowcut_dsp, value);
-                        tx_fm_highcut_dsp = value;
-                    }
-                }
+                WDSP.SetTXAFMAFFilter(WDSP.id(thread, 0), low, high);
+                tx_fm_lowcut_dsp = low;
+                tx_fm_highcut_dsp = high;
             }
         }
 

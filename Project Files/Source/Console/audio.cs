@@ -639,10 +639,9 @@ namespace Thetis
             get { return sample_rate1; }
             set
             {
+                cmaster.SetXcmInrate(0, value); // MW0LGE(ai) Commit only accepted rates.
                 sample_rate1 = value;
                 SetOutCount();
-                // set input sample rate for receivers
-                cmaster.SetXcmInrate(0, value);
                 // cmaster.SetXcmInrate(3, value);
                 // cmaster.SetXcmInrate(4, value);
             }
@@ -654,8 +653,8 @@ namespace Thetis
             get { return sample_rate_rx2; }
             set
             {
-                sample_rate_rx2 = value;
                 cmaster.SetXcmInrate(1, value);
+                sample_rate_rx2 = value;
                 SetOutCountRX2();
             }
         }
@@ -951,6 +950,14 @@ namespace Thetis
         private static double vac1_oldVarOut = 1.0;
         private static double vac2_oldVarOut = 1.0;
 
+        // MW0LGE(ai) Recreated WDSP matchers start at a minimum of 4096.
+        private static void RestoreVacRing(int id, int type, int min, int max,
+            Action<int, int, int> setMin, Action<int, int, int> setMax)
+        {
+            if (min > 4096) setMax(id, type, max);
+            setMin(id, type, min);
+            if (min <= 4096) setMax(id, type, max);
+        }
         private static bool isPowerOfTwo(int x)
         {
             return (x != 0) && ((x & (x - 1)) == 0);
@@ -1134,6 +1141,7 @@ namespace Thetis
         }
         public static int VAC2PropRingMinIn
         {
+            get { return vac2_prop_ringminIn; } // MW0LGE(ai)
             set
             {
                 vac2_prop_ringminIn = value;
@@ -1152,6 +1160,7 @@ namespace Thetis
         }
         public static int VAC2FFRingMinIn
         {
+            get { return vac2_ff_ringminIn; } // MW0LGE(ai)
             set
             {
                 vac2_ff_ringminIn = value;
@@ -1213,6 +1222,7 @@ namespace Thetis
         }
         public static int VAC2PropRingMinOut
         {
+            get { return vac2_prop_ringminOut; } // MW0LGE(ai)
             set
             {
                 vac2_prop_ringminOut = value;
@@ -1231,6 +1241,7 @@ namespace Thetis
         }
         public static int VAC2FFRingMinOut
         {
+            get { return vac2_ff_ringminOut; } // MW0LGE(ai)
             set
             {
                 vac2_ff_ringminOut = value;
@@ -1626,14 +1637,10 @@ namespace Thetis
                     //
 
                     // MW0LGE_21j
-                    ivac.SetIVACPropRingMin(0, 0, vac1_prop_ringminOut);
-                    ivac.SetIVACPropRingMin(0, 1, vac1_prop_ringminIn);
-                    ivac.SetIVACPropRingMax(0, 0, vac1_prop_ringmaxOut);
-                    ivac.SetIVACPropRingMax(0, 1, vac1_prop_ringmaxIn);
-                    ivac.SetIVACFFRingMin(0, 0, vac1_ff_ringminOut);
-                    ivac.SetIVACFFRingMin(0, 1, vac1_ff_ringminIn);
-                    ivac.SetIVACFFRingMax(0, 0, vac1_ff_ringmaxOut);
-                    ivac.SetIVACFFRingMax(0, 1, vac1_ff_ringmaxIn);
+                    RestoreVacRing(0, 0, vac1_prop_ringminOut, vac1_prop_ringmaxOut, ivac.SetIVACPropRingMin, ivac.SetIVACPropRingMax);
+                    RestoreVacRing(0, 1, vac1_prop_ringminIn, vac1_prop_ringmaxIn, ivac.SetIVACPropRingMin, ivac.SetIVACPropRingMax);
+                    RestoreVacRing(0, 0, vac1_ff_ringminOut, vac1_ff_ringmaxOut, ivac.SetIVACFFRingMin, ivac.SetIVACFFRingMax);
+                    RestoreVacRing(0, 1, vac1_ff_ringminIn, vac1_ff_ringmaxIn, ivac.SetIVACFFRingMin, ivac.SetIVACFFRingMax);
                     ivac.SetIVACFFAlpha(0, 0, vac1_ff_alphaOut);
                     ivac.SetIVACFFAlpha(0, 1, vac1_ff_alphaIn);
                     ivac.SetIVACswapIQout(0, _swap_iq_vac1);
@@ -1706,14 +1713,10 @@ namespace Thetis
                     //
 
                     // MW0LGE_21j
-                    ivac.SetIVACPropRingMin(1, 0, vac2_prop_ringminOut);
-                    ivac.SetIVACPropRingMin(1, 1, vac2_prop_ringminIn);
-                    ivac.SetIVACPropRingMax(1, 0, vac2_prop_ringmaxOut);
-                    ivac.SetIVACPropRingMax(1, 1, vac2_prop_ringmaxIn);
-                    ivac.SetIVACFFRingMin(1, 0, vac2_ff_ringminOut);
-                    ivac.SetIVACFFRingMin(1, 1, vac2_ff_ringminIn);
-                    ivac.SetIVACFFRingMax(1, 0, vac2_ff_ringmaxOut);
-                    ivac.SetIVACFFRingMax(1, 1, vac2_ff_ringmaxIn);
+                    RestoreVacRing(1, 0, vac2_prop_ringminOut, vac2_prop_ringmaxOut, ivac.SetIVACPropRingMin, ivac.SetIVACPropRingMax);
+                    RestoreVacRing(1, 1, vac2_prop_ringminIn, vac2_prop_ringmaxIn, ivac.SetIVACPropRingMin, ivac.SetIVACPropRingMax);
+                    RestoreVacRing(1, 0, vac2_ff_ringminOut, vac2_ff_ringmaxOut, ivac.SetIVACFFRingMin, ivac.SetIVACFFRingMax);
+                    RestoreVacRing(1, 1, vac2_ff_ringminIn, vac2_ff_ringmaxIn, ivac.SetIVACFFRingMin, ivac.SetIVACFFRingMax);
                     ivac.SetIVACFFAlpha(1, 0, vac2_ff_alphaOut);
                     ivac.SetIVACFFAlpha(1, 1, vac2_ff_alphaIn);
                     ivac.SetIVACswapIQout(1, _swap_iq_vac2);

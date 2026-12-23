@@ -90,7 +90,7 @@ namespace Thetis
         private System.Windows.Forms.NumericUpDownTS udR;
         private System.Windows.Forms.NumericUpDownTS udAngle;
         private System.Windows.Forms.CheckBox chkEnable;
-        private GroupBoxTS panelDivControls;
+        private Panel panelDivControls; // MW0LGE(ai)
         private LabelTS labelTS6;
         private ButtonTS btnShift180;
         private ButtonTS btnShiftUp45;
@@ -151,6 +151,7 @@ namespace Thetis
         private Label label2;
 
         private bool _initalising;
+        private bool restoringBand; // MW0LGE(ai)
         private int _hover_memory_index = -1;
         private int _mouse_down_memory_index = -1;
 
@@ -161,6 +162,7 @@ namespace Thetis
             // Required for Windows Form Designer support
             //
             InitializeComponent();
+            InitAutoNull(); // MW0LGE(ai)
             Common.DoubleBufferAll(this, true);
 
             setNewNaming(true);
@@ -183,7 +185,38 @@ namespace Thetis
             ////            trackBarPhase1.Visible = false;
             //chkLockR.Visible = true;
 
+            RestoreDiversitySettings(); // MW0LGE(ai)
+            // MW0LGE(ai) Antenna changes can arrive off the UI thread.
+            console.AntennaRXChangedHandlers += AntennaChanged;
+            console.AntennaTXChangedHandlers += TxAntennaChanged; // MW0LGE(ai)
+            console.AntennaAuxChangedHandlers += AuxChanged;
+            console.AntennaRxTxHandlers += RxAntChanged;
+            chkEnableDiversity_CheckedChanged(this, EventArgs.Empty);
+            // create timer for autohide and attach callback
+            AutoHideTimer = new System.Timers.Timer();
+            AutoHideTimer.Elapsed += new ElapsedEventHandler(Callback);
+            AutoHideTimer.Enabled = false;
+
+            // get dark mode setting from console (setup) and apply here
+            if (console != null && !console.IsSetupFormNull)
+            {
+                DarkMode = console.SetupForm.DarkMode;
+            }
+        }
+
+        private void RestoreDiversitySettings() // MW0LGE(ai)
+        {
+            restoringBand = true;
+            MinimumSize = Size.Empty; // MW0LGE(ai) restore height before choosing portrait or landscape
             Common.RestoreForm(this, "DiversityForm", true);
+            if (!chkShowRadar.Checked) // MW0LGE(ai)
+            {
+                var settings = DB.GetVarsDictionary("DiversityForm");
+                if (settings.TryGetValue("RadarWidth", out string width) && settings.TryGetValue("RadarHeight", out string height) &&
+                    ushort.TryParse(width, out ushort w) && ushort.TryParse(height, out ushort h) && w > 0 && h > 0)
+                    expandedSize = new Size(w, h);
+            }
+            LayoutDiversity();
 
             //[2.10.3.6]MW0LGE implement memories. A bit of a hack to store all this in a text box, but it is easy with the saveform/restoreform
             try
@@ -221,17 +254,7 @@ namespace Thetis
             WDSP.SetEXTDIVNr(0, 2);
             // console.Diversity2 = true;
             UpdateDiversity();
-            chkEnableDiversity_CheckedChanged(this, e);
-            // create timer for autohide and attach callback
-            AutoHideTimer = new System.Timers.Timer();
-            AutoHideTimer.Elapsed += new ElapsedEventHandler(Callback);
-            AutoHideTimer.Enabled = false;
-
-            // get dark mode setting from console (setup) and apply here
-            if (console != null && !console.IsSetupFormNull)
-            {
-                DarkMode = console.SetupForm.DarkMode;
-            }
+            restoringBand = false;
         }
 
         #region DARK-MODE
@@ -259,9 +282,19 @@ namespace Thetis
                     }
 
                     applyControlStyles(this, _dark_mode && ok);
+                    ApplyNullDetailsTheme(); // MW0LGE(ai)
                 }
             }
         }
+        // MW0LGE(ai) Match the main window while keeping the status strip's own colours.
+        private void ApplyNullDetailsTheme()
+        {
+            if (nullDetails == null || !nullDetails.IsHandleCreated) return;
+            Common.UseImmersiveDarkMode(nullDetails.Handle, _dark_mode);
+            nullDetails.BackColor = BackColor;
+            nullDetails.ForeColor = lblMode.ForeColor;
+        }
+
         private void applyControlStyles(Control parent, bool dark_mode)
         {
             Color fore_color = dark_mode ? Color.White : Color.Black;
@@ -269,6 +302,9 @@ namespace Thetis
             foreach (Control control in parent.Controls)
             {
                 control.ForeColor = fore_color;
+                if (control is ComboBoxTS) control.BackColor = dark_mode ? Color.FromArgb(64, 64, 64) : SystemColors.Window; // MW0LGE(ai)
+                if (control == lblNullState || control == lblNullWeight) control.ForeColor = Color.White;
+                if (control == btnListen) control.ForeColor = Color.Black;
 
                 ButtonTS button = control as ButtonTS;
                 if (button != null)
@@ -296,7 +332,7 @@ namespace Thetis
                         {
                             checkBox.FlatStyle = FlatStyle.Flat;
                             checkBox.UseVisualStyleBackColor = false;
-                            checkBox.FlatAppearance.CheckedBackColor = Color.LimeGreen;
+                            checkBox.FlatAppearance.CheckedBackColor = checkBox == chkShowRadar ? Color.DimGray : Color.LimeGreen; // MW0LGE(ai)
                         }
                         else
                         {
@@ -360,6 +396,13 @@ namespace Thetis
         {
             if (disposing)
             {
+                // MW0LGE(ai) Stop the estimator while the mixer still exists.
+                nullTimer.Stop();
+                console.AntennaRXChangedHandlers -= AntennaChanged;
+                console.AntennaTXChangedHandlers -= TxAntennaChanged; // MW0LGE(ai)
+                console.AntennaAuxChangedHandlers -= AuxChanged;
+                console.AntennaRxTxHandlers -= RxAntChanged;
+                StopAutoNull();
                 console.Diversity2 = false;
                 if (components != null)
                 {
@@ -410,7 +453,7 @@ namespace Thetis
             this.udAntSpacing = new System.Windows.Forms.NumericUpDownTS();
             this.labelTS5 = new System.Windows.Forms.LabelTS();
             this.udR = new System.Windows.Forms.NumericUpDownTS();
-            this.panelDivControls = new System.Windows.Forms.GroupBoxTS();
+            this.panelDivControls = new System.Windows.Forms.Panel(); // MW0LGE(ai)
             this.label2 = new System.Windows.Forms.Label();
             this.btnShiftDown10 = new System.Windows.Forms.ButtonTS();
             this.btnShift90 = new System.Windows.Forms.ButtonTS();
@@ -457,11 +500,9 @@ namespace Thetis
             // 
             // picRadar
             // 
-            this.picRadar.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            // MW0LGE(ai) LayoutDiversity keeps the radar square.
             this.picRadar.BackColor = System.Drawing.SystemColors.Control;
-            this.picRadar.Location = new System.Drawing.Point(4, 289);
+            this.picRadar.Location = new System.Drawing.Point(4, 376); // MW0LGE(ai)
             this.picRadar.Name = "picRadar";
             this.picRadar.Size = new System.Drawing.Size(305, 305);
             this.picRadar.TabIndex = 0;
@@ -482,7 +523,6 @@ namespace Thetis
             this.btnM8.Size = new System.Drawing.Size(36, 23);
             this.btnM8.TabIndex = 112;
             this.btnM8.Text = "M8";
-            this.toolTip1.SetToolTip(this.btnM8, "Memory. Shift click to store. Ctrl click to remove.");
             this.btnM8.UseVisualStyleBackColor = false;
             this.btnM8.Click += new System.EventHandler(this.btnMemory_Click);
             // 
@@ -496,7 +536,6 @@ namespace Thetis
             this.btnM7.Size = new System.Drawing.Size(36, 23);
             this.btnM7.TabIndex = 111;
             this.btnM7.Text = "M7";
-            this.toolTip1.SetToolTip(this.btnM7, "Memory. Shift click to store. Ctrl click to remove.");
             this.btnM7.UseVisualStyleBackColor = false;
             this.btnM7.Click += new System.EventHandler(this.btnMemory_Click);
             // 
@@ -510,7 +549,6 @@ namespace Thetis
             this.btnM6.Size = new System.Drawing.Size(36, 23);
             this.btnM6.TabIndex = 110;
             this.btnM6.Text = "M6";
-            this.toolTip1.SetToolTip(this.btnM6, "Memory. Shift click to store. Ctrl click to remove.");
             this.btnM6.UseVisualStyleBackColor = false;
             this.btnM6.Click += new System.EventHandler(this.btnMemory_Click);
             // 
@@ -524,7 +562,6 @@ namespace Thetis
             this.btnM5.Size = new System.Drawing.Size(36, 23);
             this.btnM5.TabIndex = 109;
             this.btnM5.Text = "M5";
-            this.toolTip1.SetToolTip(this.btnM5, "Memory. Shift click to store. Ctrl click to remove.");
             this.btnM5.UseVisualStyleBackColor = false;
             this.btnM5.Click += new System.EventHandler(this.btnMemory_Click);
             // 
@@ -538,7 +575,6 @@ namespace Thetis
             this.btnM4.Size = new System.Drawing.Size(36, 23);
             this.btnM4.TabIndex = 108;
             this.btnM4.Text = "M4";
-            this.toolTip1.SetToolTip(this.btnM4, "Memory. Shift click to store. Ctrl click to remove.");
             this.btnM4.UseVisualStyleBackColor = false;
             this.btnM4.Click += new System.EventHandler(this.btnMemory_Click);
             // 
@@ -552,7 +588,6 @@ namespace Thetis
             this.btnM3.Size = new System.Drawing.Size(36, 23);
             this.btnM3.TabIndex = 107;
             this.btnM3.Text = "M3";
-            this.toolTip1.SetToolTip(this.btnM3, "Memory. Shift click to store. Ctrl click to remove.");
             this.btnM3.UseVisualStyleBackColor = false;
             this.btnM3.Click += new System.EventHandler(this.btnMemory_Click);
             // 
@@ -566,7 +601,6 @@ namespace Thetis
             this.btnM2.Size = new System.Drawing.Size(36, 23);
             this.btnM2.TabIndex = 106;
             this.btnM2.Text = "M2";
-            this.toolTip1.SetToolTip(this.btnM2, "Memory. Shift click to store. Ctrl click to remove.");
             this.btnM2.UseVisualStyleBackColor = false;
             this.btnM2.Click += new System.EventHandler(this.btnMemory_Click);
             // 
@@ -580,7 +614,6 @@ namespace Thetis
             this.btnM1.Size = new System.Drawing.Size(36, 23);
             this.btnM1.TabIndex = 105;
             this.btnM1.Text = "M1";
-            this.toolTip1.SetToolTip(this.btnM1, "Memory. Shift click to store. Ctrl click to remove.");
             this.btnM1.UseVisualStyleBackColor = false;
             this.btnM1.Click += new System.EventHandler(this.btnMemory_Click);
             // 
@@ -595,7 +628,6 @@ namespace Thetis
             this.chkVFOSync.TabIndex = 104;
             this.chkVFOSync.Text = "VFO Sync";
             this.chkVFOSync.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            this.toolTip1.SetToolTip(this.chkVFOSync, "Enable VFO sync");
             this.chkVFOSync.UseVisualStyleBackColor = false;
             this.chkVFOSync.CheckedChanged += new System.EventHandler(this.chkVFOSync_CheckedChanged);
             // 
@@ -608,14 +640,11 @@ namespace Thetis
             this.chkNoAttLink.Size = new System.Drawing.Size(83, 17);
             this.chkNoAttLink.TabIndex = 103;
             this.chkNoAttLink.Text = "No ATT link";
-            this.toolTip1.SetToolTip(this.chkNoAttLink, "Normally if RX1+RX2 are in use the attenuators will be linked. Select this if you" +
-        " dont want that to happen.");
             this.chkNoAttLink.UseVisualStyleBackColor = true;
             this.chkNoAttLink.CheckedChanged += new System.EventHandler(this.chkNoAttLink_CheckedChanged);
             // 
             // chkAlwaysOnTop
             // 
-            this.chkAlwaysOnTop.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
             this.chkAlwaysOnTop.AutoSize = true;
             this.chkAlwaysOnTop.Image = null;
             this.chkAlwaysOnTop.Location = new System.Drawing.Point(247, 5);
@@ -1399,18 +1428,18 @@ namespace Thetis
             // 
             // DiversityForm
             // 
-            this.AutoScaleBaseSize = new System.Drawing.Size(5, 13);
+            this.AutoScaleDimensions = new SizeF(96F, 96F); // MW0LGE(ai)
+            this.AutoScaleMode = AutoScaleMode.Dpi;
             this.BackColor = System.Drawing.SystemColors.Control;
-            this.ClientSize = new System.Drawing.Size(313, 598);
+            this.ClientSize = new Size(294, 540); // MW0LGE(ai)
             this.Controls.Add(this.chkAlwaysOnTop);
             this.Controls.Add(this.groupBoxTS2);
             this.Controls.Add(this.picRadar);
             this.Controls.Add(this.panelDivControls);
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
-            this.MinimumSize = new System.Drawing.Size(329, 637);
             this.Name = "DiversityForm";
             this.Opacity = 0D;
-            this.Text = "Phasing Control";
+            this.Text = "Diversity"; // MW0LGE(ai)
             this.Closing += new System.ComponentModel.CancelEventHandler(this.DiversityForm_Closing);
             this.Load += new System.EventHandler(this.DiversityForm_Load);
             this.Resize += new System.EventHandler(this.DiversityForm_Resize);
@@ -1438,6 +1467,648 @@ namespace Thetis
             this.PerformLayout();
 
         }
+        #endregion
+
+        #region MW0LGE(ai) WDSP 2.2.0 diversity auto-null
+
+        private ComboBoxTS comboAutoNull;
+        private ButtonTS btnAcquire, btnHold, btnCopyNull;
+        // MW0LGE(ai) Optional monitor, updated by the existing auto-null timer.
+        private ButtonTS btnNullDetails;
+        private Form nullDetails;
+        private Label detailState, detailNames, detailValues, detailHint;
+        private LabelTS lblNullState, lblNullWeight;
+        private System.Windows.Forms.Timer nullTimer;
+        private readonly double[] nullInfo = new double[16], nullSearch = new double[8];
+        private int nullMode = -1, nullRate, nullReference, nullModel;
+        private Band nullBand;
+        private volatile Band nullAntennaBand; // MW0LGE(ai)
+        private (double frequency, double shift, DSPMode mode, int low, int high) nullTuning; // MW0LGE(ai)
+        private int lastNullFrameTick; // MW0LGE(ai)
+        private bool nullHeld;
+        private int antennaChanged, skippedPolls, syncWarningPolls;
+        private double firstFreshFrame, nullRadarScale; // MW0LGE(ai)
+
+        // MW0LGE(ai) Keep the saved radio buttons as the source of truth for memories and CAT.
+        private Panel modePanel, manualPanel;
+        private ComboBoxTS rxSource, referenceSource;
+        private CheckBoxTS chkShowRadar;
+        private Label lblMode, lblSource, lblReference;
+        private Button btnListen;
+        private bool layingOut, showNullPoint;
+        private Size expandedSize;
+        private int previousControlsHeight;
+        private int selectedMode; // MW0LGE(ai) The open list can report the highlighted row.
+        private bool Automatic => selectedMode > 0;
+
+        private void InitAutoNull()
+        {
+            comboAutoNull = new ComboBoxTS { Name = "comboAutoNull", AccessibleName = "Mode", DropDownStyle = ComboBoxStyle.DropDownList };
+            comboAutoNull.Items.AddRange(new object[] { "Manual", "Wideband", "Passband", "Passband Auto" });
+            comboAutoNull.SelectedIndex = 0;
+            btnNullDetails = new ButtonTS { Text = "Details" }; // MW0LGE(ai)
+            btnNullDetails.Click += ShowNullDetails;
+            VisibleChanged += (s, e) => { if (!Visible) nullDetails?.Close(); };
+            btnAcquire = new ButtonTS { Text = "Acquire" };
+            btnHold = new ButtonTS { Text = "Hold" };
+            btnCopyNull = new ButtonTS { Text = "Copy to manual" };
+            Color meter = Color.FromArgb(16, 48, 70);
+            lblNullState = new LabelTS { BackColor = meter, ForeColor = Color.White, Font = chkEnableDiversity.Font, TextAlign = ContentAlignment.MiddleCenter };
+            lblNullWeight = new LabelTS { BackColor = meter, ForeColor = Color.White, TextAlign = ContentAlignment.MiddleCenter, Visible = false };
+            btnListen = new Button { Text = "Select Sync1+2 to hear null", BackColor = Color.Gold, ForeColor = Color.Black, Visible = false };
+            btnListen.Click += (s, e) => DiversityRXSource = 0;
+            InitDiversityLayout();
+            InitDiversityToolTips(); // MW0LGE(ai)
+            nullTimer = new System.Windows.Forms.Timer(components) { Interval = 150 };
+            nullTimer.Tick += UpdateAutoNull;
+            // MW0LGE(ai) Keep browsing separate from a click, Enter or a change with the list closed.
+            bool browsing = false;
+            comboAutoNull.DropDown += (s, e) => browsing = true;
+            comboAutoNull.SelectionChangeCommitted += ApplyDiversityMode;
+            comboAutoNull.DropDownClosed += (s, e) =>
+            {
+                comboAutoNull.SelectedIndex = selectedMode;
+                browsing = false;
+            };
+            comboAutoNull.SelectedIndexChanged += (s, e) =>
+            {
+                if (!browsing) ApplyDiversityMode(s, e);
+            };
+            btnAcquire.Click += AcquireNull;
+            btnHold.Click += HoldNull;
+            btnCopyNull.Click += CopyNull;
+        }
+
+        private void InitDiversityToolTips() // MW0LGE(ai)
+        {
+            void Tip(string text, params Control[] controls)
+            {
+                foreach (Control control in controls)
+                {
+                    toolTip1.SetToolTip(control, text);
+                    if (control is NumericUpDown)
+                        foreach (Control child in control.Controls) toolTip1.SetToolTip(child, text);
+                }
+            }
+
+            toolTip1.AutoPopDelay = 12000;
+            Tip("Turn diversity on or off. It uses two antennas to reduce interference.", chkEnableDiversity);
+            Tip("Keep this window in front of other windows.", chkAlwaysOnTop);
+            Tip("Show the circular display or hide it to make the window smaller.", chkShowRadar);
+            Tip("Manual lets you adjust gain and phase yourself.\r\n" +
+                "Wideband reduces noise spread across the band.\r\n" +
+                "Passband targets interference inside your receive filter. Press Acquire between overs.\r\n" +
+                "Passband Auto finds interference for voice or CW. It uses more processing power.", lblMode, comboAutoNull);
+            Tip("Choose what you hear on RX1.\r\nSync1+2 combines both antennas to reduce noise.\r\n" +
+                "Use Sync1 or Sync2 to hear each antenna on its own.", lblSource, rxSource);
+            Tip("Choose your main antenna. The other antenna helps cancel noise.\r\n" +
+                "If your main antenna is on RX1, choose Sync1. For RX2, choose Sync2.", lblReference, referenceSource);
+            // MW0LGE(ai)
+            Tip("Show live readings and help with finding interference in a separate window.", btnNullDetails);
+            Tip("Shows what the automatic mode is doing. The dB reading is the change in total sound power, including the wanted signal.", lblNullState);
+            Tip("Shows the gain and phase used to cancel noise, or a message if there is a problem.", lblNullWeight);
+            Tip("Switch RX1 to Sync1+2 to hear both antennas working together.", btnListen);
+            Tip("In Passband, click when you hear only the interference, between transmissions.\r\n" +
+                "In Passband Auto, click to start the search again. Wideband starts on its own.", btnAcquire);
+            Tip("Hold keeps the current gain and phase steady. Click Release to resume automatic adjustment.", btnHold);
+            Tip("Replace your manual gain and phase with the current settings and switch to Manual.", btnCopyNull);
+
+            Tip("Set how much of the other antenna's signal is mixed in. Zero uses only the main antenna.", labelTS3, udR1, udR2);
+            Tip("Adjust the phase of the other antenna's signal. Try small changes to reduce the noise.", labelTS4, udFineNull);
+            Tip("Set the highest gain you can use. Increase this if you reach the edge of the circle.", labelTS1, udGainMulti);
+            Tip("Keep gain fixed while you adjust phase.", chkLockR);
+            Tip("Keep phase fixed while you adjust gain.", chkLockAngle);
+            foreach (var button in new[] { btnShiftDwn45, btnShiftDown10, btnShiftUp10, btnShiftUp45, btnShift90, btnShift180 })
+                Tip("Change the phase by " + button.Text + " degrees.", button);
+            Tip("Click a memory to recall it. Shift+click to save your settings. Ctrl+click to clear it.",
+                label1, btnM1, btnM2, btnM3, btnM4, btnM5, btnM6, btnM7, btnM8);
+            Tip("In Manual, drag outwards for more gain and around the circle to change phase.\r\n" +
+                "Click a numbered dot to recall a memory. In automatic modes the dot shows the current settings.", picRadar);
+            Tip("Tune VFO A and VFO B together.", chkVFOSync);
+            Tip("Tick to adjust each receiver's attenuation separately.\r\n" +
+                "Leave unticked to link them when using Sync1+2.", chkNoAttLink);
+        }
+
+        // MW0LGE(ai) Compact diversity controls
+        private void InitDiversityLayout()
+        {
+            chkShowRadar = new CheckBoxTS { Name = "chkShowRadar", Appearance = Appearance.Button,
+                TextAlign = ContentAlignment.MiddleCenter, Checked = true };
+            chkShowRadar.CheckedChanged += ToggleRadar;
+            chkAlwaysOnTop.CheckAlign = ContentAlignment.MiddleLeft;
+            panelDivControls.Controls.AddRange(new Control[] { chkAlwaysOnTop, chkShowRadar });
+            grpRxSource.Visible = groupBox_refMerc.Visible = labelTS6.Visible = label2.Visible = false;
+
+            lblMode = new Label { Text = "Mode", TextAlign = ContentAlignment.MiddleLeft };
+            lblSource = new Label { Text = "RX1", TextAlign = ContentAlignment.MiddleLeft };
+            lblReference = new Label { Text = "Ref", TextAlign = ContentAlignment.MiddleLeft };
+            rxSource = new ComboBoxTS { Name = "rxSource", DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "RX1 source" };
+            referenceSource = new ComboBoxTS { Name = "referenceSource", DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Reference source" };
+            rxSource.Items.AddRange(new object[] { "Sync1+2", "Sync1", "Sync2" });
+            referenceSource.Items.AddRange(new object[] { "Sync1", "Sync2" });
+            rxSource.SelectedIndex = DiversityRXSource;
+            referenceSource.SelectedIndex = DiversityRXRef ? 0 : 1;
+            rxSource.SelectedIndexChanged += (s, e) =>
+            {
+                if (!_initalising && rxSource.SelectedIndex >= 0) DiversityRXSource = rxSource.SelectedIndex;
+            };
+            referenceSource.SelectedIndexChanged += (s, e) =>
+            {
+                if (!_initalising && referenceSource.SelectedIndex >= 0) DiversityRXRef = referenceSource.SelectedIndex == 0;
+            };
+
+            modePanel = new Panel();
+            modePanel.Controls.AddRange(new Control[] { lblMode, comboAutoNull, btnNullDetails, lblSource, rxSource, lblReference, // MW0LGE(ai)
+                referenceSource, lblNullState, lblNullWeight, btnListen, btnAcquire, btnHold, btnCopyNull });
+            manualPanel = new Panel();
+            manualPanel.Controls.AddRange(new Control[] { labelTS3, udR1, udR2, labelTS4, udFineNull, labelTS1, udGainMulti,
+                chkLockR, chkLockAngle, btnShiftDwn45, btnShiftDown10, btnShiftUp10, btnShiftUp45, btnShift90, btnShift180,
+                btnM1, btnM2, btnM3, btnM4, btnM5, btnM6, btnM7, btnM8, label1 });
+            labelTS4.Text = "Phase (\u00b0)";
+            labelTS1.Text = "Gain \u00d7";
+            btnShift90.Text = "+90";
+            label1.AutoSize = false;
+            label1.TextAlign = ContentAlignment.MiddleCenter;
+            label1.Text = "Shift+click to store   \u00b7   Ctrl+click to clear";
+            udR1.Visible = !DiversityRXRef;
+            udR2.Visible = DiversityRXRef;
+            Controls.AddRange(new Control[] { modePanel, manualPanel, chkVFOSync, chkNoAttLink });
+            panelDivControls.TabIndex = 0;
+            modePanel.TabIndex = 1;
+            manualPanel.TabIndex = 2;
+            foreach (Panel panel in new[] { panelDivControls, modePanel, manualPanel })
+                for (int i = 0; i < panel.Controls.Count; i++) panel.Controls[i].TabIndex = i;
+            LayoutDiversity();
+        }
+
+        private int Pixels(int value) => (int)Math.Round(value * DeviceDpi / 96.0);
+        private int ControlsHeight => Pixels(Automatic ? 204 : 272);
+        private bool Landscape => chkShowRadar.Checked && ClientSize.Width >= Pixels(486);
+
+        private void ToggleRadar(object sender, EventArgs e)
+        {
+            if (_initalising) return;
+            if (WindowState == FormWindowState.Maximized) WindowState = FormWindowState.Normal;
+            if (!chkShowRadar.Checked) expandedSize = ClientSize;
+            MinimumSize = Size.Empty;
+            Size = SizeFromClientSize(!chkShowRadar.Checked ? new Size(Pixels(294), ControlsHeight) :
+                !expandedSize.IsEmpty ? expandedSize : DefaultRadarSize());
+            LayoutDiversity();
+            if (Visible) Common.ForceFormOnScreen(this);
+        }
+
+        private Size DefaultRadarSize()
+        {
+            return !console.IsSetupFormNull && console.SetupForm.AndromedaDiversityFormLandscape
+                ? new Size(Pixels(518), Math.Max(ControlsHeight, Pixels(237)))
+                : new Size(Pixels(294), ControlsHeight + Pixels(268));
+        }
+
+        private void ApplyDiversityMode(object sender, EventArgs e) // MW0LGE(ai)
+        {
+            int choice = comboAutoNull.SelectedIndex;
+            if (choice < 0 || choice == selectedMode) return;
+            selectedMode = choice;
+            if (!Automatic) nullDetails?.Close(); // MW0LGE(ai)
+            if (_initalising) return;
+            ChangeDiversityMode();
+            UpdateAutoNull(sender, e);
+        }
+
+        private void ChangeDiversityMode()
+        {
+            mouse_down = false;
+            _hover_memory_index = _mouse_down_memory_index = -1;
+            picRadar.Cursor = Cursors.Default;
+            showNullPoint = false;
+            int delta = ControlsHeight - previousControlsHeight;
+            if (delta == 0) return;
+            if (!chkShowRadar.Checked && !expandedSize.IsEmpty && expandedSize.Width < Pixels(486))
+                expandedSize.Height += delta;
+            if (!Landscape && WindowState == FormWindowState.Normal)
+            {
+                MinimumSize = Size.Empty;
+                Height += delta;
+            }
+            LayoutDiversity();
+            if (Visible) Common.ForceFormOnScreen(this);
+        }
+
+        private void LayoutDiversity()
+        {
+            if (layingOut || manualPanel == null || WindowState == FormWindowState.Minimized) return;
+            layingOut = true;
+            SuspendLayout();
+            try
+            {
+                bool radar = chkShowRadar.Checked, wide = Landscape;
+                int height = ControlsHeight, gap = Pixels(7), width = Pixels(280);
+                previousControlsHeight = height;
+                MinimumSize = SizeFromClientSize(new Size(Pixels(294), height + (radar && !wide ? Pixels(192) : 0)));
+                int x = wide ? gap : (ClientSize.Width - width) / 2;
+                int y = wide ? (ClientSize.Height - height) / 2 : 0;
+                void Place(Control item, int left, int top, int w, int h)
+                {
+                    item.SetBounds(Pixels(left), Pixels(top), Pixels(w), Pixels(h));
+                }
+
+                panelDivControls.SetBounds(x, y + gap, width, Pixels(26));
+                Place(chkEnableDiversity, 0, 0, 91, 26);
+                Place(chkAlwaysOnTop, 106, 5, 74, 18);
+                Place(chkShowRadar, 186, 0, 94, 26);
+                chkShowRadar.Text = radar ? "Hide radar" : "Show radar";
+
+                modePanel.SetBounds(x, y + Pixels(39), width, Pixels(Automatic ? 130 : 49));
+                Place(lblMode, 0, 0, 40, 21);
+                // MW0LGE(ai)
+                Place(comboAutoNull, 42, 0, Automatic ? 166 : 238, 21);
+                btnNullDetails.Visible = Automatic;
+                Place(btnNullDetails, 213, 0, 67, 22);
+                Place(lblSource, 0, 27, 40, 21);
+                Place(rxSource, 42, 27, 97, 21);
+                Place(lblReference, 154, 27, 32, 21);
+                Place(referenceSource, 186, 27, 94, 21);
+                lblNullState.Visible = btnAcquire.Visible = btnHold.Visible = btnCopyNull.Visible = Automatic;
+                Place(lblNullState, 0, 55, 280, 21);
+                Place(lblNullWeight, 0, 76, 280, 22);
+                Place(btnListen, 0, 76, 280, 22);
+                Place(btnAcquire, 0, 103, 78, 26);
+                Place(btnHold, 83, 103, 76, 26);
+                Place(btnCopyNull, 164, 103, 116, 26);
+
+                manualPanel.Visible = !Automatic;
+                manualPanel.SetBounds(x, y + Pixels(94), width, Pixels(142));
+                Place(labelTS3, 0, 0, 89, 16);
+                Place(udR1, 0, 17, 89, 23);
+                Place(udR2, 0, 17, 89, 23);
+                Place(labelTS4, 95, 0, 94, 16);
+                Place(udFineNull, 95, 17, 94, 23);
+                Place(labelTS1, 195, 0, 85, 16);
+                Place(udGainMulti, 195, 17, 85, 23);
+                Place(chkLockR, 0, 44, 92, 18);
+                Place(chkLockAngle, 95, 44, 110, 18);
+                int i = 0;
+                foreach (var shift in new[] { btnShiftDwn45, btnShiftDown10, btnShiftUp10, btnShiftUp45, btnShift90, btnShift180 })
+                    Place(shift, 47 * i++, 66, 45, 26);
+                i = 0;
+                foreach (var memory in new[] { btnM1, btnM2, btnM3, btnM4, btnM5, btnM6, btnM7, btnM8 })
+                    Place(memory, 35 * i++, 97, 35, 26);
+                Place(label1, 0, 124, 280, 18);
+
+                chkVFOSync.SetBounds(x, y + height - Pixels(33), Pixels(139), Pixels(26));
+                chkNoAttLink.SetBounds(x + Pixels(154), chkVFOSync.Top + Pixels(5), Pixels(126), Pixels(18));
+                picRadar.Visible = radar;
+                if (radar)
+                {
+                    int left = wide ? width + gap * 2 : gap, top = wide ? gap : height;
+                    int w = ClientSize.Width - left - gap, h = ClientSize.Height - top - gap;
+                    int size = Math.Min(w, h);
+                    picRadar.SetBounds(left + (w - size) / 2, top + (h - size) / 2, size, size);
+                    picRadar.Invalidate();
+                }
+            }
+            finally
+            {
+                ResumeLayout(false);
+                layingOut = false;
+            }
+        }
+
+        // MW0LGE(ai)
+        private void ShowNullDetails(object sender, EventArgs e)
+        {
+            if (nullDetails != null)
+            {
+                nullDetails.Activate();
+                return;
+            }
+
+            nullDetails = new Form
+            {
+                Text = "Diversity details", FormBorderStyle = FormBorderStyle.FixedToolWindow,
+                ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Font = Font,
+                ClientSize = new Size(Pixels(278), Pixels(176))
+            };
+            Label Field(int x, int y, int width, int height, ContentAlignment align)
+            {
+                var label = new Label { TextAlign = align, UseMnemonic = false };
+                label.SetBounds(Pixels(x), Pixels(y), Pixels(width), Pixels(height));
+                nullDetails.Controls.Add(label);
+                return label;
+            }
+            detailState = Field(0, 0, 278, 26, ContentAlignment.MiddleCenter);
+            detailState.BackColor = lblNullState.BackColor;
+            detailState.ForeColor = lblNullState.ForeColor;
+            detailNames = Field(10, 34, 160, 96, ContentAlignment.TopLeft);
+            detailValues = Field(170, 34, 98, 96, ContentAlignment.TopRight);
+            detailHint = Field(10, 130, 258, 44, ContentAlignment.TopLeft);
+
+            var area = Screen.FromControl(this).WorkingArea;
+            int xPos = Right + nullDetails.Width <= area.Right ? Right : Left - nullDetails.Width;
+            nullDetails.Location = new Point(Math.Max(area.Left, xPos), Math.Max(area.Top, Math.Min(Top, area.Bottom - nullDetails.Height)));
+            nullDetails.HandleCreated += (s, args) => ApplyNullDetailsTheme(); // MW0LGE(ai)
+            nullDetails.FormClosed += (s, args) => nullDetails = null;
+            UpdateNullDetails(false);
+            nullDetails.Show(this);
+        }
+
+        private void UpdateNullDetails(bool fresh)
+        {
+            if (nullDetails == null) return;
+            detailState.Text = lblNullState.Text;
+            if (!fresh || nullMode < 0)
+            {
+                detailNames.Text = detailValues.Text = "";
+                detailHint.Text = nullMode < 0 ? "" : "Waiting for fresh readings.";
+                return;
+            }
+
+            int state = (int)nullInfo[0];
+            bool wide = nullMode == 0;
+            bool estimate = state == 2 || state == 3 || state == 4 || state == 6;
+            detailNames.Text = "Coherence\nEstimated null depth\nInterference reduction\n" +
+                (wide ? "Path delay\nSync jumps" : "Last search match\nUsable frequencies") + "\nSkipped frames";
+            string readings = estimate ? $"{nullInfo[1] * 100:F1}%\n{nullInfo[2]:F1} dB\n{nullInfo[3]:F1} dB" : "-\n-\n-";
+            string hint = "Coherence shows how closely the noise on the two antennas matches.";
+            if (wide)
+            {
+                readings += estimate ? $"\n{nullInfo[6] * 1e6:F2} \u00b5s" : "\n-";
+                readings += $"\n{nullInfo[9]:F0}";
+                if (state == 3) hint = "Too little shared noise to cancel. Try another antenna or Passband mode.";
+            }
+            else
+            {
+                if (nullMode != 2 || state != 1) WDSP.GetEXTANULLSearchInfo(0, nullSearch);
+                bool searched = nullSearch[0] > 0 && nullSearch[2] > 0;
+                readings += searched ? $"\n{nullSearch[1]:F0} / {nullSearch[2]:F0}\n{nullSearch[6]:F0} / {nullSearch[7]:F0}" : "\n-\n-";
+                if (!estimate && searched)
+                {
+                    if (nullSearch[7] < nullSearch[2]) hint = "The passband is too narrow. Try a wider receive filter.";
+                    else if (nullSearch[6] < nullSearch[2]) hint = "The wanted signal may be covering the interference. Wait for a gap.";
+                    else if (nullSearch[5] < nullSearch[2]) hint = "Too few frequencies share the same noise on both antennas.";
+                    else hint = "Too few frequencies match one source of interference.";
+                }
+                else if (state == 5) hint = nullMode == 2 ? "Try Passband without NNR." : "Press Acquire when only the interference is audible.";
+            }
+            detailValues.Text = readings + $"\n{nullInfo[8]:F0}";
+            detailHint.Text = _extDivOutput != 2 ? "These estimates apply to Sync1+2. You are listening to one antenna." : hint;
+        }
+
+        // MW0LGE(ai) A solo output still tracks the null but cannot play it.
+        private void ShowNullResult(bool valid, string detail)
+        {
+            showNullPoint = valid;
+            // MW0LGE(ai) Leave headroom and shrink only after crossing the lower threshold.
+            if (valid && (nullInfo[10] > nullRadarScale - 0.05 || nullInfo[10] < nullRadarScale - 1.10))
+                nullRadarScale = Math.Ceiling(nullInfo[10] + 0.05);
+            bool solo = nullMode >= 0 && _extDivOutput != 2;
+            btnListen.Visible = solo;
+            lblNullWeight.Visible = Automatic && !solo;
+            lblNullWeight.Text = solo ? btnListen.Text : detail;
+            if (chkShowRadar.Checked) picRadar.Invalidate();
+        }
+
+        private void SyncOutput()
+        {
+            rxSource.SelectedIndex = DiversityRXSource;
+            if (nullMode >= 0) UpdateNullStatus(false);
+        }
+
+        private void AntennaChanged(Band band, int antenna, bool oldState, bool newState)
+        {
+            if (!Alex.TRxAnt) CheckAntennaChange(band, oldState, newState); // MW0LGE(ai)
+        }
+
+        private void CheckAntennaChange(Band band, bool oldState, bool newState) // MW0LGE(ai)
+        {
+            if (oldState != newState && (band == nullAntennaBand || band == Band.GEN))
+                System.Threading.Interlocked.Exchange(ref antennaChanged, 1);
+        }
+
+        private void TxAntennaChanged(Band band, int antenna, bool oldState, bool newState) // MW0LGE(ai)
+        {
+            if (Alex.TRxAnt) CheckAntennaChange(band, oldState, newState); // MW0LGE(ai)
+        }
+
+        private void AuxChanged(Band band, int antenna, bool oldState, bool newState, string text)
+        {
+            CheckAntennaChange(band, oldState, newState); // MW0LGE(ai)
+        }
+
+        private void RxAntChanged(bool oldState, bool newState)
+        {
+            CheckAntennaChange(Band.GEN, oldState, newState); // MW0LGE(ai)
+        }
+
+        private void StopAutoNull()
+        {
+            if (nullMode < 0) return;
+            // Detach under the mixer's lock before freeing the worker.
+            WDSP.SetEXTDIVAutoNull(0, -1);
+            WDSP.SetEXTANULLRun(0, 0);
+            WDSP.destroy_anullEXT(0);
+            firstFreshFrame = 0; // MW0LGE(ai)
+            nullMode = -1;
+        }
+
+        private void UpdateAutoNull(object sender, EventArgs e)
+        {
+            if (_initalising || IsDisposed || Disposing) return;
+
+            int mode = selectedMode - 1; // MW0LGE(ai)
+            nullTimer.Enabled = mode >= 0 && console.Diversity2;
+            int rate = console.SampleRateRX1;
+            RadioDSPRX rx = nullTimer.Enabled && console.PowerOn && rate > 0 ? console.radio?.GetDSPRX(0, 0) : null;
+            DSPMode dsp = rx == null ? DSPMode.FIRST : rx.DSPMode;
+            bool data = dsp == DSPMode.DIGL || dsp == DSPMode.DIGU || dsp == DSPMode.DRM || dsp == DSPMode.SPEC;
+            if (rx == null || (mode == 2 && data))
+            {
+                StopAutoNull();
+                btnAcquire.Enabled = btnHold.Enabled = btnCopyNull.Enabled = false;
+                btnHold.Text = "Hold";
+                UpdateNullDetails(false); // MW0LGE(ai)
+                ShowNullResult(false, ""); // MW0LGE(ai)
+                lblNullState.Text = mode < 0 ? "Manual gain and phase" :
+                    !console.Diversity2 ? "Enable diversity to start auto null" :
+                    rx == null ? "Waiting for receiver" : "Manual active. Auto needs voice or CW.";
+                return;
+            }
+
+            int reference = radioButtonMerc1.Checked ? 0 : 1;
+            int model = mode == 2 && (dsp == DSPMode.CWL || dsp == DSPMode.CWU) ? 2 : 0;
+            // MW0LGE(ai) Resolve the same receive row as Alex on the UI thread.
+            Band antennaBand = console.RX1Band;
+            double frequency = console.VFOAFreq;
+            if (antennaBand < Band.B160M || antennaBand > Band.B2M)
+            {
+                double freq = console.RX1XVTRIndex >= 0 && console.XVTRForm != null ? console.XVTRForm.TranslateFreq(frequency) : frequency;
+                antennaBand = Alex.AntBandFromFreq(freq);
+            }
+            bool changed = System.Threading.Interlocked.Exchange(ref antennaChanged, 0) != 0 || nullAntennaBand != antennaBand;
+            nullAntennaBand = antennaBand;
+
+            // MW0LGE(ai) Cancel a queued Acquire on retune, leave established tracking alone.
+            var tuning = (frequency, rx.RXOsc, dsp, rx.RXFilterLow, rx.RXFilterHigh);
+            bool restart = changed || nullBand != console.RX1Band || nullMode != mode ||
+                nullRate != rate || nullReference != reference || nullModel != model ||
+                (firstFreshFrame > 0 && nullTuning != tuning);
+            nullTuning = tuning;
+            if (restart)
+            {
+                // MW0LGE(ai) A flush does not cancel an outstanding Acquire.
+                if (firstFreshFrame > 0) StopAutoNull();
+                nullRadarScale = 0;
+                if (nullMode < 0)
+                {
+                    WDSP.create_anullEXT(0, 0, 2, reference, rate);
+                    WDSP.SetEXTDIVAutoNull(0, 0);
+                }
+                else
+                {
+                    WDSP.SetEXTANULLRun(0, 0);
+                    WDSP.SetEXTANULLHold(0, 0);
+                    if (nullRate != rate) WDSP.SetEXTANULLSamplerate(0, rate);
+                    if (nullReference != reference) WDSP.SetEXTANULLNr(0, 2, reference);
+                    if (changed || nullBand != console.RX1Band) WDSP.flush_anullEXT(0);
+                }
+                if (mode == 2 && (nullMode != mode || nullModel != model)) WDSP.SetEXTANULLNNRModel(0, model);
+                if (nullMode != mode) WDSP.SetEXTANULLMode(0, mode);
+                nullMode = mode;
+                nullModel = model;
+                nullBand = console.RX1Band;
+                nullRate = rate;
+                nullReference = reference;
+                nullHeld = false;
+                skippedPolls = syncWarningPolls = 0;
+            }
+
+            // WDSP guide 8.7.4. Use stream coordinates and the wider CW estimation window.
+            double shift = -rx.RXOsc;
+            double low = dsp == DSPMode.CWL ? -3000 : dsp == DSPMode.CWU ? 200 : rx.RXFilterLow;
+            double high = dsp == DSPMode.CWL ? -200 : dsp == DSPMode.CWU ? 3000 : rx.RXFilterHigh;
+            WDSP.SetEXTANULLPassband(0, low + shift, high + shift);
+            WDSP.SetEXTANULLShift(0, shift);
+            if (restart) WDSP.SetEXTANULLRun(0, 1);
+
+            UpdateNullStatus(restart);
+        }
+
+        private void UpdateNullStatus(bool restart)
+        {
+            double frames = nullInfo[7], dropped = nullInfo[8], sync = nullInfo[9]; // MW0LGE(ai)
+            WDSP.GetEXTANULLInfo(0, nullInfo);
+            // MW0LGE(ai) WDSP retains its last result when the receive stream pauses.
+            int now = Environment.TickCount;
+            if (restart || nullInfo[7] != frames) lastNullFrameTick = now;
+            if (unchecked((uint)(now - lastNullFrameTick)) >= 4 * nullTimer.Interval)
+            {
+                btnHold.Enabled = btnCopyNull.Enabled = false;
+                lblNullState.Text = firstFreshFrame > 0 ? "Paused - Acquire pending" : "Paused - waiting for samples";
+                UpdateNullDetails(false); // MW0LGE(ai)
+                ShowNullResult(false, "");
+                return;
+            }
+            skippedPolls = !restart && nullInfo[8] > dropped ? skippedPolls + 1 : 0;
+            if (nullInfo[9] > sync) syncWarningPolls = 30;
+            else if (syncWarningPolls > 0) syncWarningPolls--;
+            if (nullInfo[7] < firstFreshFrame) // MW0LGE(ai)
+            {
+                lblNullState.Text = nullMode == 2 ? "Searching" : "Acquiring"; // MW0LGE(ai)
+                UpdateNullDetails(false); // MW0LGE(ai)
+                ShowNullResult(false, "");
+                return;
+            }
+            firstFreshFrame = 0;
+
+            int state = (int)nullInfo[0];
+            bool valid = !restart && (state == 2 || state == 4 || state == 6) && nullInfo[10] > 0 &&
+                !double.IsInfinity(nullInfo[10]) && !double.IsNaN(nullInfo[11]) && !double.IsInfinity(nullInfo[11]); // MW0LGE(ai)
+            btnAcquire.Enabled = nullMode != 0;
+            btnHold.Enabled = valid || nullHeld;
+            btnHold.Text = nullHeld ? "Release" : "Hold";
+            btnCopyNull.Enabled = valid && nullInfo[10] <= (double)udGainMulti.Maximum;
+
+            string status;
+            switch (state)
+            {
+                case 1:
+                    status = nullMode == 0 ? "Starting" : "Acquiring";
+                    if (nullMode == 2)
+                    {
+                        WDSP.GetEXTANULLSearchInfo(0, nullSearch);
+                        status = nullSearch[2] > 0 ? $"Searching  {nullSearch[1]}/{nullSearch[2]}" : "Searching";
+                    }
+                    break;
+                case 2: status = "Nulling"; break;
+                case 3: status = "Low coherence"; break;
+                case 4: status = "Held"; break;
+                case 5: status = nullMode == 2 ? "NNR unavailable" : "Press Acquire with interference only"; break;
+                case 6: status = "Holding during signal"; break;
+                default: status = "Starting"; break;
+            }
+            if (valid && _extDivOutput == 2) status += $"   {nullInfo[4]:+0.0;-0.0;0.0} dB";
+            lblNullState.Text = status;
+
+            string detail = valid ? $"Gain {nullInfo[10]:F3}   Phase {nullInfo[11] * 180 / Math.PI:F1}\u00b0" : "";
+            if (syncWarningPolls > 0) detail = "Check stream alignment";
+            else if (skippedPolls >= 4) detail = nullMode == 2 ? "High CPU. Try Passband." : "High CPU. Skipping frames.";
+            else if (valid && !btnCopyNull.Enabled) detail = "Gain exceeds manual range";
+            ShowNullResult(valid, detail); // MW0LGE(ai)
+            UpdateNullDetails(true); // MW0LGE(ai)
+        }
+
+        private void AcquireNull(object sender, EventArgs e)
+        {
+            UpdateAutoNull(sender, e);
+            if (!btnAcquire.Enabled) return;
+            nullHeld = false;
+            WDSP.SetEXTANULLHold(0, 0);
+            WDSP.SetEXTANULLAcquire(0);
+            // MW0LGE(ai) One frame may already be in flight when WDSP receives Acquire.
+            WDSP.GetEXTANULLInfo(0, nullInfo);
+            firstFreshFrame = nullInfo[7] + 2;
+            btnCopyNull.Enabled = btnHold.Enabled = false;
+            btnHold.Text = "Hold";
+            lblNullState.Text = nullMode == 2 ? "Searching" : "Acquiring";
+            UpdateNullDetails(false); // MW0LGE(ai)
+            ShowNullResult(false, ""); // MW0LGE(ai)
+        }
+
+        private void HoldNull(object sender, EventArgs e)
+        {
+            UpdateAutoNull(sender, e);
+            if (!btnHold.Enabled) return;
+            nullHeld = !nullHeld;
+            WDSP.SetEXTANULLHold(0, nullHeld ? 1 : 0);
+            btnHold.Text = nullHeld ? "Release" : "Hold";
+        }
+
+        private void CopyNull(object sender, EventArgs e)
+        {
+            UpdateAutoNull(sender, e);
+            if (!btnCopyNull.Enabled) return;
+            decimal gain = (decimal)nullInfo[10];
+            if (gain > udGainMulti.Value) udGainMulti.Value = Math.Ceiling(gain);
+            CATDiversityGain = gain;
+            // Undo the reference offset and any legacy antenna spacing used in UpdateDiversity.
+            double phase = NormalizeAngle(nullInfo[11] - (nullReference == 0 ? cross_fire : Math.PI));
+            if (d_lambda != 0)
+            {
+                double spacing = 2 * Math.PI * d_lambda, calibration = (double)udCalib.Value;
+                double offset = spacing * Math.Cos(Math.PI + calibration);
+                double target = NormalizeAngle(phase - offset) + offset;
+                double low = -Math.PI, high = Math.PI;
+                for (int i = 0; i < 32; i++)
+                {
+                    phase = (low + high) / 2;
+                    if (phase + spacing * Math.Cos(phase + calibration) < target) low = phase;
+                    else high = phase;
+                }
+            }
+            DiversityPhase = (decimal)(phase * 180 / Math.PI);
+            comboAutoNull.SelectedIndex = 0;
+        }
+
         #endregion
 
         [Serializable]
@@ -1490,47 +2161,56 @@ namespace Thetis
         {
             Graphics g = e.Graphics;
             int size = Math.Min(picRadar.ClientSize.Width, picRadar.ClientSize.Height);
-            Pen pen = new Pen(lineColor);
-            Pen pen3 = new Pen(Brushes.White);
-            // set a couple of graphics properties to make the
+            if (size < 2) return; // MW0LGE(ai)
             // output image look nice
             g.CompositingQuality = CompositingQuality.HighQuality;
             g.InterpolationMode = InterpolationMode.Bicubic;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAlias;
             // draw the background of the radar
-            g.FillEllipse(new LinearGradientBrush(new Point((int)(size / 2), 0), new Point((int)(size / 2), size - 1), topColor, bottomColor), 0, 0, size - 1, size - 1);
-            // draw the outer ring (0° elevation)
-            g.DrawEllipse(pen, 0, 0, size - 1, size - 1);
-            // draw the inner ring (60° elevation)
+            // MW0LGE(ai) The live radar is redrawn on each auto-null poll.
+            using (var background = new LinearGradientBrush(new Point(size / 2, 0), new Point(size / 2, size - 1), topColor, bottomColor))
+                g.FillEllipse(background, 0, 0, size - 1, size - 1);
+
             int interval = size / 2;
-            // draw the middle ring 
-            g.DrawEllipse(pen, (size - interval) / 2, (size - interval) / 2, interval, interval);
-            // draw the x and y axis lines
-            g.DrawLine(pen, new Point(0, (int)(size / 2)), new Point(size - 1, (int)(size / 2)));
-            g.DrawLine(pen, new Point((int)(size / 2), 0), new Point((int)(size / 2), size - 1));
-
-            Point pp;
-            for (int i = 0; i < _memories.Length; i++)
+            using (var pen = new Pen(lineColor))
             {
-                if (_memories[i].enabled)
-                {
-                    pp = PolarToXY(_memories[i].r, -_memories[i].angle);
-
-                    bool hovered = (i == _hover_memory_index);
-
-                    Brush brush = hovered ? Brushes.LimeGreen : Brushes.Orange;
-                    int rad = hovered ? 6 : 4;
-                    int dia = rad * 2;
-
-                    g.FillEllipse(brush, pp.X - rad, pp.Y - rad, dia, dia);
-                    g.DrawString((i + 1).ToString(), _font, brush, new PointF(pp.X + 2, pp.Y + 2));
-                }
+                g.DrawEllipse(pen, 0, 0, size - 1, size - 1);
+                g.DrawEllipse(pen, (size - interval) / 2, (size - interval) / 2, interval, interval);
+                g.DrawLine(pen, 0, interval, size - 1, interval);
+                g.DrawLine(pen, interval, 0, interval, size - 1);
             }
 
-            pp = getControlHandlePoint(); // MW0LGE_21c
+            Point pp;
+            if (Automatic)
+            {
+                if (!showNullPoint) return;
+                double scale = nullRadarScale; // MW0LGE(ai)
+                if (scale > 1) g.DrawString($"\u00d7{scale}", Font, picRadar.ForeColor == Color.White ? Brushes.White : Brushes.Black, 1, 1);
+                pp = PolarToXY(nullInfo[10] / scale, -nullInfo[11]);
+            }
+            else
+            {
+                for (int i = 0; i < _memories.Length; i++)
+                {
+                    if (_memories[i].enabled)
+                    {
+                        pp = PolarToXY(_memories[i].r, -_memories[i].angle);
+
+                        bool hovered = (i == _hover_memory_index);
+
+                        Brush brush = hovered ? Brushes.LimeGreen : Brushes.Orange;
+                        int rad = hovered ? 6 : 4;
+                        int dia = rad * 2;
+
+                        g.FillEllipse(brush, pp.X - rad, pp.Y - rad, dia, dia);
+                        g.DrawString((i + 1).ToString(), _font, brush, new PointF(pp.X + 2, pp.Y + 2));
+                    }
+                }
+                pp = getControlHandlePoint(); // MW0LGE_21c
+            }
             g.FillEllipse(Brushes.White, pp.X - 4, pp.Y - 4, 8, 8);
-            g.DrawLine(pen3, new Point((int)(size / 2), (int)(size / 2)), new Point(pp.X, pp.Y));
+            g.DrawLine(Pens.White, interval, interval, pp.X, pp.Y);
 
             //code store
             //int i;
@@ -1635,7 +2315,7 @@ namespace Thetis
 
         private void picRadar_MouseMove(object sender, System.Windows.Forms.MouseEventArgs e)
         {
-            if (_initalising) return;
+            if (_initalising || Automatic) return; // MW0LGE(ai)
             // if(!mouse_down) return;
 
             if (!mouse_down && e.Button == MouseButtons.None)
@@ -1729,7 +2409,7 @@ namespace Thetis
 
         private void picRadar_MouseDown(object sender, System.Windows.Forms.MouseEventArgs e)
         {
-            if (_initalising) return;
+            if (_initalising || Automatic) return; // MW0LGE(ai)
 
             updateHoverMemory(e.Location);
 
@@ -1756,7 +2436,7 @@ namespace Thetis
 
         private void picRadar_MouseUp(object sender, System.Windows.Forms.MouseEventArgs e)
         {
-            if (_initalising) return;
+            if (_initalising || Automatic) return; // MW0LGE(ai)
 
             updateHoverMemory(e.Location);
 
@@ -1913,6 +2593,9 @@ namespace Thetis
             txtMemoryDataHidden.Text = SerializeObjectToString<memorySettings[]>(_memories);
 
             Common.SaveForm(this, "DiversityForm");
+            if (!chkShowRadar.Checked && !expandedSize.IsEmpty) // MW0LGE(ai)
+                DB.SaveVars("DiversityForm", new System.Collections.Generic.List<string>
+                    { $"RadarWidth/{expandedSize.Width}", $"RadarHeight/{expandedSize.Height}" });
         }
 
         private void btnShiftUp45_Click(object sender, EventArgs e) //shifts -45 degrees wrt the compass angle
@@ -2006,6 +2689,7 @@ namespace Thetis
             if (_initalising) return;
             if (radioButtonMerc1.Checked)
             {
+                referenceSource.SelectedIndex = 0; // MW0LGE(ai)
                 udR1.Visible = false;
                 udR2.Visible = true;
                 updateR2 = false;
@@ -2020,9 +2704,10 @@ namespace Thetis
                 // Audio.RefMerc = 1;
                 //p = PolarToXY((double)udR.Value, -(double)ConvertAngle0ToAngle((double)udAngle0.Value));
                 UpdateDiversity();
+                if (nullMode >= 0) UpdateAutoNull(this, e); // MW0LGE(ai)
                 //btnShift180.PerformClick();
             }
-            console.DiversityRXRef = radioButtonMerc1.Checked;
+            if (!restoringBand) console.DiversityRXRef = radioButtonMerc1.Checked; // MW0LGE(ai)
         }
 
         private void radioButtonMerc2_CheckedChanged(object sender, EventArgs e)
@@ -2030,6 +2715,7 @@ namespace Thetis
             if (_initalising) return;
             if (radioButtonMerc2.Checked)
             {
+                referenceSource.SelectedIndex = 1; // MW0LGE(ai)
                 udR1.Visible = true;
                 udR2.Visible = false;
                 updateR1 = false;
@@ -2042,6 +2728,7 @@ namespace Thetis
                 // Audio.RefMerc = 2;
                 //p = PolarToXY((double)udR.Value, -(double)ConvertAngle0ToAngle((double)udAngle0.Value));
                 UpdateDiversity();
+                if (nullMode >= 0) UpdateAutoNull(this, e); // MW0LGE(ai)
             }
         }
 
@@ -2083,7 +2770,7 @@ namespace Thetis
             udR.Value = (decimal)Math.Round(udR2.Value / (decimal)m_dGainMulti, 3); //MW0LGE_21c;
             UpdateDiversity();
 
-            if (updateR2)
+            if (updateR2 && !restoringBand) // MW0LGE(ai)
             {
                 switch (console.RX1Band)
                 {
@@ -2153,7 +2840,7 @@ namespace Thetis
             udR.Value = (decimal)Math.Round(udR1.Value / (decimal)m_dGainMulti, 3); //MW0LGE_21c
             UpdateDiversity();
 
-            if (updateR1)
+            if (updateR1 && !restoringBand) // MW0LGE(ai)
             {
                 switch (console.RX1Band)
                 {
@@ -2247,6 +2934,26 @@ namespace Thetis
                     return 1;
                 else
                     return 2;
+            }
+        }
+
+        // MW0LGE(ai) Restore both gains without clipping or writing back to the band.
+        internal void RestoreBand(decimal gain1, decimal gain2, decimal phase)
+        {
+            restoringBand = true;
+            try
+            {
+                decimal gain = Math.Max(gain1, gain2);
+                if (gain > udGainMulti.Value)
+                    udGainMulti.Value = Math.Min(udGainMulti.Maximum, Math.Ceiling(gain));
+                DiversityRXRef = console.DiversityRXRef;
+                DiversityGain = gain1;
+                DiversityR2Gain = gain2;
+                DiversityPhase = phase;
+            }
+            finally
+            {
+                restoringBand = false;
             }
         }
 
@@ -2475,6 +3182,7 @@ namespace Thetis
                 //angle = (double)udAngle.Value;
             }
             UpdateDiversity();
+            if (restoringBand) return; // MW0LGE(ai)
 
             switch (console.RX1Band)
             {
@@ -2540,6 +3248,7 @@ namespace Thetis
                 _extDivOutput = 0;
                 //JanusAudio.SetMercSource(1);
                 WDSP.SetEXTDIVOutput(0, 0);
+                SyncOutput(); // MW0LGE(ai)
 
                 if (!console.IsSetupFormNull) console.SetupForm.UpdateDDCTab(); //[2.10.3.0]MW0LGE
             }
@@ -2554,6 +3263,7 @@ namespace Thetis
                 _extDivOutput = 1;
                 //JanusAudio.SetMercSource(2);
                 WDSP.SetEXTDIVOutput(0, 1);
+                SyncOutput(); // MW0LGE(ai)
 
                 if (!console.IsSetupFormNull) console.SetupForm.UpdateDDCTab(); //[2.10.3.0]MW0LGE
             }
@@ -2568,6 +3278,7 @@ namespace Thetis
                 _extDivOutput = 2;
                 //JanusAudio.SetMercSource(3);
                 WDSP.SetEXTDIVOutput(0, 2);
+                SyncOutput(); // MW0LGE(ai)
 
                 if (!console.IsSetupFormNull) console.SetupForm.UpdateDDCTab(); //[2.10.3.0]MW0LGE
             }
@@ -2576,7 +3287,9 @@ namespace Thetis
         private void chkEnableDiversity_CheckedChanged(object sender, EventArgs e)
         {
             if (_initalising) return;
+            if (!chkEnableDiversity.Checked) StopAutoNull(); // MW0LGE(ai)
             console.Diversity2 = chkEnableDiversity.Checked;
+            UpdateAutoNull(this, e); // MW0LGE(ai)
             if (chkEnableDiversity.Checked)
             {
                 chkEnableDiversity.BackColor = Color.LimeGreen;
@@ -2620,21 +3333,19 @@ namespace Thetis
         // check if we want portrait or landscape format. If landscape change form size and panel positions
         private void DiversityForm_Load(object sender, EventArgs e)
         {
-            if (!console.IsSetupFormNull)
+            // MW0LGE(ai) Respect saved wide sizes and allow Andromeda to start in landscape.
+            if (chkShowRadar.Checked && !Landscape && !console.IsSetupFormNull && console.SetupForm.AndromedaDiversityFormLandscape)
             {
-                if (console.SetupForm.AndromedaDiversityFormLandscape)
-                {
-                    picRadar.Anchor = (AnchorStyles.None);
-                    picRadar.Size = new Size(226, 226);
-                    this.Size = new Size(750, 280);
-                    picRadar.Location = new Point(470, 1);
-                }
+                MinimumSize = Size.Empty;
+                Size = SizeFromClientSize(DefaultRadarSize());
             }
+            LayoutDiversity();
+            Common.ForceFormOnScreen(this);
         }
 
         private void DiversityForm_Resize(object sender, EventArgs e)
         {
-            picRadar.Invalidate();
+            if (!_initalising) LayoutDiversity(); // MW0LGE(ai)
         }
 
         private void udGainMulti_ValueChanged(object sender, EventArgs e)

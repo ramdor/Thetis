@@ -51,6 +51,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Runtime.CompilerServices;
 
+// MW0LGE(ai) WDSP 2.2.0
 namespace Thetis
 {
 
@@ -85,10 +86,23 @@ namespace Thetis
         public static extern void SetCMDefaultRates(int* xcm_inrates, int aud_outrate, int* rcvr_ch_outrates, int* xmtr_ch_outrates);
 
         [DllImport("ChannelMaster.dll", EntryPoint = "SetXcmInrate", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetXcmInrate(int in_id, int rate);
+        private static extern int SetXcmInrateNative(int in_id, int rate);
+
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int CMChannelStatus(); // MW0LGE(ai) Includes failed channel recovery.
+
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int CMGetExchangeErrors(int channel, out int last);
+
+        public static void SetXcmInrate(int in_id, int rate)
+        {
+            int result = SetXcmInrateNative(in_id, rate);
+            if (result < 0)
+                throw new InvalidOperationException($"WDSP input {in_id} rejected {rate} Hz ({result})");
+        }
 
         [DllImport("ChannelMaster.dll", EntryPoint = "SetXmtrChannelOutrate", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetXmtrChannelOutrate(int xmtr_id, int rate, bool state);
+        public static extern int SetXmtrChannelOutrate(int xmtr_id, int rate, bool state);
 
         [DllImport("ChannelMaster.dll", EntryPoint = "getbuffsize", CallingConvention = CallingConvention.Cdecl)]
         public static extern int GetBuffSize (int rate);
@@ -514,6 +528,12 @@ namespace Thetis
 
             // create receivers, transmitters, specials, and buffers
             cmaster.CreateRadio();
+            int result = CMChannelStatus();
+            if (result < 0)
+            {
+                DestroyRadio();
+                throw new InvalidOperationException($"WDSP channel or analyzer creation failed ({result})");
+            }
 
             // get transmitter identifiers
             int txinid = cmaster.inid(1, 0);        // stream id

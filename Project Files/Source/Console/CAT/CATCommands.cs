@@ -36,6 +36,7 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
 
+// MW0LGE(ai) WDSP 2.2.0
 namespace Thetis
 {
 	/// <summary>
@@ -4979,7 +4980,7 @@ namespace Thetis
         }
 
         // Sets or reads the RX1 Noise Reduction status
-		// returns 0 for off, 1,2,3,4 depending on NR in use
+		// returns 0 for off, 1,2,3 depending on NR in use
         public string ZZNE(string s)
         {
             int sx = 0;
@@ -4987,7 +4988,7 @@ namespace Thetis
             if (s != "")
                 sx = Convert.ToInt32(s);
 
-            if (s.Length == parser.nSet && (s == "0" || s == "1" || s == "2" || s == "3" || s == "4"))
+            if (s.Length == parser.nSet && (s == "0" || s == "1" || s == "2" || s == "3"))
             {
                 console.SelectNR(1, true, sx);
 
@@ -5003,7 +5004,7 @@ namespace Thetis
             }
         }
         // Sets or reads the RX2 Noise Reduction status
-        // returns 0 for off, 1,2,3,4 depending on NR in use
+        // returns 0 for off, 1,2,3 depending on NR in use
         public string ZZNF(string s)
         {
             int sx = 0;
@@ -5011,7 +5012,7 @@ namespace Thetis
             if (s != "")
                 sx = Convert.ToInt32(s);
 
-            if (s.Length == parser.nSet && (s == "0" || s == "1" || s == "2" || s == "3" || s == "4"))
+            if (s.Length == parser.nSet && (s == "0" || s == "1" || s == "2" || s == "3"))
             {
                 console.SelectNR(2, true, sx);
 
@@ -5020,131 +5021,6 @@ namespace Thetis
             else if (s.Length == parser.nGet)
             {
                 return console.GetSelectedNR(2).ToString();
-            }
-            else
-            {
-                return parser.Error1;
-            }
-        }
-
-		// Sets the RX1 NR4 reduction amount, supplied as int from 0 to 100, then converted to 0-20dB
-        public string ZZNG(string s)
-        {
-            int val = 0;
-
-            if (s.Length == parser.nSet)
-            {
-				if (!console.IsSetupFormNull)
-				{
-                    val = Convert.ToInt32(s);
-					if (val < 0) val = 0;
-					if (val > 100) val = 100;
-					float dB = (20f / 100f) * val;
-
-                    if (console.SetupForm.InvokeRequired)
-                    {
-                        console.SetupForm.Invoke(
-                            new MethodInvoker(delegate
-                            {
-                                console.SetupForm.NR4RedcutionAmmountRX1 = dB;
-                            })
-                        );
-                    }
-                    else
-                    {
-                        console.SetupForm.NR4RedcutionAmmountRX1 = dB;
-                    }
-                }
-                return "";
-            }
-            else if (s.Length == parser.nGet)
-            {
-				if (!console.IsSetupFormNull)
-				{
-					int perc;
-					float dB = 0;
-					if (console.SetupForm.InvokeRequired)
-					{
-						console.SetupForm.Invoke(
-							new MethodInvoker(delegate
-							{
-								dB = console.SetupForm.NR4RedcutionAmmountRX1;
-							})
-						);
-					}
-					else
-					{
-						dB = console.SetupForm.NR4RedcutionAmmountRX1;
-					}
-					perc = (int)((dB / 20f) * 100f);
-					return AddLeadingZeros(perc);
-				}
-				else
-				{
-                    return AddLeadingZeros(0);
-                }
-            }
-            else
-            {
-                return parser.Error1;
-            }
-        }
-        // Sets the RX1 NR4 reduction amount, supplied as int from 0 to 100, then converted to 0-20dB
-        public string ZZNH(string s)
-        {
-            int val = 0;
-
-            if (s.Length == parser.nSet)
-            {
-                if (!console.IsSetupFormNull)
-                {
-                    val = Convert.ToInt32(s);
-                    if (val < 0) val = 0;
-                    if (val > 100) val = 100;
-                    float dB = (20f / 100f) * val;
-
-                    if (console.SetupForm.InvokeRequired)
-                    {
-                        console.SetupForm.Invoke(
-                            new MethodInvoker(delegate
-                            {
-                                console.SetupForm.NR4RedcutionAmmountRX2 = dB;
-                            })
-                        );
-                    }
-                    else
-                    {
-                        console.SetupForm.NR4RedcutionAmmountRX2 = dB;
-                    }
-                }
-                return "";
-            }
-            else if (s.Length == parser.nGet)
-            {
-                if (!console.IsSetupFormNull)
-                {
-                    int perc;
-                    float dB = 0;
-                    if (console.SetupForm.InvokeRequired)
-                    {
-                        console.SetupForm.Invoke(
-                            new MethodInvoker(delegate
-                            {
-                                dB = console.SetupForm.NR4RedcutionAmmountRX2;
-                            })
-                        );
-                    }
-                    else
-                    {
-                        dB = console.SetupForm.NR4RedcutionAmmountRX2;
-                    }
-                    perc = (int)((dB / 20f) * 100f);
-                    return AddLeadingZeros(perc);
-                }
-                else
-                {
-                    return AddLeadingZeros(0);
-                }
             }
             else
             {

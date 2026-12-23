@@ -515,13 +515,7 @@ namespace Thetis
         public void initAnalyzer()
         {
             //no spur elimination => only one spur_elim_fft and it's spectrum is not flipped
-            int[] flip = { 0 };
-            GCHandle handle = GCHandle.Alloc(flip, GCHandleType.Pinned);
-            IntPtr h_flip = handle.AddrOfPinnedObject();
-            //PinnedObject<FlipStruct> h_flip = new PinnedObject<FlipStruct>();
-            //FlipStruct fs = new FlipStruct();
-            //fs.flip = new int[] { 0 };
-            //h_flip.ManangedObject = fs;
+            int[] h_flip = { 0 }; // MW0LGE(ai) Pin only for SetAnalyzer.
 
             _low_freq = 0;
             _high_freq = 0;
@@ -759,13 +753,7 @@ namespace Thetis
             //fft_size is the current FFT size
 
             //no spur elimination => only one spur_elim_fft and it's spectrum is not flipped
-            int[] flip = { 0 };
-            GCHandle handle = GCHandle.Alloc(flip, GCHandleType.Pinned);
-            IntPtr h_flip = handle.AddrOfPinnedObject();
-            //PinnedObject<FlipStruct> h_flip = new PinnedObject<FlipStruct>();
-            //FlipStruct fs = new FlipStruct();
-            //fs.flip = new int[] { 0 };
-            //h_flip.ManangedObject = fs;
+            int[] h_flip = { 0 }; // MW0LGE(ai) Pin only for SetAnalyzer.
  
            // const int extra = 1000;
             //if we allow a little extra spectrum to be displayed on each side of
@@ -825,13 +813,63 @@ namespace Thetis
     unsafe class SpecHPSDRDLL
     {
         #region DLL Method Declarations
+        // MW0LGE(ai) A rejected configuration can leave an older, wider pixel buffer in WDSP.
+        private sealed class AnalyzerState
+        {
+            internal bool Configured;
+            internal bool Retuned;
+            internal int TuneTime;
+            internal int WaterfallAverageMode; // MW0LGE(ai)
+            internal double Centre = double.NaN;
+        }
+        private static readonly AnalyzerState[] analyzers =
+            Array.ConvertAll(new int[72], _ => new AnalyzerState());
+
+        // MW0LGE(ai) ChannelMaster reserves 40..71 for the MiniSpec and TCI analyzers.
         [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetAnalyzer(
+        private static extern void SetDisplayFrameDemand(int disp, int demand);
+
+        private const int firstAuxiliary = 40;
+        private static volatile bool demandAuxiliary;
+        internal static void SetAuxiliaryFrameDemand(bool enabled)
+        {
+            demandAuxiliary = enabled;
+            for (int disp = firstAuxiliary; disp < analyzers.Length; disp++)
+            {
+                var state = analyzers[disp];
+                lock (state)
+                    if (state.Configured) SetDisplayFrameDemand(disp, enabled ? 1 : 0);
+            }
+        }
+
+        public static int SetAnalyzer(int disp, int outputs, int fftCount, int type, int[] flip,
+            int size, int block, int window, double pi, int overlap, int clip, double low, double high,
+            int pixels, int stitch, int calibration, double min, double max, int maxW)
+        {
+            if ((uint)disp >= analyzers.Length) return -1;
+            var state = analyzers[disp];
+            int result;
+            lock (state)
+            {
+                state.Configured = false;
+                result = flip == null || fftCount > flip.Length ? -1 :
+                    SetAnalyzerNative(disp, outputs, fftCount, type, flip, size, block, window, pi,
+                        overlap, clip, low, high, pixels, stitch, calibration, min, max, maxW);
+                state.Configured = result == 0;
+                if (state.Configured && disp >= firstAuxiliary) // MW0LGE(ai)
+                    SetDisplayFrameDemand(disp, demandAuxiliary ? 1 : 0);
+            }
+            if (result != 0) Audio.console?.DspWarning($"WDSP analyzer {disp} rejected its configuration ({result}).", false);
+            return result;
+        }
+
+        [DllImport("WDSP.dll", EntryPoint = "SetAnalyzer", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int SetAnalyzerNative(
                     int disp,           // display identifier
                     int n_pixout,       // number of pixel outputs per display
                     int n_fft,			// number of LO frequencies = number of ffts used in elimination
                     int typ,			// 0 for real input data (I only); 1 for complex input data (I & Q)
-                    IntPtr flp,			// vector with one elt for each LO frequency, 1 if high-side LO, 0 otherwise 
+                    [In] int[] flp,			// vector with one elt for each LO frequency, 1 if high-side LO, 0 otherwise
                     int sz,				// size of the fft, i.e., number of input samples
                     int bf_sz,			// number of samples transferred for each OpenBuffer()/CloseBuffer()
                     int win_type,		// integer specifying which window function to use
@@ -858,25 +896,81 @@ namespace Thetis
         [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern void DestroyAnalyzer(int disp);
 
-        [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetPixelRef(int disp, double pixel_ref);
+        // MW0LGE(ai) WDSP 2.2.0
+        public static void SetPixelRef(int disp, double centre)
+        {
+            if ((uint)disp > 1) return;
+            var state = analyzers[disp];
+            lock (state)
+            {
+                state.Centre = centre;
+                state.TuneTime = Environment.TickCount;
+                state.Retuned = !Display.AllowWaterfallSmear;
+                if (!state.Retuned) return;
+                if (disp == 0) Display.WaterfallDataReady = false;
+                else Display.WaterfallDataReadyBottom = false;
+            }
+        }
+
+        internal static bool PublishWaterfall(int rx, double centre, bool ready)
+        {
+            var state = analyzers[rx - 1];
+            lock (state)
+            {
+                // A NaN reference is a TX row. Retunes apply to RX rows only.
+                if (ready && !double.IsNaN(centre) && !Display.AllowWaterfallSmear &&
+                    (state.Retuned || state.Centre != centre)) ready = false;
+                if (ready) Display.SetPendingWaterfallPixelRef(rx, centre);
+                if (rx == 1) Display.WaterfallDataReady = ready;
+                else Display.WaterfallDataReadyBottom = ready;
+                return ready;
+            }
+        }
 
         [DllImport("WDSP.dll", EntryPoint = "GetPixels", CallingConvention = CallingConvention.Cdecl)]
-        private static extern void GetPixelsNative(int disp, int pixout, float* pix, ref int flag, out double pixel_ref);
+        private static extern void GetPixelsNative(int disp, int pixout, float* pix, ref int flag);
 
         public static void GetPixels(int disp, int pixout, float* pix, ref int flag)
         {
-            double pixel_ref;
-            GetPixelsNative(disp, pixout, pix, ref flag, out pixel_ref);
+            GetPixels(disp, pixout, pix, ref flag, out _);
         }
 
         public static void GetPixels(int disp, int pixout, float* pix, ref int flag, out double pixel_ref)
         {
-            GetPixelsNative(disp, pixout, pix, ref flag, out pixel_ref);
+            flag = 0;
+            pixel_ref = double.NaN;
+            if ((uint)disp >= analyzers.Length) return;
+            var state = analyzers[disp];
+            lock (state)
+            {
+                if (!state.Configured) return;
+                GetPixelsNative(disp, pixout, pix, ref flag);
+                if (pixout == 1 && disp < 2)
+                {
+                    if (state.Retuned && !Display.AllowWaterfallSmear)
+                    {
+                        // MW0LGE(ai) Drain unsettled rows. ResetPixelBuffers also stops the live panadapter.
+                        flag = 0;
+                        float fillTime = disp == 0 ? Display.RX1FFTFillTime : Display.RX2FFTFillTime;
+                        if (unchecked((uint)(Environment.TickCount - state.TuneTime)) < 50 + fillTime) return;
+
+                        // Clear only waterfall averaging/peak history once the FFT contains the new frequency.
+                        if (state.WaterfallAverageMode != 0)
+                        {
+                            SetDisplayAverageModeNative(disp, 1, 0);
+                            SetDisplayAverageModeNative(disp, 1, state.WaterfallAverageMode);
+                        }
+                        state.Retuned = false;
+                        return;
+                    }
+                    state.Retuned = false;
+                    pixel_ref = state.Centre;
+                }
+            }
         }
 
         [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void Spectrum(int disp, int ss, int LO, float* pI, float* pQ);
+        public static extern void Spectrum(int disp, int ss, int LO, double* pI, double* pQ);
 
         [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetCalibration(int disp, int set, int points, IntPtr cal);
@@ -890,8 +984,25 @@ namespace Thetis
         [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetDisplayDetectorMode (int disp, int pixout, int mode);
 
-        [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void SetDisplayAverageMode (int disp, int pixout, int mode);
+        // MW0LGE(ai) Keep the active waterfall mode in sync with retunes.
+        public static void SetDisplayAverageMode(int disp, int pixout, int mode)
+        {
+            if (pixout != 1 || (uint)disp > 1)
+            {
+                SetDisplayAverageModeNative(disp, pixout, mode);
+                return;
+            }
+
+            var state = analyzers[disp];
+            lock (state)
+            {
+                SetDisplayAverageModeNative(disp, pixout, mode);
+                state.WaterfallAverageMode = mode;
+            }
+        }
+
+        [DllImport("WDSP.dll", EntryPoint = "SetDisplayAverageMode", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void SetDisplayAverageModeNative(int disp, int pixout, int mode);
 
         [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetDisplayNumAverage (int disp, int pixout, int num);
@@ -925,8 +1036,6 @@ namespace Thetis
         [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern void destroy_nobEXT(int id);
 
-        [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void xnobEXTF(int id, float* I, float* Q);
 
         [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetEXTNOBBuffsize(int id, int size);
@@ -968,8 +1077,6 @@ namespace Thetis
         [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern void destroy_anbEXT(int id);
 
-        [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
-        public static extern void xanbEXTF(int id, float* I, float* Q);
 
         [DllImport("WDSP.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern void SetEXTANBBuffsize(int id, int size);

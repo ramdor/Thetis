@@ -39,6 +39,7 @@
 // Richard Samphire can be reached by email at :  mw0lge@grange-lane.co.uk                    //
 //============================================================================================//
 
+// MW0LGE(ai) WDSP 2.2.0
 namespace Thetis
 {
     using System;
@@ -171,14 +172,19 @@ namespace Thetis
         private double[] _tempRX_G;
         private double[] _tempRX_Q;
         private int _tempRX_BandCount;
+        private double _tempRX_Preamp;
+        private bool _tempRX_Weighted;
 
         private bool _pendingTX_Update = false;
         private double[] _tempTX_F;
         private double[] _tempTX_G;
         private double[] _tempTX_Q;
         private int _tempTX_BandCount;
+        private double _tempTX_Preamp;
+        private bool _tempTX_Weighted;
         private CheckBoxTS chkLogScale;
         private bool _paraeq_show_rx;
+        private CheckBoxTS chkHoldRXEnds, chkHoldTXEnds; // MW0LGE(ai)
         #endregion
 
         #region Constructor and Destructor
@@ -188,6 +194,7 @@ namespace Thetis
             _initalising = true;
             InitializeComponent();
             console = c;
+            InitEQToolTips(); // MW0LGE(ai)
 
             _paraeq_show_rx = true;
             _state = new ParaEQState(this);
@@ -200,6 +207,7 @@ namespace Thetis
             this.Size = _legacyEQ_base_form_size;
 
             Common.RestoreForm(this, "EQForm", false);
+            chkHoldRXEnds.Checked = chkHoldTXEnds.Checked = false; // MW0LGE(ai) Loaded from the profile.
             Common.ForceFormOnScreen(this); //MW0LGE [2.9.0.7]                                                       
 
             _initalising = false;
@@ -233,6 +241,11 @@ namespace Thetis
         {
             if (disposing)
             {
+                lock (_dspLock)
+                {
+                    _dspUpdateTimer?.Dispose();
+                    _pendingRX_Update = _pendingTX_Update = false;
+                }
                 if (components != null)
                 {
                     components.Dispose();
@@ -551,7 +564,7 @@ namespace Thetis
             this.chkUseQFactors.Name = "chkUseQFactors";
             this.chkUseQFactors.Size = new System.Drawing.Size(94, 17);
             this.chkUseQFactors.TabIndex = 9;
-            this.chkUseQFactors.Text = "Use Q Factors";
+            this.chkUseQFactors.Text = "NURBS (W)";
             this.chkUseQFactors.UseVisualStyleBackColor = true;
             this.chkUseQFactors.CheckedChanged += new System.EventHandler(this.chkUseQFactors_CheckedChanged);
             // 
@@ -829,7 +842,7 @@ namespace Thetis
             this.labelTS6.Name = "labelTS6";
             this.labelTS6.Size = new System.Drawing.Size(15, 13);
             this.labelTS6.TabIndex = 161;
-            this.labelTS6.Text = "Q";
+            this.labelTS6.Text = "W";
             // 
             // nudParaEQ_q
             // 
@@ -995,6 +1008,11 @@ namespace Thetis
             this.chkLegacyEQ.Text = "Legacy EQ";
             this.chkLegacyEQ.UseVisualStyleBackColor = true;
             this.chkLegacyEQ.CheckedChanged += new System.EventHandler(this.chkLegacyEQ_CheckedChanged);
+            // MW0LGE(ai)
+            chkHoldRXEnds = new CheckBoxTS { Name = "chkHoldRXEnds", AutoSize = true, Location = new Point(104, 12), Text = "Hold RX end gains" };
+            chkHoldTXEnds = new CheckBoxTS { Name = "chkHoldTXEnds", AutoSize = true, Location = new Point(248, 12), Text = "Hold TX end gains" };
+            chkHoldRXEnds.CheckedChanged += HoldEndsChanged;
+            chkHoldTXEnds.CheckedChanged += HoldEndsChanged;
             // 
             // pnlLegacyEQ
             // 
@@ -1988,6 +2006,8 @@ namespace Thetis
             this.Controls.Add(this.pnlParaEQ2);
             this.Controls.Add(this.pnlParaEQ);
             this.Controls.Add(this.chkLegacyEQ);
+            this.Controls.Add(chkHoldRXEnds); // MW0LGE(ai)
+            this.Controls.Add(chkHoldTXEnds);
             this.Controls.Add(this.pnlLegacyEQ);
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.MinimumSize = new System.Drawing.Size(572, 572);
@@ -2056,6 +2076,8 @@ namespace Thetis
         public void HighlightTXProfileSaveItems(bool bHighlight)
         {
             Common.HightlightControl(chkLegacyEQ, bHighlight);
+            Common.HightlightControl(chkHoldRXEnds, bHighlight); // MW0LGE(ai)
+            Common.HightlightControl(chkHoldTXEnds, bHighlight);
 
             Common.HightlightControl(chkTXEQEnabled, bHighlight);
 
@@ -2404,12 +2426,64 @@ namespace Thetis
             setDBtip(sender);
         }
 
+        // MW0LGE(ai) Help for the slider and curve editors.
+        private void InitEQToolTips()
+        {
+            if (console != null && !console.IsSetupFormNull) toolTip1.Active = console.SetupForm.ToolTip.Active;
+            void Tip(string text, params Control[] controls)
+            {
+                foreach (Control control in controls) toolTip1.SetToolTip(control, text);
+            }
+
+            Tip("Tick for the original sliders. Untick to edit the RX and TX curves with the mouse.", chkLegacyEQ);
+            // MW0LGE(ai)
+            Tip("Keep the first and last EQ gains beyond the end frequencies on both receivers. Untick to cut those frequencies off.", chkHoldRXEnds);
+            Tip("Keep the first and last EQ gains beyond the end frequencies on transmit. Untick to cut those frequencies off. The TX filter still applies.", chkHoldTXEnds);
+            Tip("Adjust the sound you hear on both receivers.", grpRXEQ);
+            Tip("Adjust the sound of your transmitted voice.", grpTXEQ);
+            Tip("Use three broad controls for bass, midrange and treble on receive.", rad3Band);
+            Tip("Use ten fixed frequencies for finer control of the received sound.", rad10Band);
+            Tip("Apply the receive EQ. Untick to listen without it and keep your settings.", chkRXEQEnabled);
+            Tip("Apply the transmit EQ to your microphone audio. Untick to bypass it.", chkTXEQEnabled);
+            Tip("Set the receive sliders and preamp to 0 dB. The transmit EQ stays as it is.", btnRXEQReset);
+            Tip("Preview of the receive EQ from bass on the left to treble on the right.", picRXEQ);
+            Tip("Set the overall receive level before adjusting individual bands.", lblRXEQPreamp);
+            Tip("Set the overall transmit level before adjusting individual bands.", lblTXEQPreamp);
+            Tip("Above 0 dB boosts a band. Below 0 dB reduces it.", lblRXEQ15db, lblRXEQ15db2, lblRXEQ0dB, lblRXEQ0dB2,
+                lblRXEQminus12db, lblRXEQminus12db2, lblTXEQ15db, lblTXEQ15db2, lblTXEQ0dB, lblTXEQ0dB2, lblTXEQminus12db, lblTXEQminus12db2);
+            Tip("Set the frequency in Hz for the transmit slider below.", lblCFCFreq, udTXEQ0, udTXEQ1, udTXEQ2, udTXEQ3,
+                udTXEQ4, udTXEQ5, udTXEQ6, udTXEQ7, udTXEQ8, udTXEQ9);
+            foreach (Control control in grpRXEQ.Controls) setDBtip(control);
+            foreach (Control control in grpTXEQ.Controls) setDBtip(control);
+
+            Tip("Edit the sound you hear on both receivers.", radParaEQ_RX);
+            Tip("Edit the sound of your transmitted voice.", radParaEQ_TX);
+            Tip("Turn the selected EQ on or off without losing its curve.", chkParaEQ_enabled);
+            Tip("Select a point by number, counting from the left, or click a dot on the curve.", nudParaEQ_selected_band, labelTS3);
+            Tip("Move the selected point to this frequency in Hz. Use Low and High for the end points.", nudParaEQ_f, labelTS7, labelTS8);
+            Tip("Raise or lower the sound at the selected frequency. 0 dB leaves the level unchanged.", nudParaEQ_gain, labelTS4, labelTS5);
+            Tip("With NURBS on, a larger weight pulls the curve closer to this point.", nudParaEQ_q, labelTS6);
+            Tip("Raise or lower the whole EQ curve. Reduce this if boosted bands make the audio too loud.", nudParaEQ_preamp, labelTS9, labelTS10);
+            Tip("Flatten this EQ and reset its preamp and weights.\r\nThe points will be evenly spaced between Low and High.", btnParaEQReset);
+            Tip("Choose the number of points. Changing it resets the selected EQ curve and preamp.", radParaEQ_5, radParaEQ_10, radParaEQ_18);
+            Tip("Set the lowest frequency in Hz. The other points move to fit the new range.", udParaEQ_low, labelTS1);
+            Tip("Set the highest frequency in Hz. The other points move to fit the new range.", udParaEQ_high, labelTS2);
+            Tip("Give low frequencies more space on the graph without changing the sound.", chkLogScale);
+            Tip("Draw a smooth curve using the weight (W) of each point. Untick for straight lines between points.", chkUseQFactors);
+            Tip("Apply changes while dragging. Untick to apply on release if the controls feel slow.", chkPanaEQ_live);
+            Tip("Large DSP buffers can slow down live updates. Untick Live Update to apply changes on release.", pbParaEQ_live_warning);
+            Tip("Drag a dot up or down for gain, sideways for frequency. Drag the triangle for preamp.\r\n" +
+                "Use the wheel for gain or Ctrl+wheel for frequency.\r\n" +
+                "With NURBS on, use the wheel for weight and Shift+wheel for gain.", ucParametricEq1);
+        }
+
         private void setDBtip(object sender)
         {
             if (sender.GetType() != typeof(TrackBarTS)) return;
             TrackBarTS tb = (TrackBarTS)sender;
 
             int db;
+            LabelTS label = null; // MW0LGE(ai) Keep the band description with the live dB reading.
 
             switch (tb.Name)
             {
@@ -2419,33 +2493,43 @@ namespace Thetis
                     break;
                 case "tbRXEQ1":
                     db = tbRXEQ1.Value;
+                    label = lblRXEQ1;
                     break;
                 case "tbRXEQ2":
                     db = tbRXEQ2.Value;
+                    label = lblRXEQ2;
                     break;
                 case "tbRXEQ3":
                     db = tbRXEQ3.Value;
+                    label = lblRXEQ3;
                     break;
                 case "tbRXEQ4":
                     db = tbRXEQ4.Value;
+                    label = lblRXEQ4;
                     break;
                 case "tbRXEQ5":
                     db = tbRXEQ5.Value;
+                    label = lblRXEQ5;
                     break;
                 case "tbRXEQ6":
                     db = tbRXEQ6.Value;
+                    label = lblRXEQ6;
                     break;
                 case "tbRXEQ7":
                     db = tbRXEQ7.Value;
+                    label = lblRXEQ7;
                     break;
                 case "tbRXEQ8":
                     db = tbRXEQ8.Value;
+                    label = lblRXEQ8;
                     break;
                 case "tbRXEQ9":
                     db = tbRXEQ9.Value;
+                    label = lblRXEQ9;
                     break;
                 case "tbRXEQ10":
                     db = tbRXEQ10.Value;
+                    label = lblRXEQ10;
                     break;
                 //TX
                 case "tbTXEQPre":
@@ -2485,7 +2569,21 @@ namespace Thetis
                 default:
                     return;
             }
-            toolTip1.SetToolTip(tb, db.ToString() + " dB");
+            string help;
+            if (tb == tbRXEQPreamp) help = "Raise or lower all receive bands together.";
+            else if (tb == tbTXEQPre) help = "Raise or lower all transmit bands together.";
+            else if (label == null) help = "Boost or reduce transmit audio at the frequency shown above.";
+            else
+            {
+                string band = label.Text;
+                if (band == "Low") band = "bass (0-400 Hz)";
+                else if (band == "Mid") band = "midrange (400-1500 Hz)";
+                else if (band == "High") band = "treble (1500-6000 Hz)";
+                else band = band.Replace("K", "000") + " Hz";
+                help = $"Boost or reduce the {band} band on receive.";
+                toolTip1.SetToolTip(label, help);
+            }
+            toolTip1.SetToolTip(tb, $"{db} dB. {help}");
         }
         //private void tbTXEQ_Scroll(object sender, System.EventArgs e)
         //{
@@ -2555,6 +2653,7 @@ namespace Thetis
         private void enableRxEq(bool enable)
         {
             console.radio.GetDSPRX(0, 0).RXEQOn = enable;
+            console.radio.GetDSPRX(0, 1).RXEQOn = enable;
             console.radio.GetDSPRX(1, 0).RXEQOn = enable; //MW0LGE_21b set anyway, even if using single rx as the
                                                                           //eq data is applied to this rx anyway
                                                                           //in tbRXEQ_Scroll
@@ -2592,7 +2691,10 @@ namespace Thetis
             foreach (Control c in grpRXEQ.Controls)
             {
                 if (c.GetType() == typeof(TrackBarTS))
+                {
                     ((TrackBarTS)c).Value = 0;
+                    setDBtip(c); // MW0LGE(ai)
+                }
             }
 
             tbRXEQ_Scroll(this, EventArgs.Empty);
@@ -2642,13 +2744,6 @@ namespace Thetis
                 lblRXEQ1.Text = "Low";
                 lblRXEQ5.Text = "Mid";
                 lblRXEQ9.Text = "High";
-
-                toolTip1.SetToolTip(lblRXEQ1, "0-400Hz");
-                toolTip1.SetToolTip(tbRXEQ1, "0-400Hz");
-                toolTip1.SetToolTip(lblRXEQ5, "400-1500Hz");
-                toolTip1.SetToolTip(tbRXEQ5, "400-1500Hz");
-                toolTip1.SetToolTip(lblRXEQ9, "1500-6000Hz");
-                toolTip1.SetToolTip(tbRXEQ9, "1500-6000Hz");
 
                 //lblTXEQ2.Visible = false;
                 //lblTXEQ3.Visible = false;
@@ -2714,13 +2809,6 @@ namespace Thetis
                 lblRXEQ1.Text = "32";
                 lblRXEQ5.Text = "500";
                 lblRXEQ9.Text = "8K";
-
-                toolTip1.SetToolTip(lblRXEQ1, "");
-                toolTip1.SetToolTip(tbRXEQ1, "");
-                toolTip1.SetToolTip(lblRXEQ5, "");
-                toolTip1.SetToolTip(tbRXEQ5, "");
-                toolTip1.SetToolTip(lblRXEQ9, "");
-                toolTip1.SetToolTip(tbRXEQ9, "");
 
                 //lblTXEQ2.Visible = true;
                 //lblTXEQ3.Visible = true;
@@ -2807,7 +2895,8 @@ namespace Thetis
             {
                 fixed (double* Fptr = &F[0], Gptr = &G[0])
                 {
-                    WDSP.SetTXAEQProfile(WDSP.id(1, 0), nfreqs, Fptr, Gptr, null);
+                    WDSP.SetTXAEQCurve(WDSP.id(1, 0), 1, 0, 0); // MW0LGE(ai) Degree 0 divides by zero for a 0 Hz band in WDSP 2.2.0.
+                    WDSP.SetTXAEQProfile(WDSP.id(1, 0), nfreqs, Fptr, Gptr);
                 }
             }
 
@@ -2877,11 +2966,35 @@ namespace Thetis
         }
         private ParaEQState _state;
 
+        // MW0LGE(ai)
+        private void ShowEndpointOptions()
+        {
+            chkHoldRXEnds.Visible = _state.UsingLegacyEQ || _state.RXselected;
+            chkHoldTXEnds.Visible = _state.UsingLegacyEQ || !_state.RXselected;
+            chkHoldTXEnds.Left = _state.UsingLegacyEQ ? chkHoldRXEnds.Right + 24 : chkHoldRXEnds.Left;
+        }
+
+        private void HoldEndsChanged(object sender, EventArgs e)
+        {
+            if (_initalising) return;
+            lock (_dspLock)
+            {
+                if (sender == chkHoldRXEnds)
+                {
+                    console.radio.GetDSPRX(0, 0).HoldEQEnds = chkHoldRXEnds.Checked;
+                    console.radio.GetDSPRX(0, 1).HoldEQEnds = chkHoldRXEnds.Checked;
+                    console.radio.GetDSPRX(1, 0).HoldEQEnds = chkHoldRXEnds.Checked;
+                }
+                else WDSP.SetTXAEQCtfmode(WDSP.id(1, 0), chkHoldTXEnds.Checked ? 1 : 0);
+            }
+        }
+
         private void chkLegacyEQ_CheckedChanged(object sender, EventArgs e)
         {
             if (_initalising) return;
 
-            _state.UsingLegacyEQ = chkLegacyEQ.Checked;
+            // MW0LGE(ai) Finish any outstanding curve update before changing modes.
+            lock (_dspLock) _state.UsingLegacyEQ = chkLegacyEQ.Checked;
             setupTimer(!_state.UsingLegacyEQ);
 
             console.radio.GetDSPRX(0, 0).LegacyEQ = _state.UsingLegacyEQ;
@@ -2891,6 +3004,7 @@ namespace Thetis
             this.Size = _legacyEQ_base_form_size;
 
             bool enabled = chkLegacyEQ.Checked;
+            ShowEndpointOptions(); // MW0LGE(ai)
             if (enabled)
             {
                 this.FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -2921,6 +3035,7 @@ namespace Thetis
 
                 radParaEQ_RXTX_CheckedChanged(sender, e);                
                 chkUseQFactors_CheckedChanged(sender, e);
+                SetTXProfile(); // Queue both RX and TX, regardless of the visible editor.
 
                 pnlParaEQ.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Bottom;
                 pnlParaEQ2.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
@@ -2959,6 +3074,8 @@ namespace Thetis
                 if (is_rx)
                 {
                     _tempRX_BandCount = _state.RX_BandCount;
+                    _tempRX_Preamp = _state.RX_Preamp;
+                    _tempRX_Weighted = _state.RX_ParametricEQ;
                     _tempRX_F = (double[])_state.RX_F.Clone();
                     _tempRX_G = (double[])_state.RX_G.Clone();
                     _tempRX_Q = (double[])_state.RX_Q.Clone();
@@ -2967,6 +3084,8 @@ namespace Thetis
                 else
                 {
                     _tempTX_BandCount = _state.TX_BandCount;
+                    _tempTX_Preamp = _state.TX_Preamp;
+                    _tempTX_Weighted = _state.TX_ParametricEQ;
                     _tempTX_F = (double[])_state.TX_F.Clone();
                     _tempTX_G = (double[])_state.TX_G.Clone();
                     _tempTX_Q = (double[])_state.TX_Q.Clone();
@@ -3006,7 +3125,7 @@ namespace Thetis
             double[] Q = new double[nfreqs + 1];
 
             F[0] = 0.0;
-            G[0] = _state.RX_Preamp;
+            G[0] = _tempRX_Preamp;
             Q[0] = 0.0;
 
             for (int n = 0; n < nfreqs; n++)
@@ -3024,8 +3143,15 @@ namespace Thetis
                 {
                     fixed (double* Fptr = &F[0], Gptr = &G[0], Qptr = &Q[0])
                     {
-                        WDSP.SetRXAEQProfile(WDSP.id(0, 0), nfreqs, Fptr, Gptr, _state.RX_ParametricEQ ? Qptr : null);
-                        WDSP.SetRXAEQProfile(WDSP.id(0, 1), nfreqs, Fptr, Gptr, _state.RX_ParametricEQ ? Qptr : null);
+                        bool weighted = _tempRX_Weighted;
+                        foreach (int channel in new[] { WDSP.id(0, 0), WDSP.id(0, 1), WDSP.id(2, 0) })
+                        {
+                            WDSP.SetRXAEQCurve(channel, weighted ? Math.Min(3, nfreqs - 1) : 1, weighted ? 1 : 0, 0);
+                            WDSP.SetRXAEQProfile(channel, nfreqs, Fptr, Gptr);
+                            if (weighted) WDSP.SetRXAEQWeights(channel, nfreqs, Qptr + 1);
+                        }
+                        if (_state.RXselected == true)
+                            ucParametricEq1.ReadCurve(WDSP.id(0, 0), WDSP.GetRXAEQDraw, true);
                     }
                 }
 
@@ -3049,7 +3175,7 @@ namespace Thetis
             double[] Q = new double[nfreqs + 1];
 
             F[0] = 0.0;
-            G[0] = _state.TX_Preamp;
+            G[0] = _tempTX_Preamp;
             Q[0] = 0.0;
 
             for (int n = 0; n < nfreqs; n++)
@@ -3067,7 +3193,16 @@ namespace Thetis
                 {
                     fixed (double* Fptr = &F[0], Gptr = &G[0], Qptr = &Q[0])
                     {
-                        WDSP.SetTXAEQProfile(WDSP.id(1, 0), nfreqs, Fptr, Gptr, _state.TX_ParametricEQ ? Qptr : null);
+                        bool weighted = _tempTX_Weighted;
+                        for (uint sub = 0; sub < 1; sub++)
+                        {
+                            int channel = WDSP.id(1, sub);
+                            WDSP.SetTXAEQCurve(channel, weighted ? Math.Min(3, nfreqs - 1) : 1, weighted ? 1 : 0, 0);
+                            WDSP.SetTXAEQProfile(channel, nfreqs, Fptr, Gptr);
+                            if (weighted) WDSP.SetTXAEQWeights(channel, nfreqs, Qptr + 1);
+                        }
+                        if (_state.RXselected == false)
+                            ucParametricEq1.ReadCurve(WDSP.id(1, 0), WDSP.GetTXAEQDraw, true);
                     }
                 }
 
@@ -3082,9 +3217,15 @@ namespace Thetis
 
         private void btnParaEQReset_Click(object sender, EventArgs e)
         {
-            ucParametricEq1.SelectedIndex = -1;
-            ucParametricEq1.GlobalGainDb = 0;
-            ucParametricEq1.ResetPoints();
+            // MW0LGE(ai) Publish the reset as one EQ update and refresh the band readout.
+            int band = Math.Max(0, ucParametricEq1.SelectedIndex);
+            lock (_dspLock)
+            {
+                ucParametricEq1.SelectedIndex = -1;
+                ucParametricEq1.GlobalGainDb = 0;
+                ucParametricEq1.ResetPoints();
+                ucParametricEq1.SelectedIndex = band;
+            }
         }
 
         private void chkParaEQ_enabled_CheckedChanged(object sender, EventArgs e)
@@ -3212,11 +3353,14 @@ namespace Thetis
             setupWDSPdataFromParaEQ(_state.RXselected);
         }
 
+        // MW0LGE(ai) Preserve the exact source (including old Q values) on automatic profile saves.
+        private string originalRX, originalTX, baselineRX, baselineTX;
         public string ParaEQRXData
         {
             get
             {
-                string json = ucParametricEq1.SaveToJsonFromPoints(_state.RX_F, _state.RX_G, _state.RX_Q, _state.RX_Preamp, _state.RX_minHz, _state.RX_maxHz, _state.RX_ParametricEQ);
+                string json = ucParametricEq1.SaveToJsonFromPoints(_state.RX_F, _state.RX_G, _state.RX_Q, _state.RX_Preamp, _state.RX_minHz, _state.RX_maxHz, _state.RX_ParametricEQ, chkHoldRXEnds.Checked); // MW0LGE(ai)
+                if (originalRX != null && json == baselineRX) return originalRX;
                 string comp = Common.Compress_gzip(json);
                 return string.IsNullOrEmpty(comp) ? "" : comp; // returning "" to make the db life easier
             }
@@ -3231,7 +3375,7 @@ namespace Thetis
                 bool parametric_eq;
                 int band_count;
 
-                string json = Common.Decompress_gzip(value);
+                string json = ucParametricEq.DecodeProfile(value);
 
                 bool ok = ucParametricEq1.PointsFromJson(
                     json,
@@ -3242,10 +3386,11 @@ namespace Thetis
                     out min_hz,
                     out max_hz,
                     out parametric_eq,
-                    out band_count);
+                    out band_count, out bool holdEnds); // MW0LGE(ai)
 
-                if (ok)
+                if (ok && (band_count == 5 || band_count == 10 || band_count == 18) && max_hz - min_hz >= 1000)
                 {
+                    chkHoldRXEnds.Checked = holdEnds; // MW0LGE(ai)
                     _state.RX_F = f;
                     _state.RX_G = g;
                     _state.RX_Q = q;
@@ -3257,19 +3402,25 @@ namespace Thetis
                 }
                 else
                 {
+                    chkHoldRXEnds.Checked = false; // MW0LGE(ai)
+                    if (!string.IsNullOrEmpty(value)) console.DspWarning("Invalid RX EQ profile. Using defaults.", false);
                     ucParametricEq1.GetDefaults(out _state.RX_F, out _state.RX_G, out _state.RX_Q, out _state.RX_Preamp, out _state.RX_minHz, out _state.RX_maxHz, out _state.RX_ParametricEQ, out _state.RX_BandCount);
                 }
 
                 if (_state.RXselected) setParaEQData();
 
                 setupWDSPdataFromParaEQ(true);
+                baselineRX = ucParametricEq1.SaveToJsonFromPoints(_state.RX_F, _state.RX_G, _state.RX_Q,
+                    _state.RX_Preamp, _state.RX_minHz, _state.RX_maxHz, _state.RX_ParametricEQ, chkHoldRXEnds.Checked); // MW0LGE(ai)
+                originalRX = value;
             }
         }
         public string ParaEQTXData
         {
             get
             {
-                string json = ucParametricEq1.SaveToJsonFromPoints(_state.TX_F, _state.TX_G, _state.TX_Q, _state.TX_Preamp, _state.TX_minHz, _state.TX_maxHz, _state.TX_ParametricEQ);
+                string json = ucParametricEq1.SaveToJsonFromPoints(_state.TX_F, _state.TX_G, _state.TX_Q, _state.TX_Preamp, _state.TX_minHz, _state.TX_maxHz, _state.TX_ParametricEQ, chkHoldTXEnds.Checked); // MW0LGE(ai)
+                if (originalTX != null && json == baselineTX) return originalTX;
                 string comp = Common.Compress_gzip(json);
                 return string.IsNullOrEmpty(comp) ? "" : comp; // returning "" to make the db life easier
             }
@@ -3284,7 +3435,7 @@ namespace Thetis
                 bool parametric_eq;
                 int band_count;
 
-                string json = Common.Decompress_gzip(value);
+                string json = ucParametricEq.DecodeProfile(value);
 
                 bool ok = ucParametricEq1.PointsFromJson(
                     json,
@@ -3295,11 +3446,12 @@ namespace Thetis
                     out min_hz,
                     out max_hz,
                     out parametric_eq,
-                    out band_count);
+                    out band_count, out bool holdEnds); // MW0LGE(ai)
 
                                 
-                if (ok)
+                if (ok && (band_count == 5 || band_count == 10 || band_count == 18) && max_hz - min_hz >= 1000)
                 {
+                    chkHoldTXEnds.Checked = holdEnds; // MW0LGE(ai)
                     _state.TX_F = f;
                     _state.TX_G = g;
                     _state.TX_Q = q;
@@ -3311,12 +3463,17 @@ namespace Thetis
                 }
                 else
                 {
+                    chkHoldTXEnds.Checked = false; // MW0LGE(ai)
+                    if (!string.IsNullOrEmpty(value)) console.DspWarning("Invalid TX EQ profile. Using defaults.", false);
                     ucParametricEq1.GetDefaults(out _state.TX_F, out _state.TX_G, out _state.TX_Q, out _state.TX_Preamp, out _state.TX_minHz, out _state.TX_maxHz, out _state.TX_ParametricEQ, out _state.TX_BandCount);
                 }
 
                 if (!_state.RXselected) setParaEQData();
 
                 setupWDSPdataFromParaEQ(false);
+                baselineTX = ucParametricEq1.SaveToJsonFromPoints(_state.TX_F, _state.TX_G, _state.TX_Q,
+                    _state.TX_Preamp, _state.TX_minHz, _state.TX_maxHz, _state.TX_ParametricEQ, chkHoldTXEnds.Checked); // MW0LGE(ai)
+                originalTX = value;
             }
         }
         private void setParaEQData()
@@ -3335,6 +3492,8 @@ namespace Thetis
                 ucParametricEq1.ParametricEQ = _state.RX_ParametricEQ;
                 ucParametricEq1.BandCount = _state.RX_BandCount;
                 ucParametricEq1.GlobalGainDb = _state.RX_Preamp;
+                if (_state.RX_minHz >= ucParametricEq1.FrequencyMaxHz)
+                    ucParametricEq1.FrequencyMaxHz = _state.RX_maxHz;
                 ucParametricEq1.FrequencyMinHz = _state.RX_minHz;
                 ucParametricEq1.FrequencyMaxHz = _state.RX_maxHz;
                 ucParametricEq1.SetPointsData(_state.RX_F, _state.RX_G, _state.RX_Q);
@@ -3344,6 +3503,8 @@ namespace Thetis
                 ucParametricEq1.ParametricEQ = _state.TX_ParametricEQ;
                 ucParametricEq1.BandCount = _state.TX_BandCount;
                 ucParametricEq1.GlobalGainDb = _state.TX_Preamp;
+                if (_state.TX_minHz >= ucParametricEq1.FrequencyMaxHz)
+                    ucParametricEq1.FrequencyMaxHz = _state.TX_maxHz;
                 ucParametricEq1.FrequencyMinHz = _state.TX_minHz;
                 ucParametricEq1.FrequencyMaxHz = _state.TX_maxHz;
                 ucParametricEq1.SetPointsData(_state.TX_F, _state.TX_G, _state.TX_Q);
@@ -3366,6 +3527,9 @@ namespace Thetis
             chkUseQFactors.Checked = ucParametricEq1.ParametricEQ;
 
             nudParaEQ_selected_band.Maximum = ucParametricEq1.BandCount;
+            // MW0LGE(ai) A profile or band change can leave the spinner unchanged.
+            ucParametricEq1.SelectedIndex = _state.BandSelected = (int)nudParaEQ_selected_band.Value - 1;
+            updateBandData();
 
             nudParaEQ_selected_band.ValueChanged += nudParaEQ_selected_band_ValueChanged;
             radParaEQ_5.CheckedChanged += radParaEQ_CheckedChanged;
@@ -3400,9 +3564,11 @@ namespace Thetis
                 chkParaEQ_enabled.CheckedChanged += chkParaEQ_enabled_CheckedChanged;
             }
 
+            ShowEndpointOptions(); // MW0LGE(ai)
             ucParametricEq1.SelectedIndex = -1;
 
             setParaEQData();
+            setupWDSPdataFromParaEQ(_state.RXselected);
             DSPOptionsChanged();
         }
 

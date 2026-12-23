@@ -45,6 +45,7 @@ using System;
 using Midi2Cat.IO; //-W2PA Necessary for changes to support Behringer PL-1 (and others)
 using System.Diagnostics;
 
+// MW0LGE(ai) WDSP 2.2.0
 namespace Thetis
 {
     public class Midi2CatCommands
@@ -2025,23 +2026,6 @@ namespace Thetis
             return CmdState.NoChange;
         }
 
-        public void NoiseReduction4Amount(int msg, MidiDevice device)
-        {
-            parser.nSet = 3;
-            parser.nGet = 0;
-
-            try
-            {
-                double amount = msg * (100f / 127f);
-                commands.ZZNG(amount.ToString("000"));
-                return;
-            }
-            catch
-            {
-                return;
-            }
-        }
-
         public CmdState NoiseReductionOnOff(int msg, MidiDevice device)
         {
             if (msg == 127)
@@ -2109,45 +2093,6 @@ namespace Thetis
             }
             return CmdState.NoChange;
         }
-        public CmdState NoiseReduction4OnOff(int msg, MidiDevice device)  //-W2PA Corrected name to appropriate one for ZZNS
-        {
-            if (msg == 127)
-            {
-                parser.nGet = 0;
-                parser.nSet = 1;
-
-                int NRState = Convert.ToInt16(commands.ZZNE(""));
-
-                if (NRState != 4)
-                {
-                    commands.ZZNE("4");
-                    return CmdState.On;
-                }
-                if (NRState == 4)
-                {
-                    commands.ZZNE("0");
-                    return CmdState.Off;
-                }
-            }
-            return CmdState.NoChange;
-        }
-        public void Rx2NoiseReduction4Amount(int msg, MidiDevice device)
-        {
-            parser.nSet = 3;
-            parser.nGet = 0;
-
-            try
-            {
-                double amount = msg * (100f / 127f);
-                commands.ZZNH(amount.ToString("000"));
-                return;
-            }
-            catch
-            {
-                return;
-            }
-        }
-
         public CmdState Rx2NoiseReductionOnOff(int msg, MidiDevice device)  //-W2PA Corrected to calling ZZNV instead of ZZNS as above
         {
             if (msg == 127)
@@ -2207,28 +2152,6 @@ namespace Thetis
                     return CmdState.On;
                 }
                 if (NRState == 3)
-                {
-                    commands.ZZNF("0");
-                    return CmdState.Off;
-                }
-            }
-            return CmdState.NoChange;
-        }
-        public CmdState Rx2NoiseReduction4OnOff(int msg, MidiDevice device)  //-W2PA Corrected name to appropriate one for ZZNS
-        {
-            if (msg == 127)
-            {
-                parser.nGet = 0;
-                parser.nSet = 1;
-
-                int NRState = Convert.ToInt16(commands.ZZNF(""));
-
-                if (NRState != 4)
-                {
-                    commands.ZZNF("4");
-                    return CmdState.On;
-                }
-                if (NRState == 4)
                 {
                     commands.ZZNF("0");
                     return CmdState.Off;

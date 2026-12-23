@@ -2,7 +2,7 @@
 
 This file is part of a program that implements a Software-Defined Radio.
 
-Copyright (C) 2013, 2016 Warren Pratt, NR0V
+Copyright (C) 2013, 2016, 2026 Warren Pratt, NR0V
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
@@ -20,15 +20,22 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 The author can be reached by email at  
 
-warren@wpratt.com
+warren@pratt.one
 
 */
 
 #ifndef _fcurve_h
 #define _fcurve_h
 
-extern double* fc_impulse (int nc, double f0, double f1, double g0, double g1, int curve, double samplerate, double scale, int ctfmode, int wintype);
+typedef struct _fcimp* FCIMP;
 
-extern double* fc_mults (int size, double f0, double f1, double g0, double g1, int curve, double samplerate, double scale, int ctfmode, int wintype);
+extern FCIMP build_fcimp (int nc, int wintype);
+
+extern void teardown_fcimp (FCIMP a);
+
+extern double* get_pfcpulse (FCIMP a);
+
+extern void exec_fcimp (FCIMP a, double f0, double f1, double g0, double g1,
+	int curve, double samplerate, double scale, int ctfmode);
 
 #endif

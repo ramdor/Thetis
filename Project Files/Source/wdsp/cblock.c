@@ -2,7 +2,7 @@
 
 This file is part of a program that implements a Software-Defined Radio.
 
-Copyright (C) 2013, 2016 Warren Pratt, NR0V
+Copyright (C) 2013, 2016, 2026 Warren Pratt, NR0V
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
@@ -20,13 +20,29 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 The author can be reached by email at  
 
-warren@wpratt.com
+warren@pratt.one
 
 */
 
 #include "comm.h"
 
-void calc_cbl (CBL a)
+typedef struct _cbl
+{
+	int run;							//run
+	int buff_size;						//buffer size
+	double* in_buff;					//pointer to input buffer
+	double* out_buff;					//pointer to output buffer
+	int mode;
+	double sample_rate;					//sample rate
+	double prevIin;
+	double prevQin;
+	double prevIout;
+	double prevQout;
+	double tau;							//carrier removal time constant
+	double mtau;						//carrier removal multiplier
+} cbl, * CBL;
+
+static void calc_cbl (CBL a)
 {
 	a->prevIin  = 0.0;
 	a->prevQin  = 0.0;
@@ -43,8 +59,7 @@ CBL create_cbl
 	double *out_buff,
 	int mode,
 	int sample_rate,
-	double tau,
-	int position
+	double tau
 	)
 {
 	CBL a = (CBL) malloc0 (sizeof(cbl));
@@ -55,7 +70,6 @@ CBL create_cbl
 	a->mode = mode;
 	a->sample_rate = (double)sample_rate;
 	a->tau = tau;
-	a->position = position; // 0 = before agc, 1 = after agc
 	calc_cbl (a);
 	return a;
 }
@@ -73,10 +87,9 @@ void flush_cbl (CBL a)
 	a->prevQout = 0.0;
 }
 
-void xcbl (CBL a, int position)
+void xcbl (CBL a)
 {
-	// position, 0=before agc, 1=after agc
-	if (a->run && (a->position == position))
+	if (a->run)
 	{
 		int i;
 		double tempI, tempQ;
@@ -114,25 +127,11 @@ void setSize_cbl (CBL a, int size)
 	flush_cbl (a);
 }
 
-/********************************************************************************************************
-*																										*
-*											RXA Properties												*
-*																										*
-********************************************************************************************************/
-
 PORT void
 SetRXACBLRun(int channel, int setit)
 {
+	if (!unit_open (channel, 0)) return;
 	EnterCriticalSection (&ch[channel].csDSP);
 	rxa[channel].cbl.p->run = setit;
 	LeaveCriticalSection (&ch[channel].csDSP);
-}
-
-PORT
-void SetRXACBLPosition(int channel, int position)
-{
-	//0=before AGC, 1=after
-	EnterCriticalSection(&ch[channel].csDSP);
-	rxa[channel].cbl.p->position = position;
-	LeaveCriticalSection(&ch[channel].csDSP);
 }
