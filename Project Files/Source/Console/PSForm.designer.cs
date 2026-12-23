@@ -1,4 +1,4 @@
-﻿// MW0LGE(ai) WDSP 2.2.0
+﻿// MW0LGE(ai) WDSP 2.2.0, quick attenuation always enabled
 namespace Thetis
 {
     partial class PSForm
@@ -76,7 +76,6 @@ namespace Thetis
             this.btnPSCalibrate = new System.Windows.Forms.ButtonTS();
             this.labelTS140 = new System.Windows.Forms.LabelTS();
             this.udPSCalWait = new System.Windows.Forms.NumericUpDownTS();
-            this.chkQuickAttenuate = new System.Windows.Forms.CheckBoxTS();
             this.chkAdvancedViewHidden = new System.Windows.Forms.CheckBoxTS();
             this.pbWarningSetPk = new System.Windows.Forms.PictureBox();
             this.toolTip1 = new System.Windows.Forms.ToolTip(this.components);
@@ -717,20 +716,6 @@ namespace Thetis
             0});
             this.udPSCalWait.ValueChanged += new System.EventHandler(this.udPSCalWait_ValueChanged);
             // 
-            // chkQuickAttenuate
-            // 
-            this.chkQuickAttenuate.AutoSize = true;
-            this.chkQuickAttenuate.ForeColor = System.Drawing.SystemColors.HighlightText;
-            this.chkQuickAttenuate.Image = null;
-            this.chkQuickAttenuate.Location = new System.Drawing.Point(208, 108);
-            this.chkQuickAttenuate.Name = "chkQuickAttenuate";
-            this.chkQuickAttenuate.Size = new System.Drawing.Size(154, 17);
-            this.chkQuickAttenuate.TabIndex = 49;
-            this.chkQuickAttenuate.Text = "Quick Attenuate Response";
-            this.toolTip1.SetToolTip(this.chkQuickAttenuate, "Apply auto attenuation changes at a faster interval");
-            this.chkQuickAttenuate.UseVisualStyleBackColor = true;
-            this.chkQuickAttenuate.CheckedChanged += new System.EventHandler(this.chkQuickAttenuate_CheckedChanged);
-            // 
             // chkAdvancedViewHidden
             // 
             this.chkAdvancedViewHidden.AutoSize = true;
@@ -777,7 +762,6 @@ namespace Thetis
             this.Controls.Add(this.chkShow2ToneMeasurements);
             this.Controls.Add(this.pbWarningSetPk);
             this.Controls.Add(this.chkAdvancedViewHidden);
-            this.Controls.Add(this.chkQuickAttenuate);
             this.Controls.Add(this.chkPSOnTop);
             this.Controls.Add(this.btnPSRestore);
             this.Controls.Add(this.btnPSSave);
@@ -862,7 +846,6 @@ namespace Thetis
         private System.Windows.Forms.CheckBoxTS checkLoopback;
         private System.Windows.Forms.ButtonTS btnPSAdvanced;
         private System.Windows.Forms.CheckBoxTS chkPSOnTop;
-        private System.Windows.Forms.CheckBoxTS chkQuickAttenuate;
         private System.Windows.Forms.ButtonTS btnDefaultPeaks;
         private System.Windows.Forms.CheckBoxTS chkAdvancedViewHidden;
         private System.Windows.Forms.PictureBox pbWarningSetPk;

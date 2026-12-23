@@ -1332,16 +1332,6 @@ namespace Thetis
             if (m_disconnected) return;
             sendAgcAutoEx(rx - 1, enabled);
         }
-        public void TXProfileChanged(string profile)
-        {
-            if (m_disconnected) return;
-            sendTXProfile(profile);
-        }
-        public void TXProfilesChanged()
-        {
-            if (m_disconnected) return;
-            sendTXProfiles();
-        }
         public void CalibrationChanged(int rx)
         {
             if (m_disconnected) return;
@@ -3054,8 +3044,7 @@ namespace Thetis
             sendCTUN(0, consoleThreadSafe.GetCTUN(1));
             sendCTUN(1, consoleThreadSafe.GetCTUN(2));
 
-            sendTXProfiles();
-            sendTXProfile(consoleThreadSafe.TXProfile);
+            handleProcessing(); // MW0LGE(ai)
 
             CalibrationChanged(0);
             CalibrationChanged(1);
@@ -3299,7 +3288,7 @@ namespace Thetis
                 sDevice = HardwareSpecific.Model.ToString();
 
             sendTextFrame("device:" + sDevice + ";");
-            sendTextFrame("receive_only:false;");
+            sendReceiveOnly(consoleThreadSafe.TCIReceiveOnly); // MW0LGE(ai)
             sendTextFrame("trx_count:2;");
             sendTextFrame("channels_count:2;");
 
@@ -4333,14 +4322,14 @@ namespace Thetis
             if (!int.TryParse(args[0], out int amount)) return;
             m_server?.DecreaseCwMacrosSpeed(amount);
         }
-        private void handleCwMacros(string[] args)
+        private void handleCwMacros(string[] args, int stop_version)
         {
             if (args == null || args.Length < 2) return;
             if (!int.TryParse(args[0], out int rx)) return;
             if (rx < 0 || rx > 1) return;
 
             string text = string.Join(",", args.Skip(1).ToArray());
-            m_server?.SendCwMacro(this, rx, text);
+            m_server?.SendCwMacro(this, rx, text, stop_version);
         }
         private void handleCwTerminal(string[] args)
         {
@@ -4351,13 +4340,13 @@ namespace Thetis
 
             m_server?.SetCwTerminalEnabled(this, rx, enabled);
         }
-        private void handleCwMsg(string[] args)
+        private void handleCwMsg(string[] args, int stop_version)
         {
             if (args == null || args.Length < 1) return;
 
             if (args.Length == 1)
             {
-                m_server?.UpdateCwMessageCallsign(this, args[0]);
+                m_server?.UpdateCwMessageCallsign(this, args[0], stop_version);
                 return;
             }
 
@@ -4368,13 +4357,13 @@ namespace Thetis
             string prefix = args[1];
             string callsign = args[2];
             string suffix = string.Join(",", args.Skip(3).ToArray());
-            m_server?.SendCwMessage(this, rx, prefix, callsign, suffix);
+            m_server?.SendCwMessage(this, rx, prefix, callsign, suffix, stop_version);
         }
         private void handleCwMacrosStop()
         {
             m_server?.StopCwMacros(this);
         }
-        private void handleKeyer(string[] args)
+        private void handleKeyer(string[] args, int stop_version)
         {
             if (args == null || args.Length < 2 || args.Length > 3) return;
             if (!int.TryParse(args[0], out int rx)) return;
@@ -4384,7 +4373,7 @@ namespace Thetis
             int durationMs = 0;
             if (args.Length > 2 && !int.TryParse(args[2], out durationMs)) return;
 
-            m_server?.HandleCwKeyer(this, rx, pressed, Math.Max(0, durationMs));
+            m_server?.HandleCwKeyer(this, rx, pressed, Math.Max(0, durationMs), stop_version);
         }
         private void handleTrxMessage(string[] args)
         {
@@ -4397,6 +4386,7 @@ namespace Thetis
 
             if (args.Length > 1)
             {
+                if (bOK && bMox && consoleThreadSafe.TCIReceiveOnly) return; // MW0LGE(ai)
                 if (bOK && shouldIgnoreTrxForCurrentCwBreakIn())
                 {
                     bool releaseOwner;
@@ -4464,7 +4454,7 @@ namespace Thetis
                         if (consoleThreadSafe.RX2Enabled && consoleThreadSafe.VFOBTX)
                             consoleThreadSafe.VFOATX = true;
 
-                        if (consoleThreadSafe.MOX != bMox)
+                        if (consoleThreadSafe.MOX != bMox || (!bMox && consoleThreadSafe.TCIPTT)) // MW0LGE(ai) Cancel pending PTT too.
                             consoleThreadSafe.TCIPTT = bMox;
                     }
                     else if (rx == 1 && consoleThreadSafe.RX2Enabled)
@@ -4472,7 +4462,7 @@ namespace Thetis
                         if (!consoleThreadSafe.VFOBTX)
                             consoleThreadSafe.VFOBTX = true;
 
-                        if (consoleThreadSafe.MOX != bMox)
+                        if (consoleThreadSafe.MOX != bMox || (!bMox && consoleThreadSafe.TCIPTT)) // MW0LGE(ai) Cancel pending PTT too.
                             consoleThreadSafe.TCIPTT = bMox;
                     }
 
@@ -6131,37 +6121,194 @@ namespace Thetis
                 consoleThreadSafe.SetCTUN(rx + 1, enable);
             }
         }
-        private void sendTXProfile(string prof)
-        {
-            string s = "tx_profile_ex:" + prof + ";";
+        // MW0LGE(ai) Capture on the console thread. A profile recall can update several controls together.
+        private readonly Dictionary<string, string> _last_processing = new Dictionary<string, string>();
 
-            sendTextFrame(s);
+        private bool hasPermission(string permission)
+        {
+            return !m_authenticationRequired || TCIpermissions.HasPermission(m_authConnectionId, permission);
         }
-        private void sendTXProfiles()
+
+        internal static Dictionary<string, string> GetProcessingState(Console c)
         {
-            // each profile surrounded with {} and , separated
-            if (consoleThreadSafe == null || consoleThreadSafe.IsSetupFormNull) return;
-
-            string[] profiles = consoleThreadSafe.SetupForm.GetTXProfileStrings();
-            string formatted_profiles = string.Join(",", profiles);
-            string s = "tx_profiles_ex:" + formatted_profiles + ";";
-
-            sendTextFrame(s);
-        }
-        private void handleTXProfile(string[] args)
-        {
-            if (args == null || args.Length > 1) return;
-
-            if (args.Length == 0)
+            Setup setup = c.SetupForm;
+            string threshold = setup.VOXSens.ToString(CultureInfo.InvariantCulture);
+            return new Dictionary<string, string>
             {
-                //get current txprofille
-                string prof = consoleThreadSafe.TXProfile;
-                sendTXProfile(prof);
+                ["tx_profiles_ex"] = string.Join(",", setup.GetTXProfileStrings()),
+                ["tx_profile_ex"] = c.TXProfile,
+                ["pa_profile_locked_ex"] = setup.PAProfileLocked ? "true" : "false",
+                ["pa_profiles_ex"] = string.Join(",", setup.GetPAProfileStrings().Select(Uri.EscapeDataString)),
+                ["pa_profile_ex"] = Uri.EscapeDataString(setup.PAProfileName),
+                ["rx_eq_enable_ex"] = c.RXEQ ? "true" : "false",
+                ["tx_eq_enable_ex"] = c.TXEQ ? "true" : "false",
+                ["tx_cfc_enable_ex"] = c.CFCEnabled ? "true" : "false",
+                ["tx_cfc_post_eq_enable_ex"] = setup.CFCPEQEnabled ? "true" : "false",
+                ["tx_phase_rotator_enable_ex"] = c.PhaseRotEnabled ? "true" : "false",
+                ["tx_phase_rotator_auto_ex"] = setup.PhaseRotAuto ? "true" : "false",
+                ["tx_comp_enable_ex"] = c.CPDR ? "true" : "false",
+                ["tx_leveler_enable_ex"] = c.LevelerEnabled ? "true" : "false", // MW0LGE(ai)
+                ["tx_true_peak_alc_ex"] = setup.TruePeakALC ? "true" : "false",
+                ["tx_comp_level_ex"] = c.CPDRLevel.ToString(CultureInfo.InvariantCulture),
+                ["tx_vox_enable_ex"] = c.VOXEnable ? "true" : "false",
+                ["tx_vox_threshold_ex"] = threshold,
+                ["tx_vox_hang_ex"] = setup.VOXHangTime.ToString(CultureInfo.InvariantCulture),
+                ["tx_dexp_enable_ex"] = c.NoiseGateEnabled ? "true" : "false",
+                ["tx_dexp_threshold_ex"] = threshold
+            };
+        }
+
+        private bool? _last_receive_only; // MW0LGE(ai)
+        private void sendReceiveOnly(bool receive_only)
+        {
+            if (_last_receive_only == receive_only) return;
+            sendTextFrame(receive_only ? "receive_only:true;" : "receive_only:false;");
+            _last_receive_only = receive_only;
+        }
+
+        internal void SendProcessingState(Dictionary<string, string> state, string requested = null)
+        {
+            if (m_disconnected) return;
+            if (_last_receive_only.HasValue) sendReceiveOnly(_console.TCIReceiveOnly); // MW0LGE(ai)
+            if (!hasPermission(TCIpermissions.VIEW_STATUS)) return;
+            foreach (var item in state)
+            {
+                if (requested != item.Key && _last_processing.TryGetValue(item.Key, out string previous) &&
+                    previous == item.Value) continue;
+
+                sendTextFrame(item.Key + ":" + item.Value + ";");
+                _last_processing[item.Key] = item.Value;
             }
-            else
+        }
+
+        // MW0LGE(ai) A revision belongs to this connection, curve and current profile.
+        private readonly Dictionary<string, string> _curve_snapshots = new Dictionary<string, string>();
+        private readonly Dictionary<string, string> _curve_revisions = new Dictionary<string, string>();
+
+        private void handleAudioCurve(Console c, string cmd, string[] args)
+        {
+            if (!hasPermission(TCIpermissions.VIEW_STATUS)) return;
+            bool rx = cmd == "rx_eq_curve_ex";
+            bool post = cmd == "tx_cfc_post_eq_curve_ex";
+            bool cfc = post || cmd == "tx_cfc_curve_ex";
+            if (!cfc && (c.EQForm == null || c.EQForm.IsDisposed)) return;
+            TCIAudioCurve read() => cfc ? c.SetupForm.GetTCICFCCurve(post) : c.EQForm.GetTCICurve(rx);
+            var curve = read();
+            string profile = rx ? "" : c.TXProfile + "\n";
+            string snapshot = profile + curve;
+            bool current = _curve_snapshots.TryGetValue(cmd, out string previous) && previous == snapshot;
+            if (args != null && args.Length > 0 && current && args[0] == _curve_revisions[cmd] &&
+                hasPermission(rx ? TCIpermissions.CHANGE_RX_DSP : TCIpermissions.TX_SETTINGS) &&
+                (rx || !c.TCIReceiveOnly) && curve.TryEdit(args, rx, cfc, post) && profile + curve != snapshot)
             {
-                //set
-                consoleThreadSafe.SafeTXProfileSet(args[0]);
+                if (cfc) c.SetupForm.SetTCICFCCurve(post, curve);
+                else c.EQForm.SetTCICurve(rx, curve);
+                current = false;
+            }
+            if (!current)
+            {
+                _curve_revisions[cmd] = Guid.NewGuid().ToString("N");
+                _curve_snapshots[cmd] = profile + read();
+            }
+            sendTextFrame(cmd + ":" + _curve_revisions[cmd] + "," + _curve_snapshots[cmd].Substring(profile.Length) + ";");
+        }
+
+        private void sendProcessingMeters(Console c, string cmd)
+        {
+            if (!hasPermission(TCIpermissions.VIEW_STATUS)) return;
+            if (cmd == null || cmd == "tx_vox_active_ex")
+                sendTextFrame(Audio.VOXActive ? "tx_vox_active_ex:true;" : "tx_vox_active_ex:false;");
+            if (cmd != "tx_vox_active_ex")
+                sendTextFrame("tx_phase_rotator_status_ex:" + c.SetupForm.GetTCIPhaseStatus() + ";");
+        }
+
+        private void handleProcessing(string cmd = null, string[] args = null)
+        {
+            Console c = _console;
+            if (c == null || c.IsDisposed || !c.IsHandleCreated) return;
+            MethodInvoker apply = () =>
+            {
+                if (m_disconnected || m_stopClient || c.IsSetupFormNull) return;
+                // MW0LGE(ai) Keep meter reads and graph editing out of the profile broadcast path.
+                if (cmd != null && cmd.EndsWith("_curve_ex", StringComparison.Ordinal))
+                {
+                    handleAudioCurve(c, cmd, args);
+                    return;
+                }
+                if (cmd == "tx_phase_rotator_status_ex" || cmd == "tx_vox_active_ex" || cmd == "tx_phase_rotator_reset_ex")
+                {
+                    if (cmd == "tx_phase_rotator_reset_ex" && args?.Length == 1 &&
+                        bool.TryParse(args[0], out bool reset) && reset && !c.TCIReceiveOnly &&
+                        hasPermission(TCIpermissions.TX_SETTINGS)) c.SetupForm.ResetPhaseSearch();
+                    sendProcessingMeters(c, cmd);
+                    return;
+                }
+                if (cmd == null) sendProcessingMeters(c, null);
+                if (args != null && args.Length == 1 && args[0].Length > 0)
+                    setProcessing(c, cmd, args[0]);
+
+                if (cmd == null) _last_processing.Clear();
+                SendProcessingState(GetProcessingState(c), cmd);
+            };
+            if (c.InvokeRequired) c.Invoke(apply);
+            else apply();
+        }
+
+        private void setProcessing(Console c, string cmd, string value)
+        {
+            Setup setup = c.SetupForm;
+            switch (cmd)
+            {
+                case "pa_profile_ex":
+                    setup.SelectPAProfile(Uri.UnescapeDataString(value));
+                    return;
+                case "tx_profile_ex":
+                    string denied = setup.SelectTCITXProfile(value, hasPermission(TCIpermissions.TX_POWER),
+                        hasPermission(TCIpermissions.TX_PTT)); // MW0LGE(ai)
+                    if (denied != null) sendTextFrame("permission_denied:" + denied + ";");
+                    return;
+                case "tx_comp_level_ex":
+                case "tx_vox_threshold_ex":
+                case "tx_dexp_threshold_ex":
+                case "tx_vox_hang_ex":
+                    // MW0LGE(ai) Both threshold names and hold time affect keying when VOX is on.
+                    if (cmd != "tx_comp_level_ex" && c.VOXEnable && !hasPermission(TCIpermissions.TX_PTT))
+                    {
+                        sendTextFrame("permission_denied:" + TCIpermissions.TX_PTT + ";");
+                        return;
+                    }
+                    if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int level)) return;
+                    if (cmd == "tx_comp_level_ex")
+                    {
+                        if (level >= c.CPDRMin && level <= c.CPDRMax) c.CPDRLevel = level;
+                    }
+                    else if (cmd == "tx_vox_hang_ex")
+                    {
+                        if (level >= 1 && level <= 2000) setup.VOXHangTime = level;
+                    }
+                    else if (level >= c.VOXSensMin && level <= c.VOXSensMin + c.VOXSensExtent)
+                        c.VOXSens = level; // VOX and DEXP share the detector.
+                    return;
+            }
+
+            if (!bool.TryParse(value, out bool enabled)) return;
+            switch (cmd)
+            {
+                case "rx_eq_enable_ex": c.RXEQ = enabled; break;
+                case "tx_eq_enable_ex": c.TXEQ = enabled; break;
+                case "tx_cfc_enable_ex": c.CFCEnabled = enabled; break;
+                case "tx_cfc_post_eq_enable_ex": setup.CFCPEQEnabled = enabled; break;
+                case "tx_phase_rotator_enable_ex": c.PhaseRotEnabled = enabled; break;
+                case "tx_phase_rotator_auto_ex": setup.PhaseRotAuto = enabled; break;
+                case "tx_leveler_enable_ex": c.LevelerEnabled = enabled; break; // MW0LGE(ai)
+                case "tx_true_peak_alc_ex": setup.TruePeakALC = enabled; break;
+                case "tx_comp_enable_ex": c.CPDR = enabled; break;
+                case "tx_vox_enable_ex":
+                    if (enabled && !hasPermission(TCIpermissions.TX_PTT))
+                        sendTextFrame("permission_denied:" + TCIpermissions.TX_PTT + ";");
+                    else if (!enabled || !c.TCIReceiveOnly) c.VOXEnable = enabled; // MW0LGE(ai)
+                    break;
+                case "tx_dexp_enable_ex": c.NoiseGateEnabled = enabled; break;
             }
         }
         private void handleReturnTripTime()
@@ -6169,10 +6316,6 @@ namespace Thetis
             // used by a client to determine total round trip time, it is just an echo
             string s = "rt;";
             sendTextFrame(s);
-        }
-        private void handleTXProfiles()
-        {
-            sendTXProfiles();
         }
         private void handleShutdown()
         {
@@ -6206,7 +6349,7 @@ namespace Thetis
             CalibrationChanged(rx);
         }
 
-        private void handleRunCatCommand(string msg)
+        private void handleRunCatCommand(string msg, int stop_version)
         {
             Debug.Print(msg);
             int col_pos = msg.IndexOf(':');
@@ -6221,7 +6364,18 @@ namespace Thetis
                 // ; will be stripped by parser calling us, lets add it
                 cat_com += ";";
 
-                string ret = consoleThreadSafe.ThreadSafeCatParse(cat_com);
+                // MW0LGE(ai) CW sent via run_cat_ex belongs to the same frame as native TCI CW.
+                string ret;
+                if ((cat_com.Length > 3 && cat_com.StartsWith("KY", StringComparison.OrdinalIgnoreCase)) ||
+                    (cat_com.Length > 5 && cat_com.StartsWith("ZZKY", StringComparison.OrdinalIgnoreCase)) ||
+                    cat_com.StartsWith("ZZKM", StringComparison.OrdinalIgnoreCase))
+                {
+                    Console c = consoleThreadSafe;
+                    Func<string> run_cw = () => stop_version == m_server?.CwStopVersion && !IsDisconnected()
+                        ? c.ThreadSafeCatParse(cat_com) : "";
+                    ret = c.InvokeRequired ? (string)c.Invoke(run_cw) : run_cw();
+                }
+                else ret = consoleThreadSafe.ThreadSafeCatParse(cat_com);
                 if (!string.IsNullOrEmpty(ret))
                 {
                     ret.Replace(";", "");
@@ -6348,19 +6502,14 @@ namespace Thetis
             if (string.IsNullOrWhiteSpace(msg))
                 return;
 
-            List<string> commands = splitTextCommands(msg);
+            // MW0LGE(ai) A stop invalidates all outstanding CW sends in this frame.
+            int stop_version = m_server?.CwStopVersion ?? 0;
+            foreach (string command in splitTextCommands(msg))
+                parseTextCommand(command, stop_version);
+        }
 
-            if (commands.Count > 1)
-            {
-                for (int i = 0; i < commands.Count; i++)
-                    parseTextFrame(commands[i]);
-
-                return;
-            }
-
-            if (commands.Count == 1)
-                msg = commands[0];
-
+        private void parseTextCommand(string msg, int stop_version)
+        {
             //Debug.Print("TCI Msg : " + msg);
 
             if (m_server != null && m_server.LogForm != null) m_server.LogForm.Log(true, getSafeIncomingLogText(msg));
@@ -6451,16 +6600,16 @@ namespace Thetis
                         handleCwMacrosSpeedDown(args);
                         break;
                     case "cw_macros":
-                        handleCwMacros(args);
+                        handleCwMacros(args, stop_version);
                         break;
                     case "cw_terminal":
                         handleCwTerminal(args);
                         break;
                     case "cw_msg":
-                        handleCwMsg(args);
+                        handleCwMsg(args, stop_version);
                         break;
                     case "keyer":
-                        handleKeyer(args);
+                        handleKeyer(args, stop_version);
                         break;
                     case "tune":
                         handleTune(args);
@@ -6711,15 +6860,19 @@ namespace Thetis
                     case "rx_ctun_ex":
                         handleCTUN(args); // bespoke thetis cmd for ctun
                         break;
+                    // MW0LGE(ai)
+                    case "pa_profile_ex":
                     case "tx_profile_ex":
-                        handleTXProfile(args); // bespoke thetis cmd to select tx profile
+                    case "rx_eq_curve_ex": // MW0LGE(ai)
+                    case "rx_eq_enable_ex":
+                        handleProcessing(cmd, args);
                         break;
                     case "calibration_ex":
                         handleCalibration(args); // bespoke thetis cmd to get calibration data
                         break;
                     case "run_cat_ex":
                         // this is special, we send whole of msg and handle it there
-                        handleRunCatCommand(msg);
+                        handleRunCatCommand(msg, stop_version);
                         break;
                     case "ps-a":
                         handlePureSignalAuto(args);
@@ -6738,6 +6891,9 @@ namespace Thetis
                         break;
                     case "0beat":
                         handleZeroBeat(args);
+                        break;
+                    default:
+                        if (TCIpermissions.TXProcessingCommands.Contains(cmd)) handleProcessing(cmd, args);
                         break;
                 }
             }
@@ -6853,18 +7009,24 @@ namespace Thetis
                     case "spot_clear":
                         handleSpotClear();
                         break;
+                    // MW0LGE(ai)
+                    case "pa_profile_ex":
+                    case "tx_profile_ex":
+                    case "rx_eq_curve_ex": // MW0LGE(ai)
+                    case "tx_phase_rotator_status_ex":
+                    case "tx_vox_active_ex":
+                    case "rx_eq_enable_ex":
+                    case "pa_profiles_ex":
+                    case "pa_profile_locked_ex":
                     case "tx_profiles_ex":
-                        handleTXProfiles(); // bespoke thetis cmd to send out tx profiles list
+                        handleProcessing(cmd);
                         break;
                     case "shutdown_ex":
                         handleShutdown(); // bespoke thetis cmd  to do a full shutdown
                         break;
-                    case "tx_profile_ex":
-                        {
-                            string[] tmpArgs = new string[0];
-                            handleTXProfile(tmpArgs); // bespoke thetis cmd to select tx profile
-                            break;
-                        }
+                    default:
+                        if (TCIpermissions.TXProcessingCommands.Contains(cmd)) handleProcessing(cmd);
+                        break;
                     case "rt":
                         handleReturnTripTime();
                         break;
@@ -10111,8 +10273,12 @@ namespace Thetis
 
                     console.RXGainChangedHandlers += OnRxAfGainChanged;
                     console.CTUNChangedHandlers += OnCTUNChanged;
-                    console.TXProfileChangedHandlers += OnTXProfileChanged;
-                    console.TXProfilesChangedHandlers += OnTXProfilesChanged;
+                    // MW0LGE(ai)
+                    console.TXProfileChangedHandlers += onProfileChanged;
+                    console.TXProfilesChangedHandlers += onProcessingChanged;
+                    console.PAProfileChangedHandlers += onProfileChanged;
+                    console.GeneralSettingsChangedHandlers += onProcessingButtonChanged;
+                    console.AudioProcessingChangedHandlers += onProcessingChanged;
 
                     console.MeterCalOffsetChangedHandlers += OnCalibrationChanged;
                     console.DisplayOffsetChangedHandlers += OnCalibrationChanged;
@@ -10305,8 +10471,12 @@ namespace Thetis
 
                     console.RXGainChangedHandlers -= OnRxAfGainChanged;
                     console.CTUNChangedHandlers -= OnCTUNChanged;
-                    console.TXProfileChangedHandlers -= OnTXProfileChanged;
-                    console.TXProfilesChangedHandlers -= OnTXProfilesChanged;
+                    // MW0LGE(ai)
+                    console.TXProfileChangedHandlers -= onProfileChanged;
+                    console.TXProfilesChangedHandlers -= onProcessingChanged;
+                    console.PAProfileChangedHandlers -= onProfileChanged;
+                    console.GeneralSettingsChangedHandlers -= onProcessingButtonChanged;
+                    console.AudioProcessingChangedHandlers -= onProcessingChanged;
 
                     console.MeterCalOffsetChangedHandlers -= OnCalibrationChanged;
                     console.DisplayOffsetChangedHandlers -= OnCalibrationChanged;
@@ -10442,19 +10612,20 @@ namespace Thetis
             m_cwController?.SetTerminalEnabled(socketListener, rx, enabled);
         }
 
-        internal void SendCwMacro(TCPIPtciSocketListener socketListener, int rx, string text)
+        internal int CwStopVersion => m_cwController?.StopVersion ?? 0; // MW0LGE(ai)
+        internal void SendCwMacro(TCPIPtciSocketListener socketListener, int rx, string text, int stop_version)
         {
-            m_cwController?.SendMacro(socketListener, rx, text);
+            m_cwController?.SendMacro(socketListener, rx, text, stop_version);
         }
 
-        internal void SendCwMessage(TCPIPtciSocketListener socketListener, int rx, string prefix, string callsign, string suffix)
+        internal void SendCwMessage(TCPIPtciSocketListener socketListener, int rx, string prefix, string callsign, string suffix, int stop_version)
         {
-            m_cwController?.SendMessage(socketListener, rx, prefix, callsign, suffix);
+            m_cwController?.SendMessage(socketListener, rx, prefix, callsign, suffix, stop_version);
         }
 
-        internal void UpdateCwMessageCallsign(TCPIPtciSocketListener socketListener, string callsign)
+        internal void UpdateCwMessageCallsign(TCPIPtciSocketListener socketListener, string callsign, int stop_version)
         {
-            m_cwController?.UpdatePendingCallsign(socketListener, callsign);
+            m_cwController?.UpdatePendingCallsign(socketListener, callsign, stop_version);
         }
 
         internal void StopCwMacros(TCPIPtciSocketListener socketListener)
@@ -10462,9 +10633,16 @@ namespace Thetis
             m_cwController?.Stop(socketListener);
         }
 
-        internal void HandleCwKeyer(TCPIPtciSocketListener socketListener, int rx, bool pressed, int durationMs)
+        internal bool CancelCwMessages(CWX cwx) // MW0LGE(ai)
         {
-            m_cwController?.HandleKeyer(socketListener, rx, pressed, durationMs);
+            TCICWController controller = m_cwController;
+            if (controller == null) return false;
+            controller.CancelMessages(cwx);
+            return true;
+        }
+        internal void HandleCwKeyer(TCPIPtciSocketListener socketListener, int rx, bool pressed, int durationMs, int stop_version)
+        {
+            m_cwController?.HandleKeyer(socketListener, rx, pressed, durationMs, stop_version);
         }
 
         internal void NotifyCwTciPttReleased(TCPIPtciSocketListener socketListener)
@@ -10609,6 +10787,16 @@ namespace Thetis
         {
             get { return getActiveAudioStreamCount(); }
         }
+        // MW0LGE(ai) Advertise only a listener that actually started on this interface.
+        internal int WebClientPort(IPAddress local_address, bool secure)
+        {
+            if (m_stopServer || m_server == null || m_ipNport == null) return 0;
+            if (!m_ipNport.Address.Equals(IPAddress.Any) && !m_ipNport.Address.Equals(local_address)) return 0;
+            if (secure) return m_wssSupport == null ? 0 : m_ipNport.Port + 2;
+            if (m_bEnableAuthenticatedWS) return m_authWsServer == null ? 0 : m_ipNport.Port + 1;
+            return IPAddress.IsLoopback(local_address) ? m_ipNport.Port : 0;
+        }
+
         public bool IsServerRunning
         {
             get { return m_server != null; }
@@ -10896,6 +11084,7 @@ namespace Thetis
         }
         public void OnModeChangeHandler(int rx, DSPMode oldMode, DSPMode newMode, Band oldBand, Band newBand)
         {
+            onProcessingChanged(); // MW0LGE(ai) Broadcast FM can change the transmit restriction.
             lock (m_objLocker)
             {
                 if (m_server == null || m_socketListenersList == null) return;
@@ -10970,6 +11159,7 @@ namespace Thetis
         }
         private void OnVFOTXChanged(bool vfoB, bool oldState, bool newState)
         {
+            onProcessingChanged(); // MW0LGE(ai) Broadcast FM can change the transmit restriction.
             lock (m_objLocker)
             {
                 if (m_server == null || m_socketListenersList == null) return;
@@ -11069,6 +11259,7 @@ namespace Thetis
         }
         public void OnRX2EnabledChanged(bool enabled)
         {
+            onProcessingChanged(); // MW0LGE(ai) Broadcast FM can change the transmit restriction.
             lock (m_objLocker)
             {
                 if (m_server == null || m_socketListenersList == null) return;
@@ -11129,6 +11320,7 @@ namespace Thetis
         }
         private void OnTuneChanged(int rx, bool oldTune, bool newTune)
         {
+            onProcessingChanged(); // MW0LGE(ai)
             lock (m_objLocker)
             {
                 if (m_server == null || m_socketListenersList == null) return;
@@ -11141,6 +11333,7 @@ namespace Thetis
         }
         private void OnTwoToneChanged(int rx, bool oldTwoTone, bool newTwoTone)
         {
+            onProcessingChanged(); // MW0LGE(ai)
             lock (m_objLocker)
             {
                 if (m_server == null || m_socketListenersList == null) return;
@@ -11410,29 +11603,54 @@ namespace Thetis
                 }
             }
         }
-        private void OnTXProfileChanged(string old_name, string new_name)
-        {
-            lock (m_objLocker)
-            {
-                if (m_server == null || m_socketListenersList == null) return;
+        // MW0LGE(ai) Coalesce desktop, CAT and profile changes after the current UI event.
+        private int _processing_pending;
 
-                foreach (TCPIPtciSocketListener socketListener in m_socketListenersList)
+        private void onProcessingChanged()
+        {
+            Console c = _console;
+            if (c == null || !c.IsHandleCreated || c.IsDisposed || Interlocked.Exchange(ref _processing_pending, 1) != 0) return;
+            try
+            {
+                c.BeginInvoke(new MethodInvoker(() =>
                 {
-                    socketListener.TXProfileChanged(new_name);
-                }
+                    Interlocked.Exchange(ref _processing_pending, 0);
+                    if (c.IsDisposed || c.IsSetupFormNull) return;
+                    TCPIPtciSocketListener[] listeners;
+                    lock (m_objLocker)
+                    {
+                        if (m_server == null || m_socketListenersList == null || m_socketListenersList.Count == 0) return;
+                        listeners = m_socketListenersList.Cast<TCPIPtciSocketListener>().ToArray();
+                    }
+                    var state = TCPIPtciSocketListener.GetProcessingState(c);
+                    foreach (var listener in listeners) listener.SendProcessingState(state);
+                }));
+            }
+            catch (InvalidOperationException) { Interlocked.Exchange(ref _processing_pending, 0); } // Console closing.
+        }
+
+        private void onProcessingButtonChanged(int rx, OtherButtonId id, bool old_state, bool new_state,
+            Dictionary<OtherButtonId, bool> settings)
+        {
+            switch (id)
+            {
+                case OtherButtonId.RX_EQ:
+                case OtherButtonId.TX_EQ:
+                case OtherButtonId.CFC:
+                case OtherButtonId.CFC_EQ:
+                case OtherButtonId.PHASE_ROT:
+                case OtherButtonId.LEVELER: // MW0LGE(ai)
+                case OtherButtonId.COMP:
+                case OtherButtonId.VOX:
+                case OtherButtonId.DEXP:
+                    onProcessingChanged();
+                    break;
             }
         }
-        private void OnTXProfilesChanged()
-        {
-            lock (m_objLocker)
-            {
-                if (m_server == null || m_socketListenersList == null) return;
 
-                foreach (TCPIPtciSocketListener socketListener in m_socketListenersList)
-                {
-                    socketListener.TXProfilesChanged();
-                }
-            }
+        private void onProfileChanged(string old_name, string new_name)
+        {
+            onProcessingChanged();
         }
         private void OnCalibrationChanged(int rx, float oldcal, float newcal)
         {
@@ -12064,6 +12282,10 @@ namespace Thetis
             private int _keyerRx = -1;
             private bool _keyerAssertedMox = false;
             private bool _disposed = false;
+            private int _stop_version; // MW0LGE(ai) Invalidate commands waiting to run on the console.
+            public int StopVersion => Volatile.Read(ref _stop_version); // MW0LGE(ai)
+            private int _poll_pending;
+            private bool _cancel_messages;
 
             public TCICWController(TCPIPtciServer server)
             {
@@ -12086,14 +12308,17 @@ namespace Thetis
 
             public void Dispose()
             {
+                CWTxOperation completed; // MW0LGE(ai)
                 bool stopKeyer;
                 bool shouldReleaseDirectKeyerMox;
                 bool releaseTerminalTciPtt;
 
                 lock (_lockObj)
                 {
+                    if (_disposed) return;
                     _disposed = true;
                     _pendingOperations.Clear();
+                    completed = _activeOperation;
                     _activeOperation = null;
                     stopKeyer = _keyerPressed || _keyerReleasePending;
                     _keyerPressed = false;
@@ -12123,7 +12348,12 @@ namespace Thetis
                 if (shouldReleaseDirectKeyerMox)
                     releaseDirectKeyerMox();
                 if (releaseTerminalTciPtt)
-                    InvokeOnConsole(c => c.TCIPTT = false);
+                    _server._console.ReleaseCwTerminalPTT(); // MW0LGE(ai)
+                if (completed != null)
+                {
+                    InvokeOnConsole(c => c.CWXForm.AbortSending());
+                    if (completed.RestoreBaseSpeed) SetMacroSpeedSilently(completed.BaseSpeedWpm);
+                }
                 _keyerScheduleEvent?.Dispose();
             }
 
@@ -12196,7 +12426,7 @@ namespace Thetis
 
             public void SetTerminalEnabled(TCPIPtciSocketListener owner, int rx, bool enabled)
             {
-                lock (_lockObj)
+                onConsoleLocked(() => // MW0LGE(ai)
                 {
                     if (rx < 0 || rx > 1) return;
 
@@ -12227,53 +12457,92 @@ namespace Thetis
                     }
 
                     releaseOwnershipIfIdleLocked();
-                }
+                });
             }
 
-            public void SendMacro(TCPIPtciSocketListener owner, int rx, string text)
+            // MW0LGE(ai) Never wait for the UI with the controller lock held.
+            private void onConsoleLocked(Action action = null)
             {
-                lock (_lockObj)
+                InvokeOnConsole(c =>
                 {
-                    if (!isCwTargetAvailableLocked(rx)) return;
-                    if (!tryAcquireOwnershipLocked(owner)) return;
-                    if (_keyerPressed) return;
-
-                    CWTxOperation operation = buildMacroOperation(rx, text);
-                    operation.Owner = owner;
-                    _pendingOperations.Enqueue(operation);
-                    startNextOperationLocked();
-                }
-            }
-
-            public void SendMessage(TCPIPtciSocketListener owner, int rx, string prefix, string callsign, string suffix)
-            {
-                lock (_lockObj)
-                {
-                    if (!isCwTargetAvailableLocked(rx)) return;
-                    if (!tryAcquireOwnershipLocked(owner)) return;
-                    if (_keyerPressed) return;
-
-                    CWTxOperation operation = buildMessageOperation(rx, prefix, callsign, suffix);
-                    operation.Owner = owner;
-                    _pendingOperations.Enqueue(operation);
-                    startNextOperationLocked();
-                }
-            }
-
-            public void HandleKeyer(TCPIPtciSocketListener owner, int rx, bool pressed, int durationMs)
-            {
-                lock (_lockObj)
-                {
-                    if (pressed)
+                    lock (_lockObj)
                     {
-                        if (!tryAcquireOwnershipLocked(owner)) return;
-                        if (_activeOperation != null || _pendingOperations.Count > 0) return;
+                        if (_disposed) return;
+                        if (_cancel_messages) cancelMessagesLocked();
+                        action?.Invoke();
+                    }
+                });
+            }
 
-                        if (_keyerReleasePending)
+            public void CancelMessages(CWX cwx)
+            {
+                lock (_lockObj)
+                {
+                    // MW0LGE(ai) ZZSS must drop the key even when the console is busy.
+                    Interlocked.Increment(ref _stop_version);
+                    cwx.AbortSending();
+                    if (_disposed || (_activeOperation == null && _pendingOperations.Count == 0 && !_terminalTciPttAsserted &&
+                        ((!_keyerPressed && !_keyerAssertedMox) || cwx.CanTransmit))) return;
+                    releaseTerminalTciPttIfOwnedLocked(); // MW0LGE(ai) Cancel any queued PTT assertion immediately.
+                    _cancel_messages = true;
+                }
+
+                onConsoleLocked();
+            }
+
+            private void cancelMessagesLocked()
+            {
+                _cancel_messages = false;
+                _pendingOperations.Clear();
+                _releaseTerminalTciPttWhenIdle = true;
+                completeActiveOperationLocked();
+                if (!_server._console.CanTransmitCWX)
+                {
+                    releaseKeyerLocked();
+                    releaseIdleKeyerMox();
+                }
+            }
+
+            private void sendMessage(TCPIPtciSocketListener owner, int rx, int stop_version, Func<CWTxOperation> build)
+            {
+                if (stop_version != StopVersion || !_server._console.CanTransmitCWX) return;
+                onConsoleLocked(() =>
+                {
+                    if (stop_version != StopVersion || !_server._console.CanTransmitCWX) return;
+                    if (!isCwTargetAvailableLocked(rx) || !tryAcquireOwnershipLocked(owner) || _keyerPressed) return;
+
+                    CWTxOperation operation = build();
+                    operation.Owner = owner;
+                    _pendingOperations.Enqueue(operation);
+                    startNextOperationLocked();
+                });
+            }
+
+            public void SendMacro(TCPIPtciSocketListener owner, int rx, string text, int stop_version)
+            {
+                sendMessage(owner, rx, stop_version, () => buildMacroOperation(rx, text));
+            }
+
+            public void SendMessage(TCPIPtciSocketListener owner, int rx, string prefix, string callsign, string suffix, int stop_version)
+            {
+                sendMessage(owner, rx, stop_version, () => buildMessageOperation(rx, prefix, callsign, suffix));
+            }
+
+            public void HandleKeyer(TCPIPtciSocketListener owner, int rx, bool pressed, int durationMs, int stop_version)
+            {
+                // MW0LGE(ai) Keep release timing independent of UI load.
+                if (pressed)
+                {
+                    if (stop_version != StopVersion || !_server._console.CanTransmitCWX) return;
+                    onConsoleLocked(() =>
+                    {
+                        if (stop_version != StopVersion || !_server._console.CanTransmitCWX) return;
+                        // MW0LGE(ai) Reacquire ownership after dropping the previous timed element.
+                        if (_keyerReleasePending && isCurrentOwnerLocked(owner))
                             releaseKeyerLocked();
 
-                        if (_keyerPressed)
-                            return;
+                        if (!tryAcquireOwnershipLocked(owner)) return;
+                        if (_activeOperation != null || _pendingOperations.Count > 0 || _keyerPressed) return;
 
                         if (!selectCwTargetLocked(rx) || !isCWModeLocked())
                         {
@@ -12290,23 +12559,28 @@ namespace Thetis
                         _keyerPressed = true;
                         _keyerReleasePending = false;
                         _keyerPressedAtTicks = _keyerStopwatch.ElapsedTicks;
-                        _keyerReleaseAtTicks = -1;
                         _keyerRx = rx;
-                        return;
-                    }
+                        // MW0LGE(ai) Arm the watchdog on the keyer thread, even if no release ever arrives.
+                        _keyerReleaseAtTicks = _keyerPressedAtTicks + millisecondsToStopwatchTicks(DirectKeyerWatchdogMs);
+                        _keyerScheduleEvent.Set();
+                    });
+                    return;
+                }
 
-                    if (!isCurrentOwnerLocked(owner)) return;
+                lock (_lockObj)
+                {
+                    if (_disposed || !isCurrentOwnerLocked(owner)) return;
                     if (!_keyerPressed) return;
 
                     scheduleKeyerReleaseLocked(durationMs);
                 }
             }
 
-            public void UpdatePendingCallsign(TCPIPtciSocketListener owner, string callsign)
+            public void UpdatePendingCallsign(TCPIPtciSocketListener owner, string callsign, int stop_version)
             {
                 lock (_lockObj)
                 {
-                    if (!isCurrentOwnerLocked(owner)) return;
+                    if (stop_version != StopVersion || !isCurrentOwnerLocked(owner)) return;
                     if (_activeOperation == null) return;
                     if (_activeOperation.CallsignSegmentIndex < 0) return;
                     if (_activeOperation.NextSegmentIndex > _activeOperation.CallsignSegmentIndex) return;
@@ -12327,14 +12601,14 @@ namespace Thetis
 
                 lock (_lockObj)
                 {
-                    if (_activeOperation == null) return;
+                    if (_cancel_messages || _activeOperation == null) return;
                     if (!isTerminalEnabledLocked(_activeOperation.Rx)) return;
                     if (_activeOperation.EmptyNotified) return;
                     if (_pendingOperations.Count > 0) return;
                     if (_activeOperation.NextSegmentIndex < _activeOperation.Segments.Count) return;
                     if (remainingRemoteCharacters > 0) return;
                     if (pendingElements <= 0) return;
-
+                    if (_server._console.ActiveCWX?.RemoteCharacterCancelled != false) return; // MW0LGE(ai)
                     _activeOperation.EmptyNotified = true;
                     rx = _activeOperation.Rx;
                     notifyEmpty = true;
@@ -12344,53 +12618,23 @@ namespace Thetis
                     _server.OnCwMacrosEmpty(rx);
             }
 
-            public void Stop(TCPIPtciSocketListener owner)
+            public void Stop(TCPIPtciSocketListener owner, bool disconnect = false)
             {
-                int restoreSpeed = -1;
-                bool shouldReleaseDirectKeyerMox = false;
-                bool shouldReleaseMox = false;
-                bool stopKeyer = false;
-
                 lock (_lockObj)
                 {
-                    if (!isCurrentOwnerLocked(owner)) return;
+                    if (_disposed || !isCurrentOwnerLocked(owner)) return;
 
-                    cancelKeyerReleaseScheduleLocked();
-                    _pendingOperations.Clear();
-
-                    if (_activeOperation != null && _activeOperation.RestoreBaseSpeed)
-                        restoreSpeed = _activeOperation.BaseSpeedWpm;
-
-                    _activeOperation = null;
-                    stopKeyer = _keyerPressed || _keyerReleasePending;
-                    _keyerPressed = false;
-                    _keyerReleasePending = false;
-                    _keyerPressedAtTicks = -1;
-                    _keyerReleaseAtTicks = -1;
-                    _keyerRx = -1;
-                    shouldReleaseDirectKeyerMox = captureDirectKeyerMoxReleaseLocked();
-                    shouldReleaseMox = true;
-
-                    _releaseTerminalTciPttWhenIdle = false;
-                    releaseOwnershipIfIdleLocked();
+                    // MW0LGE(ai) Stop the key and the shared CWX queue before any UI work.
+                    Interlocked.Increment(ref _stop_version);
+                    if (disconnect) Array.Clear(_terminalEnabledByRx, 0, _terminalEnabledByRx.Length);
+                    if (_activeOperation != null) _server._console.ActiveCWX?.AbortSending();
+                    if (_keyerPressed) releaseKeyerLocked();
+                    releaseTerminalTciPttIfOwnedLocked();
+                    _cancel_messages = true;
                 }
 
-                if (restoreSpeed > 0)
-                    SetMacroSpeed(restoreSpeed);
-
-                InvokeOnConsole(c => c.CWXForm.AbortSending());
-                if (stopKeyer)
-                    setDirectKeyerState(false);
-                if (shouldReleaseDirectKeyerMox)
-                    releaseDirectKeyerMox();
-
-                if (shouldReleaseMox)
-                {
-                    lock (_lockObj)
-                    {
-                        releaseTerminalTciPttIfOwnedLocked();
-                    }
-                }
+                // Keep the socket thread free while the console restores WPM.
+                postOnConsole(() => onConsoleLocked());
             }
 
             public void HandleTciPttReleased(TCPIPtciSocketListener owner)
@@ -12408,19 +12652,7 @@ namespace Thetis
 
             public void DisconnectClient(TCPIPtciSocketListener owner)
             {
-                if (owner == null) return;
-
-                lock (_lockObj)
-                {
-                    if (!isCurrentOwnerLocked(owner)) return;
-
-                    for (int i = 0; i < _terminalEnabledByRx.Length; i++)
-                        _terminalEnabledByRx[i] = false;
-
-                    _releaseTerminalTciPttWhenIdle = false;
-                }
-
-                Stop(owner);
+                if (owner != null) Stop(owner, true); // MW0LGE(ai)
             }
 
             private static int clampMacroSpeed(int speed)
@@ -12600,20 +12832,32 @@ namespace Thetis
 
             private void PollCallback(object state)
             {
+                // MW0LGE(ai) Coalesce ticks while the UI is busy. Disconnect must never wait on an Invoke.
                 lock (_lockObj)
                 {
-                    if (_disposed) return;
+                    if (_disposed || (_activeOperation == null && _pendingOperations.Count == 0 &&
+                        !_keyerPressed && !_releaseTerminalTciPttWhenIdle)) return;
+                }
+                if (Interlocked.Exchange(ref _poll_pending, 1) != 0) return;
+                try { InvokeOnConsole(c => pollOnConsole()); }
+                finally { Volatile.Write(ref _poll_pending, 0); }
+            }
 
+            private void pollOnConsole()
+            {
+                lock (_lockObj)
+                {
+                    if (_disposed || _cancel_messages) return;
                     if (_activeOperation != null && (!selectCwTargetLocked(_activeOperation.Rx) || !isCWModeLocked()))
                     {
-                        abortOperationsForNonCWLocked();
+                        abortOperationsLocked();
                         return;
                     }
 
                     if ((_keyerPressed || _keyerReleasePending) &&
                         (_keyerRx < 0 || !selectCwTargetLocked(_keyerRx) || !isCWModeLocked()))
                     {
-                        abortOperationsForNonCWLocked();
+                        abortOperationsLocked();
                         return;
                     }
 
@@ -12666,12 +12910,12 @@ namespace Thetis
 
             private void startNextOperationLocked()
             {
-                if (_activeOperation != null || _pendingOperations.Count < 1 || _keyerPressed) return;
+                if (!_server._console.CanTransmitCWX || _activeOperation != null || _pendingOperations.Count < 1 || _keyerPressed) return;
 
                 CWTxOperation nextOperation = _pendingOperations.Peek();
                 if (!selectCwTargetLocked(nextOperation.Rx) || !isCWModeLocked())
                 {
-                    abortOperationsForNonCWLocked();
+                    abortOperationsLocked();
                     return;
                 }
 
@@ -12689,11 +12933,11 @@ namespace Thetis
 
             private void queueNextSegmentLocked()
             {
-                if (_activeOperation == null) return;
+                if (!_server._console.CanTransmitCWX || _activeOperation == null) return;
                 if (_activeOperation.NextSegmentIndex >= _activeOperation.Segments.Count) return;
                 if (!selectCwTargetLocked(_activeOperation.Rx) || !isCWModeLocked())
                 {
-                    abortOperationsForNonCWLocked();
+                    abortOperationsLocked();
                     return;
                 }
 
@@ -12707,6 +12951,7 @@ namespace Thetis
                 _activeOperation.NextSegmentIndex++;
                 InvokeOnConsole(c =>
                 {
+                    if (!c.CanTransmitCWX) return; // MW0LGE(ai)
                     byte[] bytes = Encoding.ASCII.GetBytes(text);
                     c.CWXForm.RemoteMessage(bytes);
                 });
@@ -12737,8 +12982,9 @@ namespace Thetis
                 return mode == DSPMode.CWL || mode == DSPMode.CWU;
             }
 
-            private void abortOperationsForNonCWLocked()
+            private void abortOperationsLocked()
             {
+                Interlocked.Increment(ref _stop_version); // MW0LGE(ai)
                 int restoreSpeed = -1;
 
                 cancelKeyerReleaseScheduleLocked();
@@ -12776,6 +13022,7 @@ namespace Thetis
             private bool tryAcquireOwnershipLocked(TCPIPtciSocketListener owner)
             {
                 if (owner == null) return true;
+                if (owner.IsDisconnected()) return false; // MW0LGE(ai)
 
                 if (_currentOwner == null || ReferenceEquals(_currentOwner, owner))
                 {
@@ -12806,7 +13053,7 @@ namespace Thetis
                         lock (_lockObj)
                         {
                             if (_disposed) return;
-                            if (!_keyerReleasePending || !_keyerPressed)
+                            if (!_keyerPressed)
                                 break;
 
                             releaseAtTicks = _keyerReleaseAtTicks;
@@ -12818,7 +13065,7 @@ namespace Thetis
                         lock (_lockObj)
                         {
                             if (_disposed) return;
-                            if (!_keyerReleasePending || !_keyerPressed)
+                            if (!_keyerPressed)
                                 break;
                             if (_keyerReleaseAtTicks != releaseAtTicks)
                                 continue;
@@ -12849,29 +13096,8 @@ namespace Thetis
 
             private bool tryReleaseDirectKeyerFromPollLocked()
             {
-                if (!_keyerPressed) return false;
-
-                long nowTicks = _keyerStopwatch.ElapsedTicks;
-
-                if (_keyerReleasePending)
-                {
-                    if (_keyerReleaseAtTicks >= 0 && nowTicks >= _keyerReleaseAtTicks)
-                    {
-                        releaseKeyerLocked();
-                        return true;
-                    }
-
-                    return false;
-                }
-
-                if (_keyerPressedAtTicks < 0)
-                    return false;
-
-                long watchdogAtTicks = _keyerPressedAtTicks + millisecondsToStopwatchTicks(DirectKeyerWatchdogMs);
-                if (nowTicks < watchdogAtTicks)
-                    return false;
-
-                Debug.Print("TCI keyer watchdog releasing stale direct-key press.");
+                // MW0LGE(ai) The scheduler and its polling fallback share one deadline.
+                if (!_keyerPressed || _keyerStopwatch.ElapsedTicks < _keyerReleaseAtTicks) return false;
                 releaseKeyerLocked();
                 return true;
             }
@@ -12887,12 +13113,33 @@ namespace Thetis
                 _keyerPressedAtTicks = -1;
                 _keyerReleaseAtTicks = -1;
                 _keyerRx = -1;
-                bool shouldReleaseDirectKeyerMox = captureDirectKeyerMoxReleaseLocked();
-
                 setDirectKeyerState(false);
-                if (shouldReleaseDirectKeyerMox)
-                    releaseDirectKeyerMox();
                 releaseOwnershipIfIdleLocked();
+
+                // MW0LGE(ai) The scheduler can drop the key immediately. Never block it waiting for MOX.
+                if (!_keyerAssertedMox) return;
+                postOnConsole(releaseIdleKeyerMox);
+            }
+
+            private void postOnConsole(Action action) // MW0LGE(ai)
+            {
+                Console c = _server._console;
+                if (c == null || c.IsDisposed) return;
+                if (!c.InvokeRequired) action();
+                else
+                {
+                    try { c.BeginInvoke(action); }
+                    catch (InvalidOperationException) { } // Console closing.
+                }
+            }
+
+            private void releaseIdleKeyerMox()
+            {
+                lock (_lockObj)
+                {
+                    if (!_keyerPressed && captureDirectKeyerMoxReleaseLocked())
+                        releaseDirectKeyerMox();
+                }
             }
 
             private void cancelKeyerReleaseScheduleLocked()
@@ -12940,10 +13187,14 @@ namespace Thetis
                     return;
                 }
 
-                bool alreadyTciPtt = InvokeOnConsole(c => c.TCIPTT, false);
-                if (!alreadyTciPtt)
+                // MW0LGE(ai) Check for cancellation on the UI thread before asserting PTT.
+                if (InvokeOnConsole(c =>
                 {
-                    InvokeOnConsole(c => c.TCIPTT = true);
+                    if (!c.CanTransmitCWX || c.TCIPTT) return false;
+                    c.TCIPTT = true;
+                    return true;
+                }, false))
+                {
                     _terminalTciPttAsserted = true;
                     _terminalTciPttRx = _activeOperation.Rx;
                 }
@@ -12952,7 +13203,7 @@ namespace Thetis
             private void releaseTerminalTciPttIfOwnedLocked()
             {
                 if (_terminalTciPttAsserted)
-                    InvokeOnConsole(c => c.TCIPTT = false);
+                    _server._console.ReleaseCwTerminalPTT(); // MW0LGE(ai)
 
                 _terminalTciPttAsserted = false;
                 _terminalTciPttRx = -1;
@@ -12977,7 +13228,7 @@ namespace Thetis
 
             private bool beginDirectKeyerLocked()
             {
-                if (!InvokeOnConsole(c => !c.DisablePTT, false))
+                if (!InvokeOnConsole(c => c.CanTransmitCWX, false))
                     return false;
 
                 if (!ensureDirectKeyerMoxLocked())
@@ -13003,11 +13254,7 @@ namespace Thetis
                 }
 
                 bool alreadyMox = InvokeOnConsole(c => c.MOX, false);
-                if (alreadyMox)
-                {
-                    _keyerAssertedMox = false;
-                    return true;
-                }
+                if (alreadyMox) return true; // MW0LGE(ai) A scheduled MOX release may still be pending.
 
                 bool externalTciPtt = InvokeOnConsole(c => c.TCIPTT, false);
                 bool moxActive = InvokeOnConsole(c =>
@@ -13023,7 +13270,7 @@ namespace Thetis
 
             private bool captureDirectKeyerMoxReleaseLocked()
             {
-                bool releaseDirectKeyerMox = _keyerAssertedMox && !InvokeOnConsole(c => c.TCIPTT, false);
+                bool releaseDirectKeyerMox = _keyerAssertedMox;
                 _keyerAssertedMox = false;
                 return releaseDirectKeyerMox;
             }
@@ -13032,7 +13279,7 @@ namespace Thetis
             {
                 InvokeOnConsole(c =>
                 {
-                    if (c.MOX)
+                    if (c.MOX && !c.TCIPTT)
                         c.MOX = false;
                     return 0;
                 }, 0);

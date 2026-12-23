@@ -14,7 +14,7 @@
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
     <OutputPath>bin\$(Configuration)\</OutputPath>
-    <IntermediateOutputPath>obj\$(Configuration)\</IntermediateOutputPath>
+    <IntermediateOutputPath>obj\$(Platform)\$(Configuration)\</IntermediateOutputPath> <!-- MW0LGE(ai) -->
     <DefineConstants>Debug</DefineConstants>
     <SuppressValidation>True</SuppressValidation>
     <CompilerAdditionalOptions>
@@ -24,7 +24,7 @@
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
     <OutputPath>..\..\bin\Installers\</OutputPath>
-    <IntermediateOutputPath>obj\$(Configuration)\</IntermediateOutputPath>
+    <IntermediateOutputPath>obj\$(Platform)\$(Configuration)\</IntermediateOutputPath> <!-- MW0LGE(ai) -->
     <SuppressValidation>True</SuppressValidation>
     <CompilerAdditionalOptions>
     </CompilerAdditionalOptions>
@@ -42,7 +42,7 @@
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x86' ">
     <OutputPath>bin\$(Configuration)\</OutputPath>
-    <IntermediateOutputPath>obj\$(Configuration)\</IntermediateOutputPath>
+    <IntermediateOutputPath>obj\$(Platform)\$(Configuration)\</IntermediateOutputPath> <!-- MW0LGE(ai) -->
     <DefineConstants>Debug</DefineConstants>
     <SuppressValidation>True</SuppressValidation>
     <CompilerAdditionalOptions>
@@ -52,7 +52,7 @@
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x86' ">
     <OutputPath>..\..\bin\Installers\</OutputPath>
-    <IntermediateOutputPath>obj\$(Configuration)\</IntermediateOutputPath>
+    <IntermediateOutputPath>obj\$(Platform)\$(Configuration)\</IntermediateOutputPath> <!-- MW0LGE(ai) -->
     <SuppressValidation>True</SuppressValidation>
     <CompilerAdditionalOptions>
     </CompilerAdditionalOptions>
@@ -84,6 +84,10 @@
     <EmbeddedResource Include="Thetis_en-us.wxl" />
   </ItemGroup>
   <Import Project="$(WixTargetsPath)" />
+  <!-- MW0LGE(ai) Check the packaged client for release builds when Node is available. -->
+  <Target Name="CheckWebClient" BeforeTargets="Compile" Condition="'$(Configuration)' == 'Release'">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)\..\TCIWebClient" Command="where.exe node &gt;nul 2&gt;nul || exit /b 0&#xD;&#xA;node tools\check-project.js" />
+  </Target>
   <!--
 	To modify your build process, add your task inside one of the targets below and uncomment it.
 	Other similar extension points exist, see Wix.targets.

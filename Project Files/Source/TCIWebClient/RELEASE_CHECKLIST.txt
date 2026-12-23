@@ -1,0 +1,9 @@
+Thetis Remote Web Client release checklist
+
+1. Run node tools\build-production.js
+2. Run node tools\check-project.js
+3. Open dist\index.html from a local web server and confirm the UI loads.
+4. Confirm the footer version matches the intended release version.
+5. Confirm Connect, Disconnect, RX selection, RF display, audio unlock, and licence popup still work.
+6. Run node tools\create-release.js to create the source plus dist release ZIP.
+7. Use node tools\create-release.js --dist-only when only the production dist package is required.

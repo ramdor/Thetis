@@ -106,7 +106,6 @@ namespace Thetis
         private bool restoreResetSent;
         private readonly Stopwatch fileTimer = new Stopwatch();
         private int pendingTick;
-        private int tickCount;
         private int lastSolution;
         private bool singleAttempted;
         private readonly Stopwatch attenuationDelay = new Stopwatch();
@@ -167,12 +166,6 @@ namespace Thetis
             }
         }
 
-        private bool m_bQuckAttenuate = false;
-        public bool QuickAttenuate
-        {
-            get { return m_bQuckAttenuate; }
-            set { m_bQuckAttenuate = value; }
-        }
         public ToolTip ToolTip //[2.10.3.9]MW0LGE used by finder
         {
             get
@@ -709,11 +702,9 @@ namespace Thetis
             else if (lastSolution != 0 && solution == 0 && correction == null) Text = "PureSignal 3.0";
             lastSolution = solution;
 
-            // Consume the attempt on the same tick. Only the settling steps run at the slower cadence.
             if (_OFF || !(single || _cmdstate == eCMDState.AutoCalibrate))
                 _autoAttenuateState = eAAState.Monitor;
-            else if (attempt || tickCount == 0) timer2code();
-            if (m_bQuckAttenuate || ++tickCount >= 10) tickCount = 0;
+            else timer2code(); // MW0LGE(ai)
 
             btnPSSave.Enabled = correction == null && puresignal.CorrectionsBeingApplied;
             if (puresignal.HasInfoChanged || pending != puresignal.CorrectionPending)
@@ -918,7 +909,7 @@ namespace Thetis
                         console.SetupForm.ATTOnTX = newAtten;
 
                         // give some additional time for the network msg to get to the radio before switching back on MW0LGE_21k9d5
-                        if (m_bQuckAttenuate) attenuationDelay.Restart();
+                        attenuationDelay.Restart(); // MW0LGE(ai)
                     }
                     break;
                 case eAAState.RestoreOperation:// 2: // restore operation
@@ -1028,16 +1019,10 @@ namespace Thetis
             udPSMoxDelay_ValueChanged(this, e);
             chkPSAutoAttenuate_CheckedChanged(this, e);
             chkPSOnTop_CheckedChanged(this, e);
-            chkQuickAttenuate_CheckedChanged(this, e);
             chkShow2ToneMeasurements_CheckedChanged(this, e);
         }
 
         #endregion
-
-        private void chkQuickAttenuate_CheckedChanged(object sender, EventArgs e)
-        {
-            QuickAttenuate = chkQuickAttenuate.Checked;
-        }
 
         private void btnDefaultPeaks_Click(object sender, EventArgs e)
         {

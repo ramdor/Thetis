@@ -477,18 +477,31 @@ namespace Thetis
             }
         }
 
-        public static bool IsAllowed(string connectionId, string command, string[] args)
+        // MW0LGE(ai) Processing and profile queries are available to status viewers.
+        internal static readonly string[] TXProcessingCommands =
+        {
+            "tx_eq_enable_ex", "tx_cfc_enable_ex", "tx_cfc_post_eq_enable_ex",
+            "tx_phase_rotator_enable_ex", "tx_phase_rotator_auto_ex", "tx_comp_enable_ex",
+            "tx_comp_level_ex", "tx_vox_enable_ex", "tx_vox_threshold_ex",
+            "tx_leveler_enable_ex", "tx_true_peak_alc_ex", "tx_phase_rotator_reset_ex", // MW0LGE(ai)
+            "tx_eq_curve_ex", "tx_cfc_curve_ex", "tx_cfc_post_eq_curve_ex",
+            "tx_vox_hang_ex", "tx_dexp_enable_ex", "tx_dexp_threshold_ex"
+        };
+
+        internal static bool HasPermission(string connection_id, string permission)
         {
             lock (_lockObj)
             {
                 RuntimeSession session;
-                if (!_sessions.TryGetValue(normaliseConnectionId(connectionId), out session)) return false;
-                if (session == null || !session.Authenticated) return false;
-
-                string permission = GetPermissionForCommand(command, args);
-                if (string.IsNullOrEmpty(permission)) return false;
-                return session.Permissions.Contains(permission);
+                return _sessions.TryGetValue(normaliseConnectionId(connection_id), out session) &&
+                    session != null && session.Authenticated && !string.IsNullOrEmpty(permission) &&
+                    session.Permissions.Contains(permission);
             }
+        }
+
+        public static bool IsAllowed(string connectionId, string command, string[] args)
+        {
+            return HasPermission(connectionId, GetPermissionForCommand(command, args));
         }
 
         public static string GetPermissionForCommand(string command, string[] args)
@@ -498,8 +511,21 @@ namespace Thetis
             string cmd = command.Trim().ToLowerInvariant();
             int argCount = args == null ? 0 : args.Length;
 
+            if (TXProcessingCommands.Contains(cmd)) return argCount > 0 ? TX_SETTINGS : VIEW_STATUS; // MW0LGE(ai)
             switch (cmd)
             {
+                case "tx_phase_rotator_status_ex": // MW0LGE(ai)
+                case "tx_vox_active_ex":
+                case "pa_profiles_ex":
+                case "pa_profile_locked_ex":
+                    return argCount > 0 ? null : VIEW_STATUS;
+                case "pa_profile_ex":
+                    return argCount > 0 ? TX_POWER : VIEW_STATUS;
+                case "tx_profile_ex":
+                    return argCount > 0 ? TX_SETTINGS : VIEW_STATUS;
+                case "rx_eq_curve_ex": // MW0LGE(ai)
+                case "rx_eq_enable_ex":
+                    return argCount > 0 ? CHANGE_RX_DSP : VIEW_STATUS;
                 case "start":
                 case "stop":
                     return RADIO_POWER;
@@ -614,7 +640,6 @@ namespace Thetis
                     return TX_POWER;
                 case "split_enable":
                 case "tx_filter_band_ex":
-                case "tx_profile_ex":
                 case "mic_gain":
                 case "vfo_tx":
                 case "ps-a":
@@ -673,20 +698,21 @@ namespace Thetis
         public static List<SetupPermission> GetPermissionsForSetup()
         {
             List<SetupPermission> permissions = new List<SetupPermission>();
-            permissions.Add(createSetupPermission(VIEW_STATUS, "View Status", "Read radio and server status.", new string[] { "rit_enable", "xit_enable", "rit_offset", "xit_offset", "lock", "vfo_lock", "set_in_focus", "rx_sensors_enable", "rx_sensors_enable_ex", "tx_sensors_enable", "tx_profiles_ex", "calibration_ex", "rt", "digl_offset read", "digu_offset read" }));
+            // MW0LGE(ai)
+            permissions.Add(createSetupPermission(VIEW_STATUS, "View Status", "Read radio and server status.", new string[] { "rit_enable", "xit_enable", "rit_offset", "xit_offset", "lock", "vfo_lock", "set_in_focus", "rx_sensors_enable", "rx_sensors_enable_ex", "tx_sensors_enable", "tx_profiles_ex", "calibration_ex", "rt", "digl_offset read", "digu_offset read", "pa_profiles_ex", "pa_profile_locked_ex", "pa_profile_ex read", "tx_profile_ex read", "rx_eq_enable_ex read", "rx_eq_curve_ex read", "tx_vox_active_ex", "tx_phase_rotator_status_ex" }.Concat(TXProcessingCommands.Select(cmd => cmd + " read")).ToArray()));
             permissions.Add(createSetupPermission(VIEW_SPECTRUM, "View Spectrum", "Receive spectrum and IQ display data.", new string[] { "display_start", "display_stop", "iq_start", "iq_stop" }));
             permissions.Add(createSetupPermission(LISTEN_RX_AUDIO, "Listen RX Audio", "Receive RX and line out audio streams.", new string[] { "audio_start", "audio_stop", "line_out_start", "line_out_stop" }));
             permissions.Add(createSetupPermission(CHANGE_RX_AUDIO, "Change RX Audio", "Change RX audio, monitor, squelch, mute, balance and codec settings.", new string[] { "audio_samplerate", "audio_codec", "audio_reconfigure_begin", "audio_reconfigure_end", "audio_stream_sample_type", "audio_stream_channels", "audio_stream_samples", "audio_opus_application", "audio_opus_signal", "audio_opus_bandwidth", "audio_opus_bitrate", "audio_opus_vbr", "audio_opus_cvbr", "audio_opus_complexity", "audio_opus_fec", "audio_opus_dtx", "audio_opus_packet_loss", "audio_opus_frame_ms", "tx_stream_audio_buffering", "mute", "volume", "rx_mute", "mon_volume", "mon_enable", "rx_volume", "rx_balance", "sql_enable", "sql_enable_ex", "sql_level" }));
             permissions.Add(createSetupPermission(CHANGE_FREQUENCY, "Change Frequency", "Change VFO, DDS, IF and frequency related settings.", new string[] { "dds", "if", "vfo", "vfo_swap_ex", "vfo_control", "subvfo", "0beat", "digl_offset write", "digu_offset write" }));
             permissions.Add(createSetupPermission(CHANGE_MODE, "Change Mode", "Change modulation mode.", new string[] { "modulation" }));
             permissions.Add(createSetupPermission(CHANGE_RX_FILTER, "Change RX Filter", "Change RX filter edges.", new string[] { "rx_filter_band" }));
-            permissions.Add(createSetupPermission(CHANGE_RX_DSP, "Change RX DSP", "Change RX DSP features such as NR, NB, ANF, APF and AGC.", new string[] { "rx_nr_enable", "rx_nr_enable_ex", "rx_nb_enable", "rx_nb_enable_ex", "rx_snb_enable", "rx_anf_enable", "rx_bin_enable", "rx_apf_enable", "rx_nf_enable", "agc_auto_ex", "agc_mode", "agc_gain" }));
+            permissions.Add(createSetupPermission(CHANGE_RX_DSP, "Change RX DSP", "Change RX DSP features such as EQ, NR, NB, ANF, APF and AGC.", new string[] { "rx_eq_enable_ex", "rx_eq_curve_ex", "rx_nr_enable", "rx_nr_enable_ex", "rx_nb_enable", "rx_nb_enable_ex", "rx_snb_enable", "rx_anf_enable", "rx_bin_enable", "rx_apf_enable", "rx_nf_enable", "agc_auto_ex", "agc_mode", "agc_gain" }));
             permissions.Add(createSetupPermission(CHANGE_RX_FRONTEND, "Change RX Frontend", "Change RX enable, channels, preamp, attenuation and frontend settings.", new string[] { "rx_enable", "rx_channel_enable", "rx_step_att_enabled_ex", "rx_step_att_ex", "rx_preamp_att_ex", "vfo_sync_ex", "fm_deviation_ex", "rx_ctun_ex", "subrx" }));
             permissions.Add(createSetupPermission(CHANGE_DISPLAY, "Change Display", "Change display, IQ and spectrum stream settings.", new string[] { "display_zoom", "display_pan", "display_pixels", "display_delta_mode", "display_block_delta_mode", "display_accuracy_mode", "display_adaptive_blocks", "display_keyframe_interval", "display_quant_bits", "display_framerate", "display_fftsize", "display_window", "display_detector", "display_averaging", "display_average_time", "display_one_hz", "display_dbm_range", "iq_samplerate", "duplex" }));
-            permissions.Add(createSetupPermission(TX_PTT, "TX PTT", "Control transmit PTT.", new string[] { "trx" }));
+            permissions.Add(createSetupPermission(TX_PTT, "TX PTT", "Control PTT, enable VOX or adjust its detector while VOX is on.", new string[] { "trx", "tx_vox_enable_ex on", "tx_vox_threshold_ex (VOX on)", "tx_dexp_threshold_ex (VOX on)", "tx_vox_hang_ex (VOX on)" })); // MW0LGE(ai)
             permissions.Add(createSetupPermission(TX_TUNE, "TX Tune", "Control tune transmit mode.", new string[] { "tune" }));
-            permissions.Add(createSetupPermission(TX_POWER, "TX Power", "Change drive and tune power.", new string[] { "drive", "tune_drive", "tune_twotone" }));
-            permissions.Add(createSetupPermission(TX_SETTINGS, "TX Settings", "Change TX filter, TX profile, split, mic gain, VFO TX and PureSignal settings.", new string[] { "split_enable", "tx_filter_band_ex", "tx_profile_ex", "mic_gain", "vfo_tx", "ps-a" }));
+            permissions.Add(createSetupPermission(TX_POWER, "TX Power", "Change drive, tune power and PA profile.", new string[] { "drive", "tune_drive", "tune_twotone", "pa_profile_ex" }));
+            permissions.Add(createSetupPermission(TX_SETTINGS, "TX Settings", "Change TX filter, profile, audio processing, split, mic gain, VFO TX and PureSignal settings.", new string[] { "split_enable", "tx_filter_band_ex", "tx_profile_ex", "mic_gain", "vfo_tx", "ps-a" }.Concat(TXProcessingCommands).ToArray()));
             permissions.Add(createSetupPermission(TX_AUDIO, "TX Audio", "Send TX audio streams.", new string[] { "binary_tx_audio" }));
             permissions.Add(createSetupPermission(CW_KEYER, "CW Keyer", "Control CW keyer, terminal and macros.", new string[] { "cw_macros_speed", "cw_macros_delay", "cw_keyer_speed", "cw_macros_speed_up", "cw_macros_speed_down", "cw_macros", "cw_terminal", "cw_msg", "keyer", "cw_macros_stop" }));
             permissions.Add(createSetupPermission(SPOTS, "Spots", "Create, delete and clear spots.", new string[] { "spot", "spot_delete", "spot_clear", "spot_simulate_click" }));

@@ -512,6 +512,30 @@ namespace Thetis
         }
 
         // MW0LGE(ai) Validate both curves and their shared frequency grid before applying either.
+        // MW0LGE(ai) Both graphs share frequency positions, but have separate gains and weights.
+        internal TCIAudioCurve GetTCICurve(bool post)
+        {
+            var graph = post ? ucCFC_eq : ucCFC_comp;
+            graph.GetPointsData(out var frequency, out var gain, out var weight);
+            return new TCIAudioCurve(frequency, gain, weight, graph.GlobalGainDb, graph.ParametricEQ);
+        }
+
+        internal void SetTCICurve(bool post, TCIAudioCurve curve)
+        {
+            var graph = post ? ucCFC_eq : ucCFC_comp;
+            var other = post ? ucCFC_comp : ucCFC_eq;
+            other.GetPointsData(out _, out var gain, out var weight);
+            loadingProfile = _ignore_udpates = true;
+            try
+            {
+                graph.GlobalGainDb = curve.Global;
+                graph.SetPointsData(curve.Frequency, curve.Gain, curve.Weight);
+                other.SetPointsData(curve.Frequency, gain, weight);
+            }
+            finally { loadingProfile = _ignore_udpates = false; }
+            setCFCProfile();
+        }
+
         private bool ValidPair(string[] pair)
         {
             return pair?.Length == 2 &&

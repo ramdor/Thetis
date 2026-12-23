@@ -1,0 +1,231 @@
+/*
+ * Thetis Remote Web Client
+ * Copyright (c) 2026 Richard Samphire, MW0LGE
+ * Licensed under the same terms as Thetis. See LICENSE.txt.
+ */
+
+    .app {
+      min-height: 0;
+      --left-side-controls-width: 360px;
+      --right-side-controls-width: 360px;
+      --side-controls-toggle-width: 15px;
+      display: grid;
+      grid-template-columns: var(--left-side-controls-width) minmax(0, 1fr) var(--right-side-controls-width);
+      position: relative;
+    }
+
+    .app.left-side-controls-collapsed {
+      --left-side-controls-width: 0px;
+    }
+
+    .app.side-controls-collapsed {
+      --right-side-controls-width: 0px;
+    }
+
+    .app.left-side-controls-collapsed .side-controls-left,
+    .app.side-controls-collapsed .side-controls-right {
+      display: none;
+    }
+
+    .side-controls-toggle {
+      position: absolute;
+      z-index: 70;
+      top: 50%;
+      width: var(--side-controls-toggle-width);
+      min-width: var(--side-controls-toggle-width);
+      height: 82px;
+      min-height: 82px;
+      padding: 0;
+      border: 1px solid rgba(82, 101, 113, 0.62);
+      border-radius: 8px;
+      background-color: #151b20;
+      background-image: url("../v-dots.png");
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: 5px 25px;
+      box-shadow: 0 2px 9px rgba(0, 0, 0, 0.34);
+      line-height: 0;
+      opacity: 0.68;
+      transform: translateY(-50%);
+      transition: opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .left-side-controls-toggle {
+      left: calc(var(--left-side-controls-width) - 6px);
+    }
+
+    .right-side-controls-toggle {
+      right: calc(var(--right-side-controls-width) - 6px);
+    }
+
+    .side-controls-toggle:hover,
+    .side-controls-toggle:focus-visible {
+      opacity: 1;
+      border-color: var(--accent);
+      background-color: rgba(79, 183, 165, 0.30);
+      box-shadow: 0 0 0 1px rgba(79, 183, 165, 0.28) inset, 0 0 12px rgba(79, 183, 165, 0.24);
+      outline: none;
+    }
+
+    .side-controls-toggle:active {
+      background-color: rgba(79, 183, 165, 0.42);
+    }
+
+    .side-controls-panel {
+      grid-row: 1;
+      min-height: 0;
+      --side-top-fr: 66.666fr;
+      --side-bottom-fr: 33.334fr;
+      display: grid;
+      grid-template-rows: minmax(0, var(--side-top-fr)) 8px minmax(0, var(--side-bottom-fr));
+      gap: 4px;
+      overflow: hidden;
+      background: var(--panel);
+      padding: 8px;
+    }
+
+    .side-controls-left {
+      grid-column: 1;
+      border-right: 1px solid var(--line);
+    }
+
+    .side-controls-right {
+      grid-column: 3;
+      border-left: 1px solid var(--line);
+    }
+
+    .side-controls {
+      min-height: 0;
+      flex: 1 1 0;
+      overflow: auto;
+      padding-right: 2px;
+    }
+
+    .side-group-list {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+
+    .side-group-list > .side-group-item {
+      flex-shrink: 0;
+      border-radius: 0;
+    }
+
+    .side-group-list > .side-group-item + .side-group-item {
+      margin-top: -1px;
+    }
+
+    .side-group-top,
+    .side-group-bottom {
+      min-height: 0;
+    }
+
+    .side-group-splitter {
+      min-height: 8px;
+      height: 8px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(82, 101, 113, 0.52);
+      border-radius: 5px;
+      background: rgba(16, 22, 26, 0.88);
+      color: var(--muted);
+      cursor: row-resize;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .side-group-splitter:hover,
+    .side-group-splitter:focus-visible,
+    .side-group-splitter.dragging {
+      border-color: rgba(110, 205, 255, 0.78);
+      background: rgba(30, 64, 92, 0.38);
+      color: #ffffff;
+      outline: none;
+    }
+
+
+    .side-group-list.drag-over {
+      border: 0;
+      background: transparent;
+    }
+
+    .side-group-list > .side-meter-dock-placeholder {
+      flex-shrink: 0;
+    }
+
+    .side-group-list > .side-group-item + .side-meter-dock-placeholder,
+    .side-group-list > .side-meter-dock-placeholder + .side-group-item {
+      margin-top: -1px;
+    }
+
+    .side-meter-dock-placeholder {
+      min-height: 30px;
+      height: 30px;
+      display: grid;
+      grid-template-columns: 14px minmax(0, 1fr) auto 12px;
+      align-items: center;
+      column-gap: 6px;
+      margin: 0;
+      padding: 4px 8px;
+      border: 1px solid var(--line);
+      border-radius: 0;
+      background: #151b20;
+      pointer-events: none;
+      box-shadow: 0 0 0 1px rgba(110, 205, 255, 0.12) inset;
+    }
+
+    .side-meter-dock-placeholder::after {
+      content: "-";
+      grid-column: 4;
+      color: var(--muted);
+      font-weight: 900;
+      text-align: right;
+    }
+
+    .side-meter-dock-placeholder .view-title {
+      grid-column: 2;
+    }
+
+    main {
+      grid-column: 2;
+      grid-row: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr);
+      gap: 1px;
+      background: var(--line);
+    }
+
+    .view {
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto minmax(var(--rf-spectrum-min-height, 0px), var(--rf-spectrum-split, 58fr)) minmax(0, var(--rf-waterfall-split, 42fr));
+      background: var(--bg);
+      position: relative;
+    }
+
+    .rf-main-view {
+      --rf-spectrum-split: 58fr;
+      --rf-waterfall-split: 42fr;
+      --rf-frequency-bar-height: 32px;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .rf-body {
+      min-height: 0;
+      display: grid;
+      grid-template-rows: minmax(0, var(--rf-spectrum-split, 58fr)) var(--rf-frequency-bar-height) minmax(0, var(--rf-waterfall-split, 42fr));
+      position: relative;
+      background: var(--bg);
+      overflow: hidden;
+    }
+

@@ -1,0 +1,364 @@
+/*
+ * Thetis Remote Web Client
+ * Copyright (c) 2026 Richard Samphire, MW0LGE
+ * Licensed under the same terms as Thetis. See LICENSE.txt.
+ */
+
+    .side-panel-view {
+      border: 1px solid var(--line);
+      border-radius: 0;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .side-audio-view {
+      --rf-spectrum-split: 58fr;
+      --rf-waterfall-split: 42fr;
+      flex: 0 0 280px;
+      height: 280px;
+      min-height: 280px;
+      max-height: 280px;
+    }
+
+    .side-link-view {
+      display: grid;
+      grid-template-rows: auto auto auto minmax(0, 1fr);
+      flex: 0 0 220px;
+      height: 220px;
+      min-height: 220px;
+      max-height: 220px;
+    }
+
+    .side-meter-view {
+      background: #1b1f24;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      flex: 0 0 166px;
+      height: 166px;
+      min-height: 166px;
+      max-height: 166px;
+    }
+
+    .side-meter-view .canvas-slot {
+      background: #1b1f24;
+    }
+
+    .side-meter-view canvas {
+      background: #1b1f24;
+    }
+
+    .side-meter-source-buttons {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      pointer-events: auto;
+    }
+
+    .side-meter-source-button {
+      min-width: 24px;
+      min-height: 0;
+      height: 16px;
+      padding: 0 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(130, 155, 170, 0.72);
+      border-radius: 3px;
+      background: rgba(12, 17, 22, 0.74);
+      color: rgba(220, 230, 236, 0.92);
+      font-size: 8px;
+      font-weight: 800;
+      line-height: 1;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .side-meter-source-button:hover,
+    .side-meter-source-button:focus-visible {
+      border-color: rgba(174, 206, 225, 0.96);
+      color: #ffffff;
+      outline: none;
+    }
+
+    .side-meter-source-button.active,
+    .side-meter-source-button[aria-pressed="true"] {
+      border-color: rgba(255, 205, 90, 0.96);
+      background: rgba(212, 150, 28, 0.42);
+      color: #ffffff;
+    }
+
+    .side-meter-view .readouts {
+      flex-wrap: nowrap;
+    }
+
+    .side-meter-view .readouts span {
+      width: 50px;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .side-meter-view.floating-meter {
+      position: absolute;
+      z-index: 60;
+      width: 300px;
+      height: 118px;
+      min-width: 180px;
+      min-height: 80px;
+      max-width: none;
+      max-height: none;
+      flex: none;
+      grid-template-rows: minmax(0, 1fr);
+      border: 1px solid rgba(150, 180, 200, 0.28);
+      background: rgba(14, 20, 26, 0.14);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.36);
+      cursor: move;
+      touch-action: none;
+      -webkit-backdrop-filter: blur(3px) saturate(1.04);
+      backdrop-filter: blur(3px) saturate(1.04);
+    }
+
+    .side-meter-view.floating-meter .view-header {
+      display: none;
+    }
+
+    .side-meter-view.floating-meter .canvas-slot {
+      display: block;
+      background: rgba(14, 20, 26, 0.08);
+      -webkit-backdrop-filter: blur(3px) saturate(1.04);
+      backdrop-filter: blur(3px) saturate(1.04);
+    }
+
+    .side-meter-view.floating-meter canvas {
+      background: transparent;
+    }
+
+    .side-meter-resize-handle {
+      display: none;
+    }
+
+    .side-meter-view.floating-meter .side-meter-resize-handle {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      z-index: 4;
+      width: 20px;
+      height: 20px;
+      display: block;
+      cursor: nwse-resize;
+      touch-action: none;
+      border-top: 1px solid rgba(255, 255, 255, 0.30);
+      border-left: 1px solid rgba(255, 255, 255, 0.30);
+      background: linear-gradient(135deg, transparent 0%, transparent 47%, rgba(255, 255, 255, 0.40) 48%, rgba(255, 255, 255, 0.40) 52%, transparent 53%, transparent 100%);
+    }
+
+    .link-controls {
+      display: grid;
+      gap: 4px;
+      padding: 4px 5px 0;
+      background: rgba(14, 20, 24, 0.72);
+    }
+
+    .link-controls .check-row {
+      min-height: 17px;
+      font-size: 10.5px;
+    }
+
+    .link-readouts {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      padding: 4px 5px;
+      border-bottom: 1px solid rgba(82, 101, 113, 0.48);
+      background: rgba(14, 20, 24, 0.72);
+    }
+
+    .link-readout {
+      min-width: 0;
+      display: grid;
+      gap: 1px;
+      padding: 3px 4px;
+      border: 1px solid rgba(82, 101, 113, 0.46);
+      border-radius: 6px;
+      background: rgba(22, 29, 34, 0.86);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .link-readout span:first-child {
+      color: var(--muted);
+      font-size: 9px;
+      text-transform: uppercase;
+    }
+
+    .link-readout span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text);
+      font-size: 11px;
+    }
+
+    .link-legend {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      position: absolute;
+      left: 8px;
+      bottom: 7px;
+      z-index: 1;
+      padding: 3px 5px;
+      border-radius: 5px;
+      background: rgba(8, 12, 16, 0.72);
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .link-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .link-legend i {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .link-legend .rtt { background: #65d2ff; }
+    .link-legend .audio { background: limegreen; }
+    .link-legend .display { background: #ff6b7a; }
+
+    .side-link-view .link-legend {
+      display: none;
+    }
+
+    .side-link-view .canvas-slot {
+      margin-top: 0;
+    }
+
+    .side-group-item.dragging {
+      opacity: 0.56;
+    }
+
+    .view-header.draggable,
+    .section summary {
+      cursor: grab;
+    }
+
+    .view-header.draggable:active,
+    .section summary:active {
+      cursor: grabbing;
+    }
+
+    .rf-main-view > .view-header {
+      grid-row: 1;
+    }
+
+    .rf-main-view > .rf-body {
+      grid-row: 2;
+    }
+
+    .view-header {
+      min-height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 8px;
+      border-bottom: 1px solid var(--line);
+      background: #151b20;
+    }
+
+    .rf-main-view > .view-header[hidden] {
+      display: none !important;
+    }
+
+    .side-panel-view .view-header {
+      display: grid;
+      grid-template-columns: 14px minmax(0, 1fr) auto 12px;
+      align-items: center;
+      column-gap: 6px;
+    }
+
+    .view-title {
+      min-width: 0;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 700;
+      text-align: left;
+      line-height: 16px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-transform: uppercase;
+      justify-self: start;
+    }
+
+    .drag-burger {
+      grid-column: 1;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1;
+      opacity: 0.82;
+    }
+
+    .side-audio-view .view-title,
+    .side-meter-view .view-title {
+      grid-column: 2;
+    }
+
+    .side-link-view .view-title {
+      grid-column: 2 / 4;
+    }
+
+    .view-header-tools {
+      grid-column: 3;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .side-panel-view .view-header::after {
+      content: "-";
+      grid-column: 4;
+      color: var(--muted);
+      font-weight: 900;
+      text-align: right;
+    }
+
+    .side-panel-view.collapsed .view-header::after {
+      content: "+";
+    }
+
+    .side-panel-view.collapsed .view-header {
+      border-bottom: 0;
+    }
+
+    .side-panel-view.collapsed {
+      flex: 0 0 auto;
+      height: auto;
+      min-height: 0;
+      max-height: none;
+    }
+
+    .side-audio-view.collapsed {
+      display: grid;
+      grid-template-rows: auto;
+    }
+
+    .side-link-view.collapsed,
+    .side-meter-view.collapsed {
+      grid-template-rows: auto;
+    }
+
+    .side-audio-view.collapsed .canvas-slot,
+    .side-link-view.collapsed .link-controls,
+    .side-link-view.collapsed .link-readouts,
+    .side-link-view.collapsed .canvas-slot,
+    .side-meter-view.collapsed .canvas-slot {
+      display: none;
+    }
+

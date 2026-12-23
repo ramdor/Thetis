@@ -1,0 +1,589 @@
+<!doctype html>
+<!--
+    Thetis Remote Web Client
+    Copyright (c) 2026 Richard Samphire, MW0LGE
+    Licensed under the same terms as Thetis. See LICENSE.txt.
+-->
+<html lang="en-GB" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="google" content="notranslate">
+  <title>Thetis Remote Web Client</title>
+  <link rel="stylesheet" href="css/app.min.css?v=0.1.146">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">TCI</div>
+      <div class="brand-text">
+        <h1 class="brand-title">Thetis Remote Web Client</h1>
+        <div id="subtitle" class="brand-subtitle"><span id="statusLight" class="status-light disconnected" aria-hidden="true"></span><span id="subtitleText">Disconnected</span></div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="browser-audio-strip" role="group" aria-label="Browser audio controls">
+        <input id="browserSpeakerMuted" type="hidden" value="0">
+        <button id="browserSpeakerButton" class="browser-audio-button" type="button" title="Mute browser audio" aria-pressed="false"><span id="browserSpeakerFallback" class="browser-audio-fallback">VOL</span><img id="browserSpeakerIcon" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="" aria-hidden="true"></button>
+        <input id="browserVolume" class="browser-audio-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Browser volume">
+        <input id="browserMicMuted" class="browser-mic-control" type="hidden" value="0">
+        <button id="browserMicButton" class="browser-audio-button browser-mic-control" type="button" title="Mute browser mic" aria-pressed="false"><span id="browserMicFallback" class="browser-audio-fallback">MIC</span><img id="browserMicIcon" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="" aria-hidden="true"></button>
+        <input id="browserMicLevel" class="browser-audio-slider browser-mic-control" type="range" min="0" max="100" step="1" value="100" aria-label="Browser mic level">
+      </div>
+      <button id="rx1Button" class="rx-select" data-rx-index="0" type="button" title="Use receiver 1">RX1</button>
+      <button id="rx2Button" class="rx-select rx2" data-rx-index="1" type="button" title="Use receiver 2">RX2</button>
+      <button id="connectButton" class="primary" type="button" title="Connect to the TCI endpoint">Connect</button>
+      <button id="disconnectButton" class="danger" type="button" disabled title="Disconnect from TCI">Disconnect</button>
+    </div>
+  </header>
+
+  <div id="authModal" class="auth-modal" hidden role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <form id="authForm" class="auth-card" autocomplete="off">
+      <h2 id="authTitle" class="auth-title">Access Code Required</h2>
+      <div class="field">
+        <label for="authAccessCode">Access Code</label>
+        <input id="authAccessCode" type="password" autocomplete="one-time-code" data-no-persist="1">
+      </div>
+      <div id="authMessage" class="auth-message" aria-live="polite"></div>
+      <div class="auth-actions">
+        <button id="authSubmitButton" class="primary" type="submit">Log in</button>
+        <button id="authCancelButton" type="button">Disconnect</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="sideGroupContextMenu" class="side-group-context-menu" hidden role="menu" aria-label="Group options">
+    <button id="sideGroupSoloButton" type="button" role="menuitemcheckbox" aria-checked="false" data-checked="0"><span>Solo mode</span></button>
+    <button id="sideGroupCloseAllButton" type="button" role="menuitem"><span>Close all</span></button>
+    <button id="sideGroupOpenAllButton" type="button" role="menuitem"><span>Open all</span></button>
+  </div>
+
+  <div id="app" class="app left-side-controls-collapsed">
+    <button id="leftSideControlsToggle" class="side-controls-toggle left-side-controls-toggle" type="button" aria-label="Expand left controls" aria-expanded="false" title="Expand left controls"></button>
+    <button id="sideControlsToggle" class="side-controls-toggle right-side-controls-toggle" type="button" aria-label="Collapse controls" aria-expanded="true" title="Collapse controls"></button>
+
+    <aside id="leftSideControls" class="side-controls-panel side-controls-left" aria-label="Left controls">
+      <div id="sideLeftTopList" class="side-group-list side-group-top" data-side-list="left-top" role="group" aria-label="Left top sidebar groups"></div>
+      <div id="sideLeftGroupSplitter" class="side-group-splitter" role="separator" aria-label="Resize left sidebar groups" aria-orientation="horizontal" aria-valuemin="15" aria-valuemax="85" aria-valuenow="67" tabindex="0"></div>
+      <div id="sideLeftBottomList" class="side-group-list side-group-bottom" data-side-list="left-bottom" role="group" aria-label="Left bottom sidebar groups"></div>
+    </aside>
+
+    <aside id="rightSideControls" class="side-controls-panel side-controls-right" aria-label="Right controls">
+      <div id="sideTopList" class="side-group-list side-group-top" data-side-list="top" role="group" aria-label="Top sidebar groups">
+      <details id="sectionConnection" class="section side-group-item">
+        <summary>Connection</summary>
+        <div class="section-body">
+          <div class="field">
+            <label for="endpoint">Endpoint</label>
+            <input id="endpoint" placeholder="wss://radio.example.org:50003/" inputmode="url" autocomplete="off">
+          </div>
+          <input id="receiver" type="hidden" value="0">
+          <input id="channel" type="hidden" value="0">
+          <div class="status-line"><span>Status</span><strong id="statusText">Disconnected</strong></div>
+        </div>
+      </details>
+
+      <details id="sectionAudio" class="section side-group-item">
+        <summary>Audio</summary>
+        <div class="section-body">
+          <div class="grid-2">
+            <div class="field">
+              <label for="audioRate">Sample rate</label>
+              <select id="audioRate">
+                <option>8000</option><option>12000</option><option>16000</option><option>24000</option>
+                <option selected>48000</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="audioChannels">Channels</label>
+              <select id="audioChannels"><option selected>1</option><option>2</option></select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="packetSamples">Packet samples</label>
+              <select id="packetSamples">
+                <option>128</option><option>256</option><option>512</option><option>960</option><option>1024</option><option>2048</option><option selected>2880</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="codec">Codec</label>
+              <select id="codec"><option>pcm</option><option selected>opus</option><option>off</option></select>
+            </div>
+          </div>
+          <label class="check-row"><input id="playAudio" type="checkbox" checked>Play audio in browser</label>
+          <label class="check-row"><input id="useMic" type="checkbox" autocomplete="off" data-no-persist="1">Use mic in browser</label>
+          <label class="check-row"><input id="audioAdaptiveResampling" type="checkbox" checked>Adaptive resampling</label>
+          <div class="grid-2">
+            <div class="field">
+              <label for="audioNetworkProfile">Network profile</label>
+              <select id="audioNetworkProfile">
+                <option value="instant">Instant</option>
+                <option value="low">Low Latency</option>
+                <option value="balanced" selected>Balanced</option>
+                <option value="internet">Internet Stable</option>
+                <option value="weak">Weak Link</option>
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="audioStartBufferMs">Start buffer ms</label>
+              <input id="audioStartBufferMs" type="number" value="140" min="20" max="1000" step="10">
+            </div>
+            <div class="field">
+              <label for="audioMaxBufferMs">Max buffer ms</label>
+              <input id="audioMaxBufferMs" type="number" value="450" min="80" max="2500" step="10">
+            </div>
+            <div class="field">
+              <label for="audioBufferCapacityMs">Capacity ms</label>
+              <input id="audioBufferCapacityMs" type="number" value="650" min="120" max="3000" step="10">
+            </div>
+          </div>
+          <div class="grid-2 opus-settings">
+            <div class="field">
+              <label for="opusApplication">Opus application</label>
+              <select id="opusApplication"><option>audio</option><option selected>voip</option><option>lowdelay</option></select>
+            </div>
+            <div class="field">
+              <label for="opusSignal">Opus signal</label>
+              <select id="opusSignal"><option>auto</option><option selected>voice</option><option>music</option></select>
+            </div>
+          </div>
+          <div class="grid-2 opus-settings">
+            <div class="field">
+              <label for="opusBandwidth">Opus bandwidth</label>
+              <select id="opusBandwidth"><option>auto</option><option selected>narrowband</option><option>mediumband</option><option>wideband</option><option>superwideband</option><option>fullband</option></select>
+            </div>
+            <div class="field">
+              <label for="opusBitrate">Opus bitrate</label>
+              <input id="opusBitrate" type="number" value="16000" min="6000" max="512000" step="1000">
+            </div>
+          </div>
+          <div class="grid-2 opus-settings">
+            <div class="field">
+              <label for="opusComplexity">Opus complexity</label>
+              <input id="opusComplexity" type="number" value="10" min="0" max="10" step="1">
+            </div>
+            <div class="field">
+              <label for="opusFrameMs">Opus frame ms</label>
+              <select id="opusFrameMs"><option>2.5</option><option>5</option><option>10</option><option>20</option><option>40</option><option selected>60</option></select>
+            </div>
+          </div>
+          <div class="grid-2 opus-settings">
+            <label class="check-row"><input id="opusVbr" type="checkbox" checked>VBR</label>
+            <label class="check-row"><input id="opusCvbr" type="checkbox" checked>Constrained VBR</label>
+            <label class="check-row"><input id="opusFec" type="checkbox">FEC</label>
+            <label class="check-row"><input id="opusDtx" type="checkbox">DTX</label>
+          </div>
+          <div class="field opus-settings">
+            <label for="opusPacketLoss">Opus packet loss %</label>
+            <input id="opusPacketLoss" type="number" value="0" min="0" max="100" step="1">
+          </div>
+          <button id="audioUnlockButton" type="button">Unlock audio</button>
+        </div>
+      </details>
+
+      <details id="sectionDisplay" class="section side-group-item">
+        <summary>Display</summary>
+        <div class="section-body">
+          <div class="grid-2">
+            <div class="field">
+              <label for="rfMode">Mode</label>
+              <select id="rfMode"><option>IQ</option><option selected>Display</option><option>Off</option></select>
+            </div>
+            <div class="field">
+              <label for="iqRate">IQ sample rate</label>
+              <select id="iqRate">
+                <option>48000</option><option selected>96000</option><option>192000</option><option>384000</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rfAverage">IQ smoothing</label>
+              <select id="rfAverage"><option>Off</option><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option></select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="displayPixels">Display pixels</label>
+              <select id="displayPixels">
+                <option>360</option><option>414</option><option selected>512</option><option>720</option><option>1024</option><option>1536</option><option>2048</option><option>3200</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="displayRate">Display fps</label>
+              <select id="displayRate"><option>5</option><option>10</option><option>15</option><option selected>30</option><option>60</option></select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="rfWaterfallFramesPerLine">Frames per waterfall row</label>
+              <input id="rfWaterfallFramesPerLine" type="number" value="2" min="1" max="9999" step="1">
+            </div>
+            <div class="field">
+              <label for="displayMousewheelZoomStep">Mousewheel Zoom Step %</label>
+              <input id="displayMousewheelZoomStep" type="number" value="5" min="0.5" max="25" step="0.5">
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="displayFft">Display FFT</label>
+              <select id="displayFft">
+                <option>4096</option><option>8192</option><option>16384</option><option>32768</option><option selected>65536</option><option>131072</option><option>262144</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="displayWindow">Window</label>
+              <select id="displayWindow">
+                <option value="0">Rectangular</option><option value="1">Blackman-Harris 4T</option><option value="2" selected>Hann</option>
+                <option value="3">Flat-Top</option><option value="4">Hamming</option><option value="5">Kaiser</option><option value="6">Blackman-Harris 7T</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="displayDetector">Detector</label>
+              <select id="displayDetector"><option value="0" selected>Peak</option><option value="1">Rosenfell</option><option value="2">Average</option><option value="3">Sample</option><option value="4">RMS</option></select>
+            </div>
+            <div class="field">
+              <label for="displayAverage">Averaging</label>
+              <select id="displayAverage"><option value="0">None</option><option value="1">Recursive</option><option value="2">Time Window</option><option value="3" selected>Log Recursive</option></select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="displayMax">Max dBm</label>
+              <input id="displayMax" type="number" value="-60" min="-200" max="200" step="1">
+            </div>
+            <div class="field">
+              <label for="displayAvgTime">Average ms</label>
+              <input id="displayAvgTime" type="number" value="120" min="1" max="9999" step="0.1">
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="displayMin">Min dBm</label>
+              <input id="displayMin" type="number" value="-115" min="-200" max="200" step="1">
+            </div>
+            <div class="field">
+              <label for="displayAccuracy">Accuracy</label>
+              <select id="displayAccuracy">
+                <option value="0">0 Exact</option><option value="1">1 Normal</option><option value="2" selected>2 Saver</option>
+                <option value="3">3 Aggressive</option><option value="4">4 Very aggressive</option><option value="5">Auto</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="displayKeyframe">Keyframe</label>
+              <input id="displayKeyframe" type="number" value="120" min="0" max="1000000" step="1" title="Set to 0 to disable forced keyframes">
+            </div>
+            <div class="field">
+              <label for="quantBits">Quant bits</label>
+              <select id="quantBits"><option>6</option><option selected>7</option><option>8</option></select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <label class="check-row"><input id="displayOneHz" type="checkbox">1 Hz BW</label>
+            <label class="check-row"><input id="displayDelta" type="checkbox" checked>Delta</label>
+            <label class="check-row"><input id="displayBlockDelta" type="checkbox" checked>Block delta</label>
+            <label class="check-row"><input id="displayAdaptive" type="checkbox" checked>Adaptive blocks</label>
+          </div>
+        </div>
+      </details>
+
+      <details id="sectionViewOptions" class="section side-group-item">
+        <summary><span class="section-summary-title">View Options</span><span id="viewOptionsBandText" class="section-summary-readout">GEN</span></summary>
+        <div class="section-body">
+          <div id="viewOptionsRows" class="view-options-rows"></div>
+        </div>
+      </details>
+
+      <details id="sectionBandplan" class="section side-group-item">
+        <summary>Bandplan</summary>
+        <div class="section-body">
+          <div class="grid-2">
+            <div class="field">
+              <label for="bandplanRegion">Region/Country</label>
+              <select id="bandplanRegion"><option selected>UK</option></select>
+            </div>
+            <div class="field">
+              <div class="field" aria-hidden="true"></div>
+              <button id="bandplanUkDefaultsButton" type="button">Default</button>
+            </div>
+          </div>
+          <div id="bandplanRows" class="bandplan-rows"></div>
+        </div>
+      </details>
+
+      <details id="sectionFilters" class="section side-group-item">
+        <summary><span class="section-summary-title">Filters</span><span id="filterPresetModeText" class="section-summary-readout">USB</span></summary>
+        <div class="section-body">
+          <div id="filterPresetRows" class="filter-preset-rows"></div>
+        </div>
+      </details>
+
+      <details id="sectionTxControl" class="section side-group-item" open>
+        <summary>TX Control</summary>
+        <div class="section-body tx-control-body">
+          <div class="tx-control-meter-panel">
+            <div id="txFwdPowerMeter" class="tx-control-meter-row tx-control-power-meter">
+              <div class="tx-control-meter-label">
+                <div class="tx-control-meter-name">FWD Pwr</div>
+                <div id="txFwdPowerMeterValue" class="tx-control-meter-value">-- W</div>
+              </div>
+              <div class="tx-control-meter-track" aria-hidden="true">
+                <div class="tx-control-scale-labels"><span id="txFwdPowerScale0">0</span><span id="txFwdPowerScale1">50</span><span id="txFwdPowerScale2">100</span><span id="txFwdPowerScale3">150</span></div>
+                <div class="tx-control-meter-fill"></div>
+                <div class="tx-control-meter-ticks"><span class="major" style="left:0%"></span><span style="left:16.666%"></span><span class="major" style="left:33.333%"></span><span style="left:50%"></span><span class="major warning" style="left:66.666%"></span><span style="left:83.333%"></span><span class="major warning" style="left:100%"></span></div>
+                <div class="tx-control-meter-needle"></div>
+              </div>
+            </div>
+            <div id="txSwrMeter" class="tx-control-meter-row tx-control-swr-meter">
+              <div class="tx-control-meter-label">
+                <div class="tx-control-meter-name">SWR</div>
+                <div id="txSwrMeterValue" class="tx-control-meter-value">--</div>
+              </div>
+              <div class="tx-control-meter-track" aria-hidden="true">
+                <div class="tx-control-scale-labels"><span>1</span><span>1.5</span><span>2.5</span><span>3</span></div>
+                <div class="tx-control-meter-fill"></div>
+                <div class="tx-control-meter-ticks"><span class="major" style="left:0%"></span><span style="left:12.5%"></span><span class="major" style="left:25%"></span><span style="left:50%"></span><span class="major warning" style="left:75%"></span><span style="left:87.5%"></span><span class="major warning" style="left:100%"></span></div>
+                <div class="tx-control-meter-needle"></div>
+              </div>
+            </div>
+          </div>
+          <!-- MW0LGE(ai) -->
+          <div class="tx-profile-row">
+            <label for="txPaProfile">PA Profile</label>
+            <select id="txPaProfile" data-processing="PA_PROFILE_EX" data-list="PA_PROFILES_EX" data-no-persist="1" title="Select the power amplifier settings for this radio while receiving." disabled><option value="">n/a</option></select>
+          </div>
+          <div class="tx-profile-row">
+            <label for="txProfile">TX Profile</label>
+            <select id="txProfile" data-processing="TX_PROFILE_EX" data-list="TX_PROFILES_EX" data-no-persist="1" title="Load saved transmit settings in Thetis. This can also change VOX and the PA profile." disabled><option value="">n/a</option></select>
+          </div>
+          <div class="tx-control-slider-row">
+            <label for="txDrive">Drive</label>
+            <input id="txDrive" type="range" min="0" max="100" step="1" value="0">
+            <output id="txDriveValue" for="txDrive">--</output>
+          </div>
+          <div class="tx-control-slider-row">
+            <label for="txTuneDrive">Tune Power</label>
+            <input id="txTuneDrive" type="range" min="0" max="100" step="1" value="0">
+            <output id="txTuneDriveValue" for="txTuneDrive">--</output>
+          </div>
+        </div>
+      </details>
+
+      <!-- MW0LGE(ai) -->
+      <details id="sectionAudioProcessing" class="section side-group-item">
+        <summary>Audio Processing</summary>
+        <div class="section-body">
+          <div class="radio-control-button-row">
+            <button id="rxEqButton" class="radio-control-button" type="button" data-processing="RX_EQ_ENABLE_EX" title="Use the receive equaliser on both receivers." aria-pressed="false" disabled>RX EQ</button>
+            <button id="txEqButton" class="radio-control-button" type="button" data-processing="TX_EQ_ENABLE_EX" title="Use the transmit equaliser for your microphone audio." aria-pressed="false" disabled>TX EQ</button>
+            <button id="cfcButton" class="radio-control-button" type="button" data-processing="TX_CFC_ENABLE_EX" title="Compress different parts of your voice separately by frequency." aria-pressed="false" disabled>CFC</button>
+          </div>
+          <div class="radio-control-button-row">
+            <button id="cfcPostEqButton" class="radio-control-button" type="button" data-processing="TX_CFC_POST_EQ_ENABLE_EX" data-requires="TX_CFC_ENABLE_EX" title="Adjust the tone after CFC compression. Needs CFC on." aria-pressed="false" disabled>POST EQ</button>
+            <button id="phaseRotatorButton" class="radio-control-button" type="button" data-processing="TX_PHASE_ROTATOR_ENABLE_EX" title="Balance the positive and negative peaks in your voice." aria-pressed="false" disabled>PH ROT</button>
+            <button id="phaseAutoButton" class="radio-control-button" type="button" data-processing="TX_PHASE_ROTATOR_AUTO_EX" data-requires="TX_PHASE_ROTATOR_ENABLE_EX" title="Let Thetis choose the phase rotation for your voice. Needs PH ROT on." aria-pressed="false" disabled>AUTO</button>
+          </div>
+          <div class="radio-control-button-row">
+            <button id="compButton" class="radio-control-button" type="button" data-processing="TX_COMP_ENABLE_EX" title="Reduce the difference between loud and quiet speech." aria-pressed="false" disabled>COMP</button>
+            <button id="voxButton" class="radio-control-button" type="button" data-processing="TX_VOX_ENABLE_EX" title="Let sound at the Thetis input key the transmitter. Browser VOX is a separate control under Radio Control." aria-pressed="false" disabled>VOX</button>
+            <button id="dexpButton" class="radio-control-button" type="button" data-processing="TX_DEXP_ENABLE_EX" title="Reduce background noise in the gaps between words." aria-pressed="false" disabled>DEXP</button>
+          </div>
+          <!-- MW0LGE(ai) -->
+          <div class="radio-control-button-row">
+            <button id="levelerButton" class="radio-control-button" type="button" data-processing="TX_LEVELER_ENABLE_EX" title="Even out changes in microphone volume." aria-pressed="false" disabled>LEVELER</button>
+            <button id="truePeakButton" class="radio-control-button" type="button" data-processing="TX_TRUE_PEAK_ALC_EX" title="Let the ALC catch peaks between audio samples." aria-pressed="false" disabled>TRUE PEAK</button>
+            <button id="editCurves" class="radio-control-button" type="button" title="Edit the current RX EQ, TX EQ, CFC or Post EQ graph." disabled>CURVES…</button>
+          </div>
+          <div class="processing-meters">
+            <span id="radioVoxStatus" title="Shows when the VOX detector in Thetis is active.">Radio VOX —</span>
+            <button id="phaseReset" type="button" title="Restart the automatic phase search at 338 Hz." disabled>Reset search</button>
+            <output id="phaseStatus" title="Voice asymmetry before and after phase rotation. Smaller percentages mean better balance.">Phase —</output>
+          </div>
+          <div class="tx-control-slider-row" title="Amount of speech compression in decibels.">
+            <label for="txCompLevel">COMP</label>
+            <input id="txCompLevel" type="range" data-processing="TX_COMP_LEVEL_EX" data-no-persist="1" data-unit="dB" min="0" max="20" step="1" disabled>
+            <output for="txCompLevel">--</output>
+          </div>
+          <div class="tx-control-slider-row" title="Shared threshold for VOX and DEXP. A lower value lets quieter sounds trigger them.">
+            <label for="txVoxThreshold">VOX / DEXP</label>
+            <input id="txVoxThreshold" type="range" data-processing="TX_VOX_THRESHOLD_EX" data-no-persist="1" data-unit="dB" min="-80" max="0" step="1" disabled>
+            <output for="txVoxThreshold">--</output>
+          </div>
+          <div class="tx-control-slider-row" title="How long VOX and DEXP stay open after the sound drops below the threshold.">
+            <label for="txVoxHang">Hang</label>
+            <input id="txVoxHang" type="range" data-processing="TX_VOX_HANG_EX" data-no-persist="1" data-unit="ms" min="1" max="2000" step="1" disabled>
+            <output for="txVoxHang">--</output>
+          </div>
+        </div>
+      </details>
+
+      <details id="sectionRadioControl" class="section side-group-item">
+        <summary>Radio Control</summary>
+        <div class="section-body">
+          <input id="frequency" type="hidden" value="7100000">
+          <select id="mode" hidden><option>LSB</option><option selected>USB</option><option>CWL</option><option>CWU</option><option>AM</option><option>SAM</option><option>DSB</option><option>FM</option><option>DIGL</option><option>DIGU</option></select>
+          <div class="radio-control-button-row">
+            <button id="pttButton" class="radio-control-button radio-control-button-ptt" type="button" title="Toggle PTT" aria-pressed="false">PTT</button>
+            <button id="tuneButton" class="radio-control-button radio-control-button-tune" type="button" title="Toggle tune" aria-pressed="false">TUNE</button>
+            <button id="twoToneButton" class="radio-control-button radio-control-button-two-tone radio-control-button-two-tone-idle" type="button" title="Toggle 2-Tone" aria-pressed="false">2-Tone</button>
+          </div>
+          <div class="radio-control-button-row">
+            <button id="monButton" class="radio-control-button radio-control-button-two-tone" type="button" title="Toggle monitor" aria-pressed="false">MON</button>
+            <button id="psaButton" class="radio-control-button radio-control-button-two-tone" type="button" title="Toggle PureSignal auto" aria-pressed="false">PS-A</button>
+            <button id="duplexButton" class="radio-control-button radio-control-button-two-tone" type="button" title="Toggle display duplex" aria-pressed="false">DUP</button>
+          </div>
+          <!-- MW0LGE(ai) -->
+          <div id="pttStatus" class="ptt-status" role="status" hidden></div>
+          <div class="browser-vox-row">
+            <button id="browserVox" type="button" aria-pressed="false" title="Sound at this browser microphone will key PTT. Wear headphones to prevent feedback. Switching tabs disarms it." disabled>Arm browser VOX</button>
+            <output id="browserVoxStatus">Off</output>
+          </div>
+          <div class="tx-control-slider-row" title="Browser microphone level needed to start PTT.">
+            <label for="browserVoxThreshold">Mic trigger</label>
+            <input id="browserVoxThreshold" type="range" min="-70" max="-5" step="1" value="-30" data-no-persist="1">
+            <output for="browserVoxThreshold">-30 dB</output>
+          </div>
+          <div class="tx-control-slider-row" title="Time to keep sending after speech ends, in addition to queued audio.">
+            <label for="browserVoxHang">Mic hang</label>
+            <input id="browserVoxHang" type="range" min="100" max="2000" step="50" value="500" data-no-persist="1">
+            <output for="browserVoxHang">500 ms</output>
+          </div>
+          <div class="grid-2">
+            <label class="check-row"><input id="sensorsSmeter" type="checkbox" checked>Sensors</label>
+          </div>
+          <input id="filterLow" type="hidden" value="-300">
+          <input id="filterHigh" type="hidden" value="3000">
+        </div>
+      </details>
+
+      </div>
+      <div id="sideGroupSplitter" class="side-group-splitter" role="separator" aria-label="Resize sidebar groups" aria-orientation="horizontal" aria-valuemin="15" aria-valuemax="85" aria-valuenow="67" tabindex="0"></div>
+      <div id="sideBottomList" class="side-group-list side-group-bottom" data-side-list="bottom" role="group" aria-label="Bottom sidebar groups">
+
+      <div id="sideMeterView" class="side-panel-view side-meter-view side-group-item">
+        <div class="view-header draggable">
+          <span class="drag-burger" aria-hidden="true">☰</span>
+          <div class="view-title">Meter</div>
+          <div class="view-header-tools">
+            <div class="side-meter-source-buttons" role="group" aria-label="S-meter reading source">
+              <button id="sideMeterAvgButton" class="side-meter-source-button" type="button" data-smeter-source="avg" aria-pressed="false" title="Use average signal meter reading">AVG</button>
+              <button id="sideMeterPkButton" class="side-meter-source-button" type="button" data-smeter-source="pk" aria-pressed="true" title="Use peak signal meter reading">PK</button>
+              <button id="sideMeterBinButton" class="side-meter-source-button" type="button" data-smeter-source="bin" aria-pressed="false" title="Use peak bin signal meter reading">BIN</button>
+            </div>
+            <div class="readouts">
+              <span id="sideMeterValueText">S0</span>
+            </div>
+          </div>
+        </div>
+        <div class="canvas-slot"><canvas id="sideMeterCanvas"></canvas></div>
+        <div class="side-meter-resize-handle" aria-hidden="true"></div>
+      </div>
+      <div id="sideAudioView" class="view side-panel-view side-audio-view side-group-item">
+        <div class="view-header draggable">
+          <span class="drag-burger" aria-hidden="true">☰</span>
+          <div class="view-title">Audio Spectrum</div>
+          <div class="view-header-tools">
+            <div class="readouts">
+              <span id="audioRateText">0 Hz</span>
+            </div>
+          </div>
+        </div>
+        <div class="canvas-slot"><canvas id="audioCanvas"></canvas></div>
+        <div class="canvas-slot"><canvas id="audioWaterfall"></canvas></div>
+      </div>
+      <div id="sideLinkView" class="side-panel-view side-link-view side-group-item">
+        <div class="view-header draggable">
+          <span class="drag-burger" aria-hidden="true">☰</span>
+          <div class="view-title">Link Quality</div>
+        </div>
+        <div class="link-controls">
+          <label class="check-row"><input id="timeToReturn" type="checkbox" checked>Round Trip Time</label>
+        </div>
+        <div class="link-readouts">
+          <div class="link-readout"><span>RX</span><span id="linkRxRate">0.0 kbit/s</span></div>
+          <div class="link-readout"><span>TX</span><span id="linkTxRate">0.0 kbit/s</span></div>
+          <div class="link-readout"><span>RTT</span><span id="linkRttRate">n/a</span></div>
+        </div>
+        <div class="canvas-slot">
+          <div class="link-legend" aria-hidden="true">
+            <span><i class="rtt"></i>RTT</span>
+            <span><i class="audio"></i>Audio gap</span>
+            <span><i class="display"></i>Display err</span>
+          </div>
+          <canvas id="linkQualityCanvas"></canvas>
+        </div>
+      </div>
+      <details id="sectionLog" class="section side-group-item">
+        <summary>Log / Debug</summary>
+        <div class="section-body">
+          <label class="check-row"><input id="showDebugRibbon" type="checkbox" checked>Show debug ribbon</label>
+          <textarea id="log" class="log" readonly aria-label="Log" title="Log"></textarea>
+          <button id="clearLogButton" type="button">Clear log</button>
+        </div>
+      </details>
+
+      </div>
+    </aside>
+
+    <main>
+      <div class="view rf-main-view">
+        <div class="view-header">
+          <div id="rfTitle" class="rf-band-bar" role="group" aria-label="RF band buttons" hidden></div>
+          <div id="rfDebugRibbon" class="readouts">
+            <span id="rfRate">0 fps</span>
+            <span id="rfRawDbmRange">Raw min n/a max n/a dBm</span>
+            <span id="rfLeftHz">LHz 0</span>
+            <span id="rfSizeHz">SHz 0</span>
+            <span id="rfDdsHz">DDS 0</span>
+            <span id="rfIfHz">IF 0</span>
+          </div>
+        </div>
+        <div id="rfBody" class="rf-body"><div id="rfSlot" class="canvas-slot rf-slot"><canvas id="rfCanvas"></canvas></div><div id="rfFrequencySlot" class="canvas-slot rf-frequency-slot"><canvas id="rfFrequencyCanvas"></canvas></div><div id="rfOverlayLayer" class="rf-overlay-layer"></div>
+        <div id="rfWaterfallSlot" class="canvas-slot rf-waterfall-slot"><canvas id="rfWaterfall"></canvas><canvas id="rfWaterfallOverlay" class="waterfall-overlay-canvas"></canvas></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="licenceModal" class="licence-card" aria-labelledby="licenceTitle">
+    <h2 id="licenceTitle">Thetis Remote Web Client</h2>
+    <p>By Richard Samphire, MW0LGE &copy; 2026</p>
+    <p>You are free to use, study, change and share this client under the same licence as Thetis, the GNU General Public License version 2 or any later version.</p>
+    <p>This client stores your settings in this browser.</p>
+    <form method="dialog">
+      <a class="footer-licence-link" href="LICENSE.txt" target="_blank" rel="noopener">Full licence</a>
+      <button type="submit" autofocus>Close</button>
+    </form>
+  </dialog>
+
+  <!-- MW0LGE(ai) -->
+  <dialog id="curveEditor" aria-labelledby="curveTitle">
+    <header><strong id="curveTitle">Audio curves</strong><button id="curveClose" type="button" aria-label="Close curve editor">✕</button></header>
+    <div class="curve-toolbar">
+      <select id="curveSource" aria-label="Curve" data-no-persist="1">
+        <option value="RX_EQ_CURVE_EX">RX EQ</option><option value="TX_EQ_CURVE_EX">TX EQ</option>
+        <option value="TX_CFC_CURVE_EX">CFC</option><option value="TX_CFC_POST_EQ_CURVE_EX">Post EQ</option>
+      </select>
+      <span id="curveMode"></span>
+      <label><input id="curveHold" type="checkbox" data-no-persist="1"> Hold end gains</label>
+    </div>
+    <canvas id="curvePlot" width="1360" height="540" aria-label="Control points by frequency in Hz and gain in dB. Use the fields below for keyboard editing."></canvas>
+    <div class="curve-fields">
+      <label>Point<select id="curvePoint" data-no-persist="1"></select></label>
+      <label>Hz<input id="curveHz" type="number" data-no-persist="1"></label>
+      <label>Gain (dB)<input id="curveGain" type="number" data-no-persist="1"></label>
+      <label>Weight<input id="curveWeight" type="number" min="0.2" max="20" step="0.01" data-no-persist="1"></label>
+      <label>Global (dB)<input id="curveGlobal" type="number" data-no-persist="1"></label>
+    </div>
+    <p id="curveHint"></p>
+    <div class="curve-toolbar"><span id="curveStatus" role="status"></span><button id="curveReload" type="button">Reload</button><button id="curveApply" type="button" disabled>Apply</button></div>
+  </dialog>
+  <footer class="footer"><span>(c) 2026 Richard Samphire MW0LGE - <span id="appVersionText">v0.1.146</span> <a id="licenceLink" class="footer-licence-link" href="LICENSE.txt">Licence</a></span><span class="footer-readouts"><span id="rxKbps">RX 0.0 kbit/s</span><span id="txKbps">TX 0.0 kbit/s</span><span id="roundTripText">RTT n/a</span><span id="audioOutputText">Audio idle</span></footer>
+  <script src="js/app.bundle.js?v=0.1.146"></script>
+</body>
+</html>

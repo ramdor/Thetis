@@ -1,0 +1,336 @@
+/*
+ * Thetis Remote Web Client
+ * Copyright (c) 2026 Richard Samphire, MW0LGE
+ * Licensed under the same terms as Thetis. See LICENSE.txt.
+ */
+
+    .rf-band-bar {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .rf-band-button {
+      min-height: 23px;
+      height: 23px;
+      padding: 0 6px;
+      border-radius: 4px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 21px;
+      background: #10161a;
+      white-space: nowrap;
+    }
+
+    .rf-band-button:hover,
+    .rf-band-button:focus-visible {
+      border-color: rgba(110, 205, 255, 0.84);
+      color: #ffffff;
+      background: rgba(30, 64, 92, 0.88);
+    }
+
+    .rf-band-button.active {
+      border-color: rgba(230, 212, 92, 0.86);
+      color: #fff6c4;
+      background: rgba(89, 78, 24, 0.94);
+    }
+
+    .bandplan-rows {
+      display: grid;
+      gap: 4px;
+    }
+
+    .bandplan-header-row,
+    .bandplan-dbm-header-row,
+    .bandplan-range-row,
+    .bandplan-dbm-row {
+      display: grid;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .bandplan-header-row,
+    .bandplan-range-row {
+      grid-template-columns: 42px repeat(2, minmax(0, 1fr));
+    }
+
+    .bandplan-dbm-header-row,
+    .bandplan-dbm-row {
+      grid-template-columns: 42px repeat(4, minmax(0, 1fr));
+    }
+
+    .bandplan-header-row span,
+    .bandplan-dbm-header-row span {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 11px;
+      white-space: nowrap;
+    }
+
+    .bandplan-row {
+      display: grid;
+      gap: 3px;
+      padding: 3px 0 4px;
+      border-top: 1px solid rgba(82, 101, 113, 0.26);
+    }
+
+    .bandplan-row span {
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 28px;
+    }
+
+    .bandplan-dbm-row .bandplan-dbm-label {
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 28px;
+      text-transform: uppercase;
+    }
+
+    .bandplan-row .field {
+      gap: 0;
+    }
+
+    .bandplan-row .field label {
+      display: none;
+    }
+
+    .bandplan-row input {
+      min-height: 28px;
+      padding: 0 4px;
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rf-overlay-band-heading,
+    .bandplan-group-heading {
+      grid-column: 1 / -1;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 900;
+      line-height: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .rf-overlay-band-heading {
+      padding: 2px 3px 0;
+    }
+
+    .rf-overlay-band-heading:first-child {
+      padding-top: 0;
+    }
+
+    .bandplan-group-heading {
+      padding: 8px 0 2px;
+      border-top: 1px solid rgba(82, 101, 113, 0.42);
+    }
+
+    .bandplan-group-heading:first-child {
+      padding-top: 0;
+      border-top: 0;
+    }
+
+    .bandplan-catchall-row {
+      display: grid;
+      grid-template-columns: 42px minmax(0, 1fr);
+      gap: 5px;
+      align-items: center;
+      padding: 3px 0 4px;
+      border-top: 1px solid rgba(82, 101, 113, 0.26);
+    }
+
+    .bandplan-catchall-row span:first-child {
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 28px;
+    }
+
+    .bandplan-catchall-row span:last-child {
+      color: var(--muted);
+      font-size: 10.5px;
+      line-height: 28px;
+    }
+
+    .view-options-rows {
+      display: grid;
+      gap: 6px;
+    }
+
+    .view-option-panel {
+      border: 1px solid var(--line);
+      border-radius: 0;
+      background: #151b20;
+      overflow: hidden;
+    }
+
+    .view-option-panel summary {
+      min-height: 30px;
+      display: grid;
+      grid-template-columns: 14px minmax(0, 1fr) 12px;
+      align-items: center;
+      column-gap: 6px;
+      padding: 4px 8px;
+      font-size: 10.5px;
+      cursor: pointer;
+      color: var(--muted);
+      font-weight: 700;
+      line-height: 16px;
+      text-align: left;
+      text-transform: uppercase;
+      list-style: none;
+    }
+
+    .view-option-panel summary::-webkit-details-marker { display: none; }
+
+    .view-option-panel summary::before {
+      content: "";
+      grid-column: 1;
+    }
+
+    .view-option-panel summary::after {
+      content: "+";
+      grid-column: 3;
+      color: var(--muted);
+      font-weight: 900;
+      text-align: right;
+    }
+
+    .view-option-panel[open] summary::after { content: "-"; }
+
+    .view-option-panel-body {
+      border-top: 1px solid var(--line);
+      padding: 7px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .view-options-dbm-row,
+    .view-options-waterfall-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .view-options-follow-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(76px, 0.75fr) minmax(0, 1fr);
+      gap: 6px;
+      align-items: end;
+    }
+
+    .view-options-dbm-row input,
+    .view-options-follow-row input,
+    .view-options-slider-field output {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .view-options-slider-field label {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .view-options-slider-field output {
+      color: var(--text);
+      font-size: 10.5px;
+    }
+
+    .view-options-copy-row {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .view-options-copy-button {
+      width: 50%;
+      background: linear-gradient(180deg, rgba(0, 117, 255, 0.28), rgba(0, 117, 255, 0.14));
+      border-color: rgba(155, 205, 255, 0.62);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.035);
+      color: var(--text);
+    }
+
+    .view-options-copy-button:hover,
+    .view-options-copy-button:focus-visible {
+      background: linear-gradient(180deg, rgba(0, 117, 255, 0.42), rgba(0, 117, 255, 0.22));
+      border-color: rgba(190, 220, 255, 0.86);
+      box-shadow: 0 0 0 2px rgba(0, 117, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.055);
+      outline: none;
+    }
+
+    .view-options-copy-button:active {
+      background: linear-gradient(180deg, rgba(0, 117, 255, 0.20), rgba(0, 117, 255, 0.34));
+      transform: translateY(1px);
+    }
+
+    .readouts {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+
+    .readouts span {
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 2px 5px;
+      background: #10161a;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+      display: block;
+      background: #050809;
+      touch-action: none;
+    }
+
+    .canvas-slot {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .canvas-slot canvas {
+      position: absolute;
+      inset: 0;
+    }
+
+    .waterfall-overlay-canvas {
+      pointer-events: none;
+      background: transparent;
+      z-index: 2;
+    }
+
+
+    .rf-slot {
+      position: relative;
+      overflow: hidden;
+      z-index: 20;
+      min-height: 0;
+    }
+
+    .rf-frequency-slot {
+      position: relative;
+      overflow: visible;
+      z-index: 40;
+      min-height: var(--rf-frequency-bar-height);
+    }
+
+    .rf-waterfall-slot {
+      position: relative;
+      overflow: hidden;
+      z-index: 10;
+    }
+

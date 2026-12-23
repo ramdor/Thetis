@@ -2862,9 +2862,57 @@ namespace Thetis
                 setupWDSPdataFromParaEQ(false);
             }
         }
+        // MW0LGE(ai) Keep the active mode and the unselected EQ intact.
+        private bool _applying_tci_eq;
+
+        internal TCIAudioCurve GetTCICurve(bool rx)
+        {
+            bool hold = rx ? chkHoldRXEnds.Checked : chkHoldTXEnds.Checked;
+            if (UsingLegacyEQ) return new TCIAudioCurve(rx ? RXEQ : TXEQ, rx, false, hold);
+            return rx
+                ? new TCIAudioCurve(_state.RX_F, _state.RX_G, _state.RX_Q, _state.RX_Preamp, _state.RX_ParametricEQ, hold)
+                : new TCIAudioCurve(_state.TX_F, _state.TX_G, _state.TX_Q, _state.TX_Preamp, _state.TX_ParametricEQ, hold);
+        }
+
+        internal void SetTCICurve(bool rx, TCIAudioCurve curve)
+        {
+            var ends = rx ? chkHoldRXEnds : chkHoldTXEnds;
+            ends.Checked = curve.Hold;
+            if (UsingLegacyEQ)
+            {
+                int[] values = rx ? RXEQ : TXEQ;
+                curve.CopyLegacy(values, rx, false);
+                if (rx) RXEQ = values;
+                else
+                {
+                    _applying_tci_eq = true;
+                    try { TXEQ = values; }
+                    finally { _applying_tci_eq = false; }
+                    setTXEQProfile(this, EventArgs.Empty);
+                }
+                return;
+            }
+            if (rx)
+            {
+                _state.RX_F = curve.Frequency;
+                _state.RX_G = curve.Gain;
+                _state.RX_Q = curve.Weight;
+                _state.RX_Preamp = curve.Global;
+            }
+            else
+            {
+                _state.TX_F = curve.Frequency;
+                _state.TX_G = curve.Gain;
+                _state.TX_Q = curve.Weight;
+                _state.TX_Preamp = curve.Global;
+            }
+            if (_state.RXselected == rx) setParaEQData();
+            setupWDSPdataFromParaEQ(rx);
+        }
+
         private void setTXEQProfile(object sender, EventArgs e)
         {
-            if (!_state.UsingLegacyEQ) return;
+            if (!_state.UsingLegacyEQ || _applying_tci_eq) return; // MW0LGE(ai)
 
             const int nfreqs = 10;
             double[] F = new double[nfreqs + 1];

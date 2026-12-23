@@ -1,0 +1,47 @@
+/*
+ * Thetis Remote Web Client
+ * Copyright (c) 2026 Richard Samphire, MW0LGE
+ * Licensed under the same terms as Thetis. See LICENSE.txt.
+ */
+
+.licence-card::backdrop {
+  background: rgba(3, 7, 10, 0.78);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.licence-card {
+  width: min(440px, calc(100% - 36px));
+  padding: 16px;
+  color: var(--text);
+  line-height: 1.5;
+  border: 1px solid rgba(155, 205, 255, 0.52);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, rgba(32, 40, 48, 0.98), rgba(25, 31, 36, 0.98));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.035) inset;
+}
+
+.licence-card h2 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--accent);
+}
+
+.licence-card form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.footer-licence-link {
+  color: var(--accent-2);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.footer-licence-link:hover,
+.footer-licence-link:focus-visible {
+  color: var(--accent-2);
+  text-decoration: underline;
+  outline: none;
+}

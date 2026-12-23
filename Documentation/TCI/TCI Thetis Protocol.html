@@ -277,6 +277,22 @@
       border-top: 1px solid var(--line);
       margin: 6mm 0;
     }
+    /* MW0LGE(ai) */
+    .processing-table { font-size: 9.5pt; }
+    .processing-table td, .processing-table th { padding: 1.6mm 2mm; }
+    .processing-table tr { break-inside: avoid; }
+    .processing-table code { font-size: 9pt; }
+    .processing-table td:nth-child(-n+2) { white-space: nowrap; }
+    .meter-table td:first-child { white-space: nowrap; font-size: 9.5pt; }
+    @media print {
+      .cmd-table { overflow-wrap: anywhere; }
+      h2, h3 { break-after: avoid; }
+      .processing-heading { break-before: page; }
+      .permission-table tr { break-inside: avoid; }
+      .compatibility { font-size: 10.5pt; }
+      .compatibility h3 { margin-top: 5mm; }
+      .compatibility p, .compatibility ul { margin-bottom: 3mm; }
+    }
   </style>
 </head>
 <body>
@@ -285,14 +301,14 @@
 
     <div class="cover-title-row">
       <h1 class="cover-title">TCI Thetis Protocol</h1>
-      <div class="cover-version">Ver. 1.12</div>
+    <div class="cover-version">Ver. 1.15</div>
     </div>
 
     <div class="series">
       Series: Thetis SDR TCI interoperability supplement referencing TCI Protocol Ver. 2.0
     </div>
 
-    <div class="cover-date">30 June 2026</div>
+    <div class="cover-date">23 December 2026</div>
 
     <div class="notice-block">
       <div class="notice-title">Reference Notice</div>
@@ -326,7 +342,7 @@
         </tr>
         <tr>
           <td><strong>Implementation basis</strong></td>
-          <td>Thetis TCI server behaviour as of 30 June 2026, based on the supplied current Thetis TCI source and the uploaded Expert Electronics TCI Protocol Ver. 2.0 text</td>
+          <td>Thetis TCI server behaviour as of 23 December 2026, based on the Thetis source and the Expert Electronics TCI Protocol Ver. 2.0 text</td>
         </tr>
         <tr>
           <td><strong>Coverage</strong></td>
@@ -344,6 +360,22 @@
         </tr>
       </thead>
       <tbody>
+        <!-- MW0LGE(ai) -->
+        <tr>
+          <td>1.15</td>
+          <td>Added leveler, true peak ALC, VOX activity, phase search and remote EQ and CFC editing.</td>
+          <td>23 December 2026</td>
+        </tr>
+        <tr>
+          <td>1.14</td>
+          <td>Updated transmit restrictions, VOX permissions, profile recall during pending PTT and CAT hang-time reporting.</td>
+          <td>23 December 2026</td>
+        </tr>
+        <tr>
+          <td>1.13</td>
+          <td>Added PA profile selection, profile locking, receive and transmit audio processing, permission checks and remote client examples.</td>
+          <td>23 December 2026</td>
+        </tr>
         <tr>
           <td>1.12</td>
           <td>Added <code>cw_pitch</code> notification. Added <code>ps-a</code> query coverage. Updated permission mapping for <code>vfo_control</code>, <code>subvfo</code>, <code>0beat</code>, <code>sql_enable_ex</code>, <code>subrx</code>, <code>mic_gain</code>, <code>vfo_tx</code>, and <code>ps-a</code>. Removed <code>callsign_send</code> from the <code>cw_keyer</code> permission mapping.</td>
@@ -433,6 +465,8 @@
       <div class="toc-row sub"><div class="num">3.5</div><div class="text">Sensors, Audio Negotiation, And Opus Codec Settings</div></div>
       <div class="toc-row sub"><div class="num">3.6</div><div class="text">CW And KEYER Support Via CWX</div></div>
       <div class="toc-row"><div class="num">4</div><div class="text">Standard Reconciliation And Thetis Extensions</div></div>
+      <div class="toc-row sub"><div class="num">4.3.1</div><div class="text">Profiles and audio processing</div></div>
+    <div class="toc-row sub"><div class="num">4.3.2</div><div class="text">Audio meters, browser VOX and curve editing</div></div>
       <div class="toc-row sub"><div class="num">4.4</div><div class="text">Current Parsed Command And Permission Map</div></div>
       <div class="toc-row"><div class="num">5</div><div class="text">Compatibility Notes</div></div>
     </div>
@@ -586,20 +620,20 @@
         </tr>
       </thead>
       <tbody>
-        <tr><td><code>view_status</code></td><td>Read radio status and low impact status helpers.</td></tr>
+        <tr><td><code>view_status</code></td><td>Read radio status, profiles, audio processing settings and status helpers.</td></tr>
         <tr><td><code>view_spectrum</code></td><td>Start or stop IQ and display/spectrum streams.</td></tr>
         <tr><td><code>listen_rx_audio</code></td><td>Start or stop RX audio and line out streams.</td></tr>
         <tr><td><code>change_rx_audio</code></td><td>Change audio sample settings and RX audio related controls.</td></tr>
         <tr><td><code>change_frequency</code></td><td>Change frequency, IF, VFO, and related tuning controls.</td></tr>
         <tr><td><code>change_mode</code></td><td>Change demodulation mode.</td></tr>
         <tr><td><code>change_rx_filter</code></td><td>Change RX filter edges.</td></tr>
-        <tr><td><code>change_rx_dsp</code></td><td>Change RX DSP controls such as NR, NB, ANF, APF, notch, and AGC.</td></tr>
+        <tr><td><code>change_rx_dsp</code></td><td>Change RX DSP controls including RX EQ, NR, NB, ANF, APF, notch and AGC.</td></tr>
         <tr><td><code>change_rx_frontend</code></td><td>Change RX enable, CTUN, attenuator, preamp, FM deviation, and VFO sync controls.</td></tr>
         <tr><td><code>change_display</code></td><td>Change display stream settings such as pixels, zoom, pan, FFT, averaging, and compression.</td></tr>
-        <tr><td><code>tx_ptt</code></td><td>Control transmit PTT.</td></tr>
+        <tr><td><code>tx_ptt</code></td><td>Control PTT, enable VOX and adjust its threshold or hang time while VOX is on.</td></tr>
         <tr><td><code>tx_tune</code></td><td>Control tune.</td></tr>
-        <tr><td><code>tx_power</code></td><td>Change drive and tune drive.</td></tr>
-        <tr><td><code>tx_settings</code></td><td>Change split, TX filter, TX profile, mic gain, VFO TX, and PureSignal settings.</td></tr>
+        <tr><td><code>tx_power</code></td><td>Change drive, tune drive and PA profile.</td></tr>
+        <tr><td><code>tx_settings</code></td><td>Change split, TX filter, TX profile, TX audio processing, mic gain, VFO TX and PureSignal settings.</td></tr>
         <tr><td><code>tx_audio</code></td><td>Send binary TX audio frames.</td></tr>
         <tr><td><code>cw_keyer</code></td><td>Use CW macro, message, and keyer controls.</td></tr>
         <tr><td><code>spots</code></td><td>Add, delete, clear, or manage spots.</td></tr>
@@ -1904,7 +1938,7 @@
         <tr>
           <td>TX_PROFILE_EX</td>
           <td>Send / reply</td>
-          <td>Selects or reports the active Thetis TX profile. Use the bare command <code>tx_profile_ex;</code> to request the current profile, or <code>tx_profile_ex:&lt;name&gt;;</code> to set it.</td>
+          <td>Selects or reports the active TX profile. Read with <code>tx_profile_ex;</code> or select with <code>tx_profile_ex:&lt;name&gt;;</code>. See section 4.3.1 for locks and permissions.</td>
           <td><code>tx_profile_ex:dx;</code></td>
         </tr>
         <tr>
@@ -1952,11 +1986,72 @@
       </tbody>
     </table>
 
+    <!-- MW0LGE(ai) -->
+    <h3 class="processing-heading">4.3.1 Profiles and audio processing</h3>
+    <p>These controls are global. Omit the receiver number. Send a bare command such as <code>tx_eq_enable_ex;</code> to read its value. To change it, send <code>tx_eq_enable_ex:true;</code>. Switches take <code>true</code> or <code>false</code>. Numeric settings take whole numbers.</p>
+    <p>Clients with <code>view_status</code> receive the current values before <code>ready;</code>, then updates when they change in Thetis, via CAT, on profile recall or from another client. Wait for the reported value. Invalid values, unknown names and locked selections leave the setting unchanged. Older servers may omit unsupported commands.</p>
+    <table class="cmd-table processing-table">
+      <thead>
+        <tr><th>Command</th><th>Example value</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>pa_profiles_ex</code></td><td>Read only</td><td>Comma-separated PA names available for the current radio. Excludes calibration bypass.</td></tr>
+        <tr><td><code>pa_profile_ex</code></td><td><code>Field%2C%20HF</code></td><td>Current PA profile. Set it with a name from the list.</td></tr>
+        <tr><td><code>pa_profile_locked_ex</code></td><td>Read only</td><td>Locks both selectors during pending TCI or CAT PTT, TX, tune, two-tone, PA calibration or receive-only operation.</td></tr>
+        <tr><td><code>tx_profile_ex</code></td><td><code>DX</code></td><td>Current transmit profile. Selection can recall several settings together.</td></tr>
+        <tr><td><code>tx_profiles_ex</code></td><td>Read only</td><td>Comma-separated TX profile names. Use the original spelling.</td></tr>
+        <tr><td><code>rx_eq_enable_ex</code></td><td><code>true</code></td><td>Receive equaliser for both receivers.</td></tr>
+        <tr><td><code>tx_eq_enable_ex</code></td><td><code>true</code></td><td>Transmit equaliser.</td></tr>
+        <tr><td><code>tx_cfc_enable_ex</code></td><td><code>true</code></td><td>Continuous frequency compressor (CFC).</td></tr>
+        <tr><td><code>tx_cfc_post_eq_enable_ex</code></td><td><code>false</code></td><td>Equaliser after CFC. Its setting is retained when CFC is off.</td></tr>
+        <tr><td><code>tx_phase_rotator_enable_ex</code></td><td><code>true</code></td><td>Voice phase rotator.</td></tr>
+        <tr><td><code>tx_phase_rotator_auto_ex</code></td><td><code>false</code></td><td>Automatic phase adjustment. Its setting is retained when rotation is off.</td></tr>
+        <tr><td><code>tx_comp_enable_ex</code></td><td><code>true</code></td><td>Speech compressor.</td></tr>
+        <tr><td><code>tx_comp_level_ex</code></td><td><code>6</code></td><td>Compression level from 0 to 20 dB.</td></tr>
+        <tr><td><code>tx_leveler_enable_ex</code></td><td><code>true</code></td><td>Keep microphone levels more even.</td></tr>
+        <tr><td><code>tx_true_peak_alc_ex</code></td><td><code>false</code></td><td>Detect peaks between audio samples in the TX ALC.</td></tr>
+        <tr><td><code>tx_vox_enable_ex</code></td><td><code>false</code></td><td>Voice-operated transmit at the Thetis input. Browser VOX is separate. See 4.3.2.</td></tr>
+        <tr><td><code>tx_dexp_enable_ex</code></td><td><code>true</code></td><td>Downward expander for quieter gaps between words.</td></tr>
+        <tr><td><code>tx_vox_threshold_ex</code></td><td><code>-35</code></td><td>Shared VOX and DEXP threshold from -80 to 0 dB.</td></tr>
+        <tr><td><code>tx_dexp_threshold_ex</code></td><td><code>-35</code></td><td>Alias of the VOX threshold. Both names report a change.</td></tr>
+        <tr><td><code>tx_vox_hang_ex</code></td><td><code>250</code></td><td>Shared VOX and DEXP hold time from 1 to 2000 ms. CAT <code>ZZXH</code> reads the same value.</td></tr>
+      </tbody>
+    </table>
+    <p>PA names use UTF-8 percent encoding. Split the list on commas before decoding. For example, <code>pa_profiles_ex:Home,Field%2C%20HF;</code> lists two names. Send <code>pa_profile_ex:Field%2C%20HF;</code> to select “Field, HF”. A literal percent sign is <code>%25</code> and a semicolon is <code>%3B</code>. TX names retain their existing plain-text format.</p>
+    <!-- MW0LGE(ai) -->
+    <p>Thetis reports <code>receive_only:true;</code> at startup or on a change when Receive Only, TX Inhibit, Disable PTT or broadcast FM blocks transmission. It reports <code>receive_only:false;</code> when these restrictions clear. While blocked, VOX can be switched off but cannot be armed remotely.</p>
+    <p>TX processing requires <code>tx_settings</code>. Enabling VOX also requires <code>tx_ptt</code>. While VOX is on, changing either threshold alias or the hang time requires both permissions. A refusal can return <code>permission_denied:tx_ptt;</code>.</p>
+    <p>PA selection requires <code>tx_power</code>. TX selection requires <code>tx_settings</code>, plus <code>tx_power</code> if it recalls a different PA profile and <code>tx_ptt</code> if it enables VOX. Remote recall skips desktop prompts. If automatic saving is enabled and fails, the current profile stays selected.</p>
 
-    <h3>4.4 Current Parsed Command And Permission Map</h3>
+    <!-- MW0LGE(ai) -->
+    <h3 class="processing-heading">4.3.2 Audio meters, browser VOX and curve editing</h3>
+    <p>With <code>view_status</code>, the server sends both meter readings at startup. Send the bare commands again for fresh readings. The web client samples them while Audio Processing is open.</p>
+    <table class="cmd-table meter-table">
+      <thead><tr><th>Request</th><th>Reply and meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>tx_vox_active_ex;</code></td><td><code>true</code> or <code>false</code> reports activity at the Thetis VOX detector. Read <code>tx_vox_enable_ex;</code> for the switch and <code>trx</code> for transmit state.</td></tr>
+        <tr><td><code>tx_phase_rotator_status_ex;</code></td><td><code>off</code> or, for example, <code>searching,438,17.2,4.1,25.00</code>. The fields give the state (manual, searching or locked), frequency in Hz, input and output asymmetry in percent, and search step in Hz. Smaller percentages indicate better balance.</td></tr>
+        <tr><td><code>tx_phase_rotator_reset_ex:true;</code></td><td>Restart automatic search at 338 Hz with rotation and Auto enabled. Requires <code>tx_settings</code> and TX permitted. The server returns <code>tx_phase_rotator_status_ex</code>.</td></tr>
+      </tbody>
+    </table>
+    <h4>PTT and browser VOX</h4>
+    <p>Use HTTPS or localhost. Select PCM or Opus under Audio, tick <strong>Use mic in browser</strong> and allow microphone access. PTT needs both <code>tx_ptt</code> and <code>tx_audio</code>. Tune uses its own signal and can work with no microphone.</p>
+    <p><strong>Arm browser VOX</strong> under Radio Control lets microphone audio above the trigger level request <code>trx:0,true,tci;</code> for RX1 or <code>trx:1,true,tci;</code> for RX2. Use headphones to avoid triggering on received audio. The client keeps a short lead-in, sends speech through the normal TX audio stream and releases PTT after the hang time. Muting the microphone, hiding the tab, changing receiver or disconnecting disarms it. Arming is never saved. This leaves the radio VOX and DEXP settings unchanged.</p>
+    <h4>Reading and editing curves</h4>
+    <p>Request <code>rx_eq_curve_ex;</code>, <code>tx_eq_curve_ex;</code>, <code>tx_cfc_curve_ex;</code> or <code>tx_cfc_post_eq_curve_ex;</code> with <code>view_status</code>. These are on-demand reads. Responses and writes use the same fields, without a receiver number.</p>
+    <p><code>command:revision,mode,hold,global,Hz,gain,weight,...;</code></p>
+    <p>For example, a three-band RX response could be<br><code>rx_eq_curve_ex:0153012db07e42c5ac61cf7c5d27a413,legacy,false,0,400,2,1,1500,0,1,6000,-1,1;</code></p>
+    <p>Echo the current 32-digit hexadecimal revision on the same connection. Keep the mode and point count. Supply all triples in increasing frequency order. RX edits require <code>change_rx_dsp</code>. TX edits require <code>tx_settings</code> and TX permitted. The server returns the actual curve, including after invalid or stale edits. Read it again after a profile change. Apply edits to the running settings and use Thetis to save a profile.</p>
+    <ul>
+      <li><strong>Legacy</strong> uses whole numbers and weight 1. RX has three or ten fixed bands. The low control in three-band mode sets both 150 and 400 Hz. TX EQ has ten bands from 0 to 20000 Hz. EQ gains and global gain range from -12 to +15 dB. CFC and Post EQ share ten frequencies from 0 to 10000 Hz. CFC gain is 0 to 10 dB and global 0 to 16 dB. Post EQ gain is -10 to +10 dB and global -16 to +10 dB.</li>
+      <li><strong>Linear and weighted</strong> curves have 5, 10 or 18 points. Keep the end frequencies and at least 5 Hz between points. Use up to three decimal places for Hz and one for dB. EQ and Post EQ allow -24 to +24 dB, CFC 0 to 16 dB, including global gain. Only weighted mode accepts changes to weights, from 0.20 to 20.00 in steps of 0.01.</li>
+      <li><strong>Hold</strong> extends RX or TX EQ end gains. Send <code>false</code> for CFC and Post EQ. Moving a shared frequency moves it on both graphs. Each graph retains its own gains and weights.</li>
+    </ul>
+
+    <h3 class="processing-heading">4.4 Current Parsed Command And Permission Map</h3>
     <p>The table below records the current permission mapping used by <code>clsTCIpermissions.cs</code>. It is included so that a client developer can implement authentication handling without reading the server source. Commands listed in section 4.3 but absent from this table are parsed by the TCI server but are not currently mapped to a permission token.</p>
 
-    <table class="cmd-table">
+    <table class="cmd-table permission-table">
       <thead>
         <tr>
           <th style="width:22%;">Permission</th>
@@ -2013,7 +2108,7 @@
         <tr>
           <td><code>change_rx_dsp</code></td>
           <td><code>rx_nr_enable</code>, <code>rx_nr_enable_ex</code>, <code>rx_nb_enable</code>, <code>rx_nb_enable_ex</code>, <code>rx_snb_enable</code>, <code>rx_anf_enable</code>, <code>rx_bin_enable</code>, <code>rx_apf_enable</code>, <code>rx_nf_enable</code>, <code>agc_auto_ex</code>, <code>agc_mode</code>, <code>agc_gain</code></td>
-          <td>RX DSP, noise processing, and AGC controls.</td>
+          <td>RX DSP, noise processing and AGC. Also required to set <code>rx_eq_enable_ex</code> or <code>rx_eq_curve_ex</code>.</td>
         </tr>
         <tr>
           <td><code>change_rx_frontend</code></td>
@@ -2022,8 +2117,8 @@
         </tr>
         <tr>
           <td><code>tx_ptt</code></td>
-          <td><code>trx</code></td>
-          <td>Transmit PTT control.</td>
+          <td><code>trx</code>, enabling VOX directly or by profile, and changing <code>tx_vox_threshold_ex</code>, <code>tx_dexp_threshold_ex</code> or <code>tx_vox_hang_ex</code> while VOX is on</td>
+          <td>VOX settings also require <code>tx_settings</code>.</td>
         </tr>
         <tr>
           <td><code>tx_tune</code></td>
@@ -2032,13 +2127,13 @@
         </tr>
         <tr>
           <td><code>tx_power</code></td>
-          <td><code>drive</code>, <code>tune_drive</code>, <code>tune_twotone</code></td>
-          <td>TX drive and two tone tune controls.</td>
+          <td><code>drive</code>, <code>tune_drive</code>, <code>tune_twotone</code>, set <code>pa_profile_ex</code></td>
+          <td>Includes a change of PA profile on TX profile recall.</td>
         </tr>
         <tr>
           <td><code>tx_settings</code></td>
-          <td><code>split_enable</code>, <code>tx_filter_band_ex</code>, <code>tx_profile_ex</code>, <code>mic_gain</code>, <code>vfo_tx</code>, <code>ps-a</code></td>
-          <td>TX profile, split, filter, mic gain, VFO TX, and PureSignal auto settings.</td>
+          <td><code>split_enable</code>, <code>tx_filter_band_ex</code>, <code>mic_gain</code>, <code>vfo_tx</code>, <code>ps-a</code>, set forms of <code>tx_profile_ex</code>, <code>tx_eq_enable_ex</code>, <code>tx_cfc_enable_ex</code>, <code>tx_cfc_post_eq_enable_ex</code>, <code>tx_phase_rotator_enable_ex</code>, <code>tx_phase_rotator_auto_ex</code>, <code>tx_comp_enable_ex</code>, <code>tx_comp_level_ex</code>, <code>tx_vox_enable_ex</code>, <code>tx_vox_threshold_ex</code>, <code>tx_vox_hang_ex</code>, <code>tx_dexp_enable_ex</code>, <code>tx_dexp_threshold_ex</code>, <code>tx_leveler_enable_ex</code>, <code>tx_true_peak_alc_ex</code>, <code>tx_phase_rotator_reset_ex</code> and the TX curves in 4.3.2</td>
+          <td>TX settings. See section 4.3.1 for additional checks when enabling VOX or recalling profiles.</td>
         </tr>
         <tr>
           <td><code>tx_audio</code></td>
@@ -2058,7 +2153,7 @@
         <tr>
           <td><code>view_status</code></td>
           <td><code>rit_enable</code>, <code>xit_enable</code>, <code>rit_offset</code>, <code>xit_offset</code>, <code>lock</code>, <code>vfo_lock</code>, <code>set_in_focus</code>, <code>rx_sensors_enable</code>, <code>rx_sensors_enable_ex</code>, <code>tx_sensors_enable</code>, <code>tx_profiles_ex</code>, <code>calibration_ex</code>, <code>rt</code>, query forms of <code>digl_offset</code> and <code>digu_offset</code></td>
-          <td>Status, sensors, and low impact query controls.</td>
+          <td>Includes all queries and notifications in sections 4.3.1 and 4.3.2, including <code>pa_profiles_ex</code> and <code>pa_profile_locked_ex</code>.</td>
         </tr>
       </tbody>
     </table>
@@ -2150,7 +2245,7 @@
 
   <div class="page-break"></div>
 
-  <section>
+  <section class="compatibility">
     <h2>5 Compatibility Notes</h2>
 
     <h3>5.1 Reference Recommendation</h3>

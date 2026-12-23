@@ -836,6 +836,13 @@
     </Compile>
     <Compile Include="SpotManager2.cs" />
     <Compile Include="TCIServer.cs" />
+    <Compile Include="TCIAudioCurve.cs" />
+    <!-- MW0LGE(ai) -->
+    <Compile Include="TCIWebServer.cs" />
+    <Compile Include="SetupWebClient.cs">
+      <DependentUpon>setup.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="titlebar.cs" />
     <Compile Include="TuneStep.cs" />
     <Compile Include="ucOtherButtonsOptionsGrid.cs" />
@@ -947,6 +954,11 @@
     <None Include="Resources\Command-Refresh-16.png" />
     <None Include="Resources\eye_black_32.png" />
     <None Include="Resources\eye_black_24.png" />
+    <!-- MW0LGE(ai) Ship the production website alongside Thetis, without a Node build dependency. -->
+    <Content Include="..\TCIWebClient\dist\**\*" Exclude="..\TCIWebClient\dist\RELEASE_CHECKLIST.txt">
+      <Link>WebClient\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="Resources\paflt.png" />
     <Content Include="Resources\paok.png" />
     <Content Include="Resources\Thetis2_256.ico" />
@@ -1351,7 +1363,8 @@ copy /Y "..\..\..\lib\fftw_$(PlatformName)\libfftw3f-3.dll" "$(ProjectDir)$(OutD
 copy /Y "$(ProjectDir)CAT\CATStructs.xml" "$(ProjectDir)$(OutDir)";
 copy /Y "$(ProjectDir)..\wdsp\calculus" "$(TargetDir)calculus" || exit /b 1
 :: copy /Y "..\..\..\lib\Thetis-resources\zetaHat.bin" "$(ProjectDir)$(OutDir)"
-copy /Y "..\..\..\Source\packages\SkiaSharp.NativeAssets.Win32.4.156.1\runtimes\win-x64\native\libSkiaSharp.dll" "$(ProjectDir)$(OutDir)"
+rem MW0LGE(ai) Match the installed native DLL to the target platform.
+copy /Y "..\..\..\Source\packages\SkiaSharp.NativeAssets.Win32.4.156.1\runtimes\win-$(PlatformTarget)\native\libSkiaSharp.dll" "$(ProjectDir)$(OutDir)"
 
 </PostBuildEvent>
   </PropertyGroup>

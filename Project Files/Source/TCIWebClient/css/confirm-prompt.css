@@ -1,0 +1,98 @@
+/*
+ * Thetis Remote Web Client
+ * Copyright (c) 2026 Richard Samphire, MW0LGE
+ * Licensed under the same terms as Thetis. See LICENSE.txt.
+ */
+
+    body.confirm-prompt-open {
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    .confirm-prompt-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 12000;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(3, 7, 10, 0.78);
+      -webkit-backdrop-filter: blur(3px);
+      backdrop-filter: blur(3px);
+      cursor: default;
+    }
+
+    .confirm-prompt-modal[hidden] {
+      display: none;
+    }
+
+    .confirm-prompt-card {
+      width: min(420px, 100%);
+      display: grid;
+      gap: 14px;
+      padding: 16px;
+      border: 1px solid rgba(155, 205, 255, 0.52);
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, rgba(32, 40, 48, 0.98), rgba(25, 31, 36, 0.98));
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.035) inset;
+    }
+
+    .confirm-prompt-card:focus {
+      outline: none;
+    }
+
+    .confirm-prompt-main {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 14px;
+      align-items: center;
+    }
+
+    .confirm-prompt-icon {
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+      filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.34));
+    }
+
+    .confirm-prompt-title {
+      margin: 0 0 4px;
+      font-size: 15px;
+      line-height: 20px;
+    }
+
+    .confirm-prompt-message {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 17px;
+    }
+
+    .confirm-prompt-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .confirm-prompt-actions button {
+      min-height: 32px;
+    }
+
+    .confirm-prompt-yes {
+      background: linear-gradient(180deg, rgba(0, 117, 255, 0.38), rgba(0, 117, 255, 0.18));
+      border-color: rgba(155, 205, 255, 0.70);
+    }
+
+    .confirm-prompt-yes:hover,
+    .confirm-prompt-yes:focus-visible {
+      background: linear-gradient(180deg, rgba(0, 117, 255, 0.52), rgba(0, 117, 255, 0.28));
+      border-color: rgba(205, 230, 255, 0.92);
+      outline: none;
+    }
+
+    .confirm-prompt-no:hover,
+    .confirm-prompt-no:focus-visible {
+      border-color: rgba(205, 230, 255, 0.70);
+      background: rgba(42, 50, 58, 0.96);
+      outline: none;
+    }

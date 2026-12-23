@@ -1076,6 +1076,7 @@ namespace Thetis
                 // external app may ask for rx2 before expand/collapse sizes have been calculated
                 SetupForm.StartupTCIServer();
                 SetupForm.StartupTCPIPcatServer();
+                SetupForm.StartupWebServer(); // MW0LGE(ai)
             }
 
             // go for multimeter launch -- display forms, or user controls in thetis
@@ -2434,7 +2435,7 @@ namespace Thetis
 
         }
         //TCI
-        private bool _tci_ptt = false;
+        private volatile bool _tci_ptt = false; // MW0LGE(ai)
         public bool TCIPTT
         {
             get { return _tci_ptt; }
@@ -2443,6 +2444,7 @@ namespace Thetis
                 bool old_state = _tci_ptt;
 
                 _tci_ptt = value && !_disable_ptt; // only use when we allow ptt control
+                if (old_state != _tci_ptt) AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
                                                    // Prevents the issue when ptt control is off,
                                                    // a tcippt request comes in and then sits there
                                                    // until sometime later ptt control is turned on
@@ -2813,7 +2815,10 @@ namespace Thetis
 
             shutdownLogStringToPath("Before m_frmCWXForm.Close()");
             if (m_frmCWXForm != null)
+            {
                 m_frmCWXForm.Close();
+                m_frmCWXForm.Dispose(); // MW0LGE(ai) Stop the CWX timer and workers on exit.
+            }
 
             shutdownLogStringToPath("Before n1mm_udp_client.Close()");
             if (n1mm_udp_client != null)
@@ -14794,11 +14799,11 @@ namespace Thetis
         private double vox_hang_time = 250.0;
         public double VOXHangTime
         {
-            get { return vox_hang_time; }
+            get { return IsSetupFormNull ? vox_hang_time : SetupForm.VOXHangTime; } // MW0LGE(ai)
             set
             {
-                vox_hang_time = value;
-                if (!IsSetupFormNull) SetupForm.VOXHangTime = (int)value;
+                vox_hang_time = Math.Max(1, Math.Min(2000, (int)value)); // MW0LGE(ai) Same limits as DEXP Hold.
+                if (!IsSetupFormNull) SetupForm.VOXHangTime = (int)vox_hang_time;
             }
         }
 
@@ -15373,6 +15378,9 @@ namespace Thetis
             return _wave_playback_frequency[id];
         }
 
+        // MW0LGE(ai) Use the same restrictions for remote status and VOX requests.
+        internal bool TCIReceiveOnly => RXOnly || TXInhibit || DisablePTT || BroadcastTxBlocked;
+
         private bool saved_rx_only = false;
         private bool _rx_only = false;
         public bool RXOnly
@@ -15380,6 +15388,7 @@ namespace Thetis
             get { return _rx_only; }
             set
             {
+                bool changed = _rx_only != value; // MW0LGE(ai)
                 _rx_only = value;
                 if (_rx1_dsp_mode != DSPMode.SPEC &&
                     _rx1_dsp_mode != DSPMode.DRM &&
@@ -15396,6 +15405,7 @@ namespace Thetis
                     if (SetupForm.RXOnly != _rx_only)
                         SetupForm.RXOnly = _rx_only;
                 }
+                if (changed) AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
             }
         }
 
@@ -15410,6 +15420,7 @@ namespace Thetis
             get { return _tx_inhibit; }
             set
             {
+                bool changed = _tx_inhibit != value; // MW0LGE(ai)
                 _tx_inhibit = value;
                 if (_rx1_dsp_mode != DSPMode.SPEC &&
                     _rx1_dsp_mode != DSPMode.DRM &&
@@ -15429,6 +15440,7 @@ namespace Thetis
                     chkMOX.Checked = false;
 
                 toolStripStatusLabel_TXInhibit.Visible = _tx_inhibit;
+                if (changed) AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
             }
         }
 
@@ -18710,11 +18722,16 @@ namespace Thetis
             }
         }
 
-        private bool _cat_ptt = false;
+        private volatile bool _cat_ptt = false; // MW0LGE(ai)
         public bool CATPTT
         {
             get { return _cat_ptt; }
-            set { _cat_ptt = value; }
+            set
+            {
+                if (_cat_ptt == value) return;
+                _cat_ptt = value;
+                AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
+            }
         }
 
         private bool reverse_paddles = false;
@@ -19889,11 +19906,33 @@ namespace Thetis
             }
         }
 
-        private bool _disable_ptt = false;
+        internal CWX ActiveCWX => m_frmCWXForm; // MW0LGE(ai) Never create a form from the TCI worker.
+        internal bool CanTransmitCWX => m_frmCWXForm != null && m_frmCWXForm.CanTransmit; // MW0LGE(ai)
+        internal void ReleaseCwTerminalPTT() // MW0LGE(ai) Withdraw the request without waiting for the UI.
+        {
+            if (!_tci_ptt) return;
+            _tci_ptt = false;
+            AudioProcessingChangedHandlers?.Invoke();
+        }
+
+        private volatile bool _disable_ptt = false;
         public bool DisablePTT
         {
             get { return _disable_ptt; }
-            set { _disable_ptt = value; }
+            set
+            {
+                if (_disable_ptt == value) return;
+                _disable_ptt = value;
+                AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
+
+                // MW0LGE(ai) Also finish a TCI release requested just before PollPTT was disabled.
+                if (value && m_frmCWXForm != null && !m_frmCWXForm.IsDisposed)
+                {
+                    m_frmCWXForm.CWXStop();
+                    if (!_tci_ptt && !_manual_mox && _current_ptt_mode == PTTMode.TCI)
+                        MOX = false;
+                }
+            }
         }
 
         private bool mic_ptt_disabled = false;
@@ -20032,6 +20071,7 @@ namespace Thetis
             if (_rx1_dsp_mode == DSPMode.FM) ApplyReceiveMode(0, DSPMode.FM);
             if (_rx2_dsp_mode == DSPMode.FM) ApplyReceiveMode(1, DSPMode.FM);
             if (!changed) return;
+            AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
             radModeFMN.Text = first == 0 ? "FM" : "WFM";
             radRX2ModeFMN.Text = second == 0 ? "FM" : "WFM";
             if (_rx1_dsp_mode == DSPMode.FM)
@@ -25699,8 +25739,13 @@ namespace Thetis
 
                         if (_tci_ptt)
                         {
-                            _current_ptt_mode = PTTMode.TCI;
-                            chkMOX.Checked = true;
+                            // MW0LGE(ai) Recheck before keying in case Stop or Disable PTT ran while waiting for the UI.
+                            Invoke(new MethodInvoker(() =>
+                            {
+                                if (!_tci_ptt || _disable_ptt || _manual_mox || _mox || !chkPower.Checked) return;
+                                _current_ptt_mode = PTTMode.TCI;
+                                chkMOX.Checked = true;
+                            }));
                         }
 
                         if (cat_ptt)
@@ -27674,6 +27719,9 @@ namespace Thetis
             }
             else
             {
+                if (m_frmCWXForm != null && !m_frmCWXForm.IsDisposed)
+                    m_frmCWXForm.StopEverything(false); // MW0LGE(ai) Release CW before stopping the radio.
+
                 DataFlowing = false;
                 SetupForm.TestIMD = false;
 
@@ -27686,9 +27734,6 @@ namespace Thetis
 
                 UpdateAAudioMixerStates();
                 UpdateDDCs(rx2_enabled);
-
-                if (m_frmCWXForm != null && !m_frmCWXForm.IsDisposed)
-                    m_frmCWXForm.StopEverything(chkPower.Checked); //[2.10.3]MW0LGE
 
                 chkMOX.Checked = false;
                 chkMOX.Enabled = false;
@@ -28390,6 +28435,7 @@ namespace Thetis
             shutdownLogStringToPath("Before MessageFloodControl.Shutdown()");
             MessageFloodControl.Shutdown();
 
+            if (!IsSetupFormNull) SetupForm.StopWebServer(); // MW0LGE(ai)
             if (m_tcpTCIServer != null)
             {
                 shutdownLogStringToPath("Before m_tcpTCIServer.StopServer()");
@@ -29242,6 +29288,7 @@ namespace Thetis
         {
             lblVOXVal.Text = ptbVOX.Value.ToString();
             if (!IsSetupFormNull) SetupForm.VOXSens = ptbVOX.Value;
+            AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
 
             if (sender.GetType() == typeof(PrettyTrackBar))
             {
@@ -36836,6 +36883,7 @@ namespace Thetis
 
             if (chkCPDR.Checked)
                 radio.GetDSPTX(0).TXCompandLevel = (double)ptbCPDR.Value;
+            AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
 
             if (sender.GetType() == typeof(PrettyTrackBar))
             {
@@ -45493,6 +45541,7 @@ namespace Thetis
         public AGCModeChanged AGCModeChangedHandlers;
         public AGCAutoModeChanged AGCAutoModeChangedHandlers;
         public GeneralSettingsChanged GeneralSettingsChangedHandlers;
+        internal Action AudioProcessingChangedHandlers; // MW0LGE(ai)
         public SQLChanged SQLStateChangedHandlers;
 
         public GlobalKeyPress GlobalKeyPressUpHandlers;

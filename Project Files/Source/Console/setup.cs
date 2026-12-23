@@ -127,6 +127,7 @@ namespace Thetis
 
             console = c;
             this.Owner = c;
+            initWebClient(); // MW0LGE(ai)
 
             _frmBandwidth = new frmBandwidth();
 
@@ -1268,6 +1269,7 @@ namespace Thetis
 
         private void getControlList(Control c, ref Dictionary<string, Control> a)
         {
+            if (c == _web_group) return; // MW0LGE(ai) Store web options separately from the running state.
             // we dont want to recurse into user controls
             if (c.Controls.Count > 0 && !(
                 c.GetType() == typeof(ucLGPicker) ||
@@ -1626,6 +1628,7 @@ namespace Thetis
 
             // store discovered radios
             a.Add("discovered_radios", ucRadioList_Radios.SaveToJson());
+            a.Add(WebOptionsKey, Newtonsoft.Json.JsonConvert.SerializeObject(_web_options)); // MW0LGE(ai)
 
             // remove any outdated options from the DB MW0LGE_22b
             removeOutdatedOptions();
@@ -2039,6 +2042,7 @@ namespace Thetis
                 ucRadioList_Radios.ClearRadios();
             }
 
+            if (needsRecovering(recoveryList, WebOptionsKey)) restoreWebOptions(a); // MW0LGE(ai)
             _gettingOptions = false;
             if (!initializing) // MW0LGE(ai) Restore complete pairs when cancelling Setup edits.
             {
@@ -3813,10 +3817,15 @@ namespace Thetis
 
         public void SaveTXProfileData()
         {
+            saveTXProfileData(true);
+        }
+
+        private bool saveTXProfileData(bool interactive) // MW0LGE(ai)
+        {
             if (profile_deleted == true)
             {
                 profile_deleted = false;
-                return;
+                return true;
             }
 
             string name = _current_profile;
@@ -3831,16 +3840,15 @@ namespace Thetis
 
             if (dr == null)
             {
-                DialogResult dres = MessageBox.Show(
+                if (!interactive) return false; // MW0LGE(ai)
+                MessageBox.Show(
                     "Unable to find txprofile in the database for name [" + name + "] in SaveTXProfileData()",
                     "Missing TX Profile Table",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
+                return false;
             }
-            else
-            {
-                updateTXProfileInDB(dr); //MW0LGE_21a remove duplication
-            }
+            return updateTXProfileInDB(dr);
         }
 
         public void UpdateWaterfallBandInfo()
@@ -9362,7 +9370,14 @@ namespace Thetis
                 return false;
             }
 
-            DataRow dr = rows[0];
+            applyTXProfile(rows[0]); // MW0LGE(ai)
+            console.TXProfile = sProfileName;
+            console.LoadedTXProfile();
+            return true;
+        }
+
+        private void applyTXProfile(DataRow dr) // MW0LGE(ai) Shared settings, without profile selection prompts.
+        {
             int[] eq = new int[21];
             int[] cfceq = new int[32];
 
@@ -9589,11 +9604,6 @@ namespace Thetis
             chkAudioVACAutoEnable.Checked = (bool)dr["VAC1_Auto_On"]; //[2.10.1.0] MW0LGE moved here
             chkVAC2Enable.Checked = (bool)dr["VAC2_On"];    // moved here after setting to off MW0LGE_21k9d
             chkVAC2AutoEnable.Checked = (bool)dr["VAC2_Auto_On"]; //[2.10.1.0] MW0LGE moved here
-
-            console.TXProfile = sProfileName;
-            console.LoadedTXProfile();
-
-            return true;
         }
         private int _tci_clients_connected = 0;
         private int _tci_ws_clients_connected = 0;
@@ -18444,11 +18454,34 @@ namespace Thetis
             console.SetGeneralSetting(0, OtherButtonId.CFC, chkCFCEnable.Checked);
         }
 
+        // MW0LGE(ai) Don't apply individual frequency changes part way through a TCI edit.
+        private bool _applying_tci_cfc;
+
+        internal TCIAudioCurve GetTCICFCCurve(bool post)
+        {
+            return _cfc_legacy ? new TCIAudioCurve(CFCCOMPEQ, false, post) : CFCConfigForm.GetTCICurve(post);
+        }
+
+        internal void SetTCICFCCurve(bool post, TCIAudioCurve curve)
+        {
+            if (!_cfc_legacy)
+            {
+                CFCConfigForm.SetTCICurve(post, curve);
+                return;
+            }
+            int[] values = CFCCOMPEQ;
+            curve.CopyLegacy(values, false, post);
+            _applying_tci_cfc = true;
+            try { CFCCOMPEQ = values; }
+            finally { _applying_tci_cfc = false; }
+            setCFCProfile(this, EventArgs.Empty);
+        }
+
         private void setCFCProfile(object sender, EventArgs e)
         {
             if (initializing) return;
 
-            if (!chkCFC_legacy.Checked) return;
+            if (!chkCFC_legacy.Checked || _applying_tci_cfc) return; // MW0LGE(ai)
 
             const int nfreqs = 10;
             double[] F = new double[nfreqs];
@@ -18574,6 +18607,7 @@ namespace Thetis
             chkALCTruePeak.CheckedChanged += (s, e) =>
             {
                 if (!initializing) WDSP.SetTXAALCTruePeak(WDSP.id(1, 0), chkALCTruePeak.Checked ? 1 : 0);
+                if (!initializing) console.AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
             };
 
             grpPhRot.SetBounds(452, 214, 261, 185);
@@ -18586,7 +18620,7 @@ namespace Thetis
             grpPhRot.Controls.AddRange(new Control[] { chkPhaseAuto, btnPhaseReset, lblPhaseState, lblPhaseIn, lblPhaseOut, asymmetry });
             InitCFCToolTips(asymmetry); // MW0LGE(ai)
             chkPhaseAuto.CheckedChanged += (s, e) => ApplyPhaseAuto();
-            btnPhaseReset.Click += (s, e) => WDSP.SetTXAPHROTAutoReset(WDSP.id(1, 0));
+            btnPhaseReset.Click += (s, e) => ResetPhaseSearch(); // MW0LGE(ai)
 
             chkAuxDemand = new CheckBoxTS { Name = "chkAuxDemand", Text = "On-demand FFTs", AutoSize = true, Left = 122, Top = 114 };
             grpDisplayRefreshRates.Controls.Add(chkAuxDemand);
@@ -18608,6 +18642,34 @@ namespace Thetis
             tpDSPFM.VisibleChanged += (s, e) => meter.Enabled = grpPhRot.Visible || tpDSPFM.Visible;
         }
 
+        internal bool PhaseRotAuto // MW0LGE(ai)
+        {
+            get { return chkPhaseAuto.Checked; }
+            set { chkPhaseAuto.Checked = value; }
+        }
+
+        // MW0LGE(ai)
+        internal bool TruePeakALC
+        {
+            get { return chkALCTruePeak.Checked; }
+            set { chkALCTruePeak.Checked = value; }
+        }
+
+        internal void ResetPhaseSearch()
+        {
+            if (chkPhaseAuto.Checked && chkPHROTEnable.Checked)
+                WDSP.SetTXAPHROTAutoReset(WDSP.id(1, 0));
+        }
+
+        internal string GetTCIPhaseStatus()
+        {
+            if (!chkPHROTEnable.Checked || !console.PowerOn) return "off";
+            WDSP.GetTXAPHROTAsymmetry(WDSP.id(1, 0), out _, out _, out double input,
+                out _, out _, out double output, out double frequency, out double step);
+            string state = step < 0 ? "locked" : step > 0 ? "searching" : "manual";
+            return FormattableString.Invariant($"{state},{frequency:F0},{input * 100:F1},{output * 100:F1},{Math.Max(0, step):F2}");
+        }
+
         private void ApplyPhaseAuto() // MW0LGE(ai)
         {
             if (initializing) return;
@@ -18617,6 +18679,7 @@ namespace Thetis
             btnPhaseReset.Enabled = auto && chkPHROTEnable.Checked;
             WDSP.SetTXAPHROTAutoMode(tx, auto ? 1 : 0);
             if (!auto) WDSP.SetTXAPHROTCorner(tx, (double)udPhRotFreq.Value);
+            console.AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
         }
 
         private void ShowPhaseRotation() // MW0LGE(ai)
@@ -19176,6 +19239,7 @@ namespace Thetis
         {
             if (initializing) return;
             cmaster.SetDEXPHoldTime(0, (double)udDEXPHold.Value / 1000.0);
+            console.AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
         }
 
         private void udDEXPRelease_ValueChanged(object sender, EventArgs e)
@@ -22626,6 +22690,7 @@ namespace Thetis
             btnShowLog.Enabled = chkTCIServerListening.Checked;
             lblToggleToUseTCI.Visible = false;
             console.SetupTCI(chkTCIServerListening.Checked, (int)udTCIRateLimit.Value, TCIAuthenticatedWSEnabled, TCIAuthenticatedWSSEnabled);
+            updateWebStatus(); // MW0LGE(ai)
         }
         public void StartupTCIServer()
         {
@@ -23142,6 +23207,62 @@ namespace Thetis
                 }
             }
         }
+        // MW0LGE(ai) Use the radio-specific list and the normal desktop selection path.
+        internal bool PAProfileLocked
+        {
+            get
+            {
+                return initializing || console.TCIReceiveOnly || console.TCIPTT || console.CATPTT || // MW0LGE(ai)
+                    console.MOX || console.TUN || console.TwoTone ||
+                    chkAutoPACalibrate.Checked || !comboPAProfile.Enabled || comboPAProfile.Text == _sPA_PROFILE_BYPASS;
+            }
+        }
+
+        internal string[] GetPAProfileStrings()
+        {
+            return comboPAProfile.Items.Cast<string>().Where(name => name != _sPA_PROFILE_BYPASS).ToArray();
+        }
+
+        internal void SelectPAProfile(string name)
+        {
+            if (PAProfileLocked || name == _sPA_PROFILE_BYPASS) return;
+            int index = comboPAProfile.Items.IndexOf(name);
+            if (index >= 0) comboPAProfile.SelectedIndex = index;
+        }
+
+        // MW0LGE(ai) Load directly. A remote request must never wait for a desktop save prompt.
+        internal string SelectTCITXProfile(string name, bool allow_power, bool allow_ptt)
+        {
+            if (PAProfileLocked || !comboTXProfileName.Enabled || name == _current_profile) return null;
+            int index = comboTXProfileName.Items.IndexOf(name);
+            if (index < 0) return null;
+            DataRow[] rows = getDataRowsForTXProfile(name);
+            if (rows.Length != 1) return null;
+
+            DataRow row = rows[0];
+            if (!allow_ptt && (bool)row["VOX_On"]) return TCIpermissions.TX_PTT;
+            if (!allow_power && chkRecoverPAProfileFromTXProfile.Checked &&
+                comboPAProfile.Items.Contains(row["PA_Profile"]) && PAProfileName != (string)row["PA_Profile"])
+                return TCIpermissions.TX_POWER;
+
+            if (chkAutoSaveTXProfile.Checked && !saveTXProfileData(false)) return null;
+            if (PAProfileLocked) return null;
+            comboTXProfileName.SelectedIndexChanged -= comboTXProfileName_SelectedIndexChanged;
+            try
+            {
+                applyTXProfile(row);
+                console.LoadedTXProfile();
+                comboTXProfileName.SelectedIndex = index;
+                _current_profile = name;
+                console.TXProfile = name;
+            }
+            finally
+            {
+                comboTXProfileName.SelectedIndexChanged += comboTXProfileName_SelectedIndexChanged;
+            }
+            return null;
+        }
+
         public string PAProfileName
         {
             get
@@ -23585,6 +23706,7 @@ namespace Thetis
                     }
                 }
             }
+            console.AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
         }
         public float GetBypassGain(Band b)
         {
@@ -23610,6 +23732,7 @@ namespace Thetis
             if (_PAProfiles == null) return;
 
             comboPAProfile.Enabled = !tx;
+            console.AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
             btnNewPAProfile.Enabled = !tx;
 
             if (tx)

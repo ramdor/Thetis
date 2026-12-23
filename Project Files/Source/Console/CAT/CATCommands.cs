@@ -8126,17 +8126,13 @@ namespace Thetis
         public string ZZXH(string s)
         {
             int n = 0;
-            double delaytime;
 
             if (s != null && s != "")
                 n = Convert.ToInt32(s);
-            n = Math.Max(0, n);
-            n = Math.Min(4000, n);
-            delaytime = (double)n;
             if (s.Length == parser.nSet)
             {
-                console.VOXHangTime = delaytime;
-                console.TitleBarEncoderString = "Vox Delay = " + delaytime/1000 + "s";
+                console.VOXHangTime = n; // MW0LGE(ai) Show the applied DEXP hold time.
+                console.TitleBarEncoderString = "Vox Delay = " + console.VOXHangTime / 1000 + "s";
                 return "";
             }
             else if (s.Length == parser.nGet)

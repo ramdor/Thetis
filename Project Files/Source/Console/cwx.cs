@@ -95,7 +95,6 @@ namespace Thetis
         private uint[] mbits = new uint[64];	// the Morse element maps
         private string[] a2m2 = new string[64]; // in ASCII order from 32-95
 
-        private bool quit, kquit;	// shutdown flags
         private int pause;			// # cycles left to pause
 
         public static Mutex cwfifo2 = new Mutex();	// around the key fifo
@@ -123,8 +122,15 @@ namespace Thetis
         private int newptt;			// have a new setting of ptt active timing it down
         private int pttdelay;		// delay from PTT to key down
         private bool pause_checked;	// pause chekbox is checked
-        private bool stopThreads;	// tell threads to shut down
-        private bool _threadsStarted;	// threads have started
+        private volatile bool stopThreads;
+        private readonly object _send_lock = new object(); // MW0LGE(ai)
+        private volatile int _stop_version;
+        private volatile bool _power_on; // MW0LGE(ai) Keep CW blocked through power transitions.
+        internal bool CanTransmit => _power_on && !stopThreads && !console.DisablePTT;
+
+        // MW0LGE(ai) The single remote reader calls the character handler before its next read.
+        private int _remote_stop_version;
+        internal bool RemoteCharacterCancelled => _remote_stop_version != _stop_version;
 
         // define the position and size of the keyboard area
         private int kylx = 12, kyty = 180;				// ulc of key area
@@ -256,6 +262,7 @@ namespace Thetis
 
         private void setup_timer()
         {
+            if (timeProcPeriodic == null || stopThreads) return; // MW0LGE(ai)
             tel = wpmrate();
 #if(CWX_DEBUG)
 			Debug.WriteLine(tel+" ms");
@@ -649,47 +656,47 @@ namespace Thetis
 
         public string RemoteMessage(byte[] msg)
         {
-            rb.Write(msg, msg.Length);
+            int stop_version = _stop_version; // MW0LGE(ai)
+            if (!CanTransmit) return "";
+            lock (_send_lock)
+            {
+                if (CanTransmit && stop_version == _stop_version) rb.Write(msg, msg.Length);
+            }
             return "";
         }
 
         public string RemoteMessage(char msg)
         {
-            loadchar(msg);
+            int stop_version = _stop_version; // MW0LGE(ai)
+            if (!CanTransmit) return "";
+            lock (_send_lock)
+            {
+                if (CanTransmit && stop_version == _stop_version) loadchar(msg);
+            }
             return "";
         }
 
-        private volatile bool stopSending;
-
-
-        private void SendBufferMessage()				//CAT Read Thread
+        // MW0LGE(ai) A stop must not leave a character between the two queues.
+        private void SendBufferMessage()
         {
-
-            while (true)									//do forever
+            byte[] buffer = new byte[1];
+            while (!stopThreads)
             {
                 Thread.Sleep(10);
-                if (!stopSending)
+                int remaining, elements;
+                lock (_send_lock)
                 {
-                    byte[] buffer;							//holds the bytes read from the ringbuffer
-                    char chr2send;
-
-                    if (rb.ReadSpace() > 0)					//if we have data in the ringbuffer
-                    {
-                        buffer = new byte[1];				//an array to hold one byte of rb data
-                        rb.Read(buffer, buffer.Length);		//read the ringbuffer
-                        chr2send = (char)buffer[0];
-                        loadchar(chr2send);
-                        console?.CWXRemoteCharacterStartedHandlers?.Invoke(rb.ReadSpace(), infifo);
-                        while (infifo > 2)					//number of elements left in the element fifo
-                        {
-                            Thread.Sleep(2);				//wait for the element fifo to catch up
-                        }
-                    }
-                    Thread.Sleep(2);
+                    if (!CanTransmit || rb.Read(buffer, 1) == 0) continue;
+                    loadchar((char)buffer[0]);
+                    remaining = rb.ReadSpace();
+                    elements = infifo;
+                    _remote_stop_version = _stop_version; // MW0LGE(ai)
                 }
+                console?.CWXRemoteCharacterStartedHandlers?.Invoke(remaining, elements);
+                while (!stopThreads && infifo > 2) Thread.Sleep(2);
+                Thread.Sleep(2);
             }
         }
-
         public int WPM
         {
             get { return cwxwpm; }
@@ -719,26 +726,26 @@ namespace Thetis
 
         public int PendingRemoteCharacters
         {
-            get { return rb.ReadSpace(); }
+            get { lock (_send_lock) return rb.ReadSpace(); }
         }
 
         public void CWXStop()
         {
-
-            stopSending = true;
-            rb.Reset();
-            stopSending = false;
+            // MW0LGE(ai) When TCI is running, stop the shared queue under the controller lock.
+            if (console?.TCIServer?.CancelCwMessages(this) != true) AbortSending();
         }
 
         public void AbortSending()
         {
-            stopSending = true;
-            rb.Reset();
-            clear_show();
-            quit = true;
-            kquit = true;
-            quitshut();
-            stopSending = false;
+            lock (_send_lock)
+            {
+                _stop_version++;
+                rb.Reset();
+                clear_keys();
+                if (infifo != 0 || infifo2 != 0 || ptt || setkey_memory || keying || pause != 0 || newptt != 0)
+                    quitshut();
+            }
+            if (_shown && !stopThreads) Invalidate();
         }
 
         public int StartQueue
@@ -807,10 +814,7 @@ namespace Thetis
             // build the mbits array from a2m2
             build_mbits2();
 
-            stopThreads = false;
-            _threadsStarted = false;
-
-            startThreads(); //[2.10.3.6]MW0LGE fixes #400
+            startThreads(); // MW0LGE(ai) CWX runs while the window is hidden.
 
             Thread CATReadThread = new Thread(new ThreadStart(SendBufferMessage))
             {
@@ -825,9 +829,6 @@ namespace Thetis
 
         private void startThreads()
         {
-            if (stopThreads) return; // stopping/stopped
-            if (_threadsStarted) return;
-
             Thread keyFifoThread = new Thread(new ThreadStart(keyboardFifo))
             {
                 Name = "keyboard fifo pop thread",
@@ -843,8 +844,6 @@ namespace Thetis
                 Priority = ThreadPriority.Normal
             };
             keyDisplayThread.Start();
-
-            _threadsStarted = true;
         }
 
         /// <summary>
@@ -856,7 +855,14 @@ namespace Thetis
 #if (CWX_DEBUG)
 			Debug.WriteLine("dispose cwx");
 #endif
-            timeKillEvent(timerID);
+            // MW0LGE(ai) Only disposal ends remote CW processing.
+            stopThreads = true;
+            if (timerID != 0)
+            {
+                timeKillEvent(timerID);
+                timerID = 0;
+            }
+            if (disposing && !IsDisposed) AbortSending();
             if (disposing)
             {
                 if(console != null)
@@ -1560,7 +1566,6 @@ namespace Thetis
             this.KeyPreview = true;
             this.Name = "CWX";
             this.Text = "   CW Memories and Keyboard ...";
-            this.Closing += new System.ComponentModel.CancelEventHandler(this.CWX_Closing);
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.CWX_FormClosing);
             this.Load += new System.EventHandler(this.CWX_Load);
             this.Paint += new System.Windows.Forms.PaintEventHandler(this.CWX_Paint);
@@ -1653,9 +1658,7 @@ namespace Thetis
             }
             else if (key == 27)			// Esc
             {
-                clear_show();
-                quit = true;
-                kquit = true;
+                CWXStop(); // MW0LGE(ai)
             }
             else if (key >= 112 && key <= 120)      //W2PA Let F keys activate messages directly
             {
@@ -1688,12 +1691,16 @@ namespace Thetis
 
         public void KeyAction()
         {
-            if (!_shown) return;
+            int stop_version = _stop_version; // MW0LGE(ai)
+            if (!_shown || !_power_on) return;
 
-            if (keying)
+            lock (_send_lock)
             {
-                quitshut();
-                return;
+                if (keying)
+                {
+                    quitshut();
+                    return;
+                }
             }
 
             if (console.RX1DSPMode != DSPMode.CWL &&
@@ -1708,14 +1715,17 @@ namespace Thetis
 
             if (!checkPTT()) return;
 
-            quit = true;
-            kquit = true;
-            while (quit) Thread.Sleep(10);
-            pause = 60000 / tel;
-            tqq = " . ";
-            setptt(true);
-            setkey(true);
-            keying = true;
+            // MW0LGE(ai) Switch to manual keying atomically with respect to Stop/ZZSS.
+            lock (_send_lock)
+            {
+                if (!CanTransmit || stop_version != _stop_version) return;
+                quitshut();
+                pause = 60000 / tel;
+                tqq = " . ";
+                setptt(true);
+                setkey(true);
+                keying = true;
+            }
         }
 
         // process the 'Key' button which start transmitter with key down
@@ -1748,48 +1758,10 @@ namespace Thetis
             //MW0LGE moved here  from loadalpha
             cbMorse.SelectedIndex = 0;
         }
-        private void CWX_Closing(object sender, System.ComponentModel.CancelEventArgs e)
-        {
-            quitshut();
-            Thread.Sleep(100);
-
-            // shut downs
-            // savesettings, close threads, kill mmtimer
-            stopThreads = true;
-            if (timerID != 0)
-            {
-                timeKillEvent(timerID);		// kill the mmtimer
-            }
-            Thread.Sleep(200);		// let it all stop
-
-            //[2.10.3.6]MW0LGE
-            _threadsStarted = false;
-            stopThreads = false; // assume they have all stopped by now
-
-            //SaveSettings();
-            Common.SaveForm(this, "CWX");
-
-            //	Debug.WriteLine("CWX_Closing()");
-
-            // don't do next two lines so we will shut down the form completely
-
-            //	this.Hide();
-            //	e.Cancel = true;
-        }
         private bool _shown = false;
         public bool IsShown { get { return _shown; } }
         public new void Show()
         { // shadow of show
-
-            if (!_shown)
-            {
-                //timer stops when window is hidden, so restart it on show
-                setup_timer();
-
-                //restart threads
-                startThreads(); //[2.10.3.6]MW0LGE fixes #400
-            }
-
             _shown = true;
 
             base.Show();
@@ -1801,7 +1773,10 @@ namespace Thetis
         // periodic event occurs.
         private void TimerPeriodicEventCallback(int id, int msg, int user, int param1, int param2)
         {
-            process_element();
+            lock (_send_lock)
+            {
+                if (!stopThreads && id == timerID) process_element();
+            }
         }
 
         public void PressFNkey(int fn_number)
@@ -1912,9 +1887,7 @@ namespace Thetis
         private void stopActionCore()
         {
             if (!_shown) return;
-            clear_show();
-            quit = true;
-            kquit = true;
+            CWXStop(); // MW0LGE(ai)
         }
         // stop button clicked
         private void stopButton_Click(object sender, System.EventArgs e)
@@ -2177,11 +2150,8 @@ namespace Thetis
 
         #region where all the fun work is done
 
-        // the following three procedures are the only non-gui thread sections
-        // process_element() is called by the mmtimer at element rate
-        // keyboardFifo() pops keystrokes and set into Morse elements
-        // keyboardDisplay() watches and keeps the keyboard display going
-        // all three are started by the constructor and killed in CWX_Closing
+        // MW0LGE(ai) The timer and workers start in the constructor and run
+        // until disposal, including while the CWX window is hidden.
 
 
         // process_element is called at the element rate (width of dot)
@@ -2193,14 +2163,7 @@ namespace Thetis
         {
             byte data;
 
-            if (quit)		// shut 'er all down
-            {
-                quitshut();
-                quit = false;
-                return;
-            }
-
-            if (!checkPTT(false)) return;
+            if (!CanTransmit) return; // MW0LGE(ai) Power-off and Disable PTT stop and clear CWX.
 
             if (newptt > 0)
             {
@@ -2285,27 +2248,17 @@ namespace Thetis
             {
                 if (infifo2 > 0)
                 {
-                    b = pop_fifo2();
-                    if ((b >= 'a') && (b <= 'z')) b = (byte)((int)b - 'a' + 'A');
-                    c = (char)b;
-
-                    if (kquit)	// escape
+                    lock (_send_lock)
                     {
-                        clear_fifo2();
-                        kquit = false;
+                        if (!CanTransmit || infifo2 == 0) continue;
+                        b = pop_fifo2();
+                        if ((b >= 'a') && (b <= 'z')) b = (byte)((int)b - 'a' + 'A');
+                        c = (char)b;
+                        if (b >= 32) loadchar(c);
                     }
-                    //else 
-                    if (b >= 32)
-                    {
-                        loadchar(c);
-                        while (infifo > 2)
-                        {
-                            Thread.Sleep(10);
-                        }
-                    }
-                    //Thread.Sleep(1000);
+                    while (!stopThreads && infifo > 2) Thread.Sleep(10);
                 }
-                else Thread.Sleep(20);	// this was originally 10 ms
+                else Thread.Sleep(20);
             }
         }
 
@@ -2321,11 +2274,19 @@ namespace Thetis
 
             while (!stopThreads)
             {
-                while (pause_checked) Thread.Sleep(100);
+                while (!stopThreads && pause_checked) Thread.Sleep(100);
 
-                if ((topkey = (char)kbufnew.GetValue(0)) != EMPTY_CODE)
+                if (stopThreads) return;
+                if ((char)kbufnew.GetValue(0) != EMPTY_CODE)
                 {
                     keydisplay.WaitOne();
+                    // MW0LGE(ai) Do not put a key back after a concurrent stop.
+                    topkey = (char)kbufnew.GetValue(0);
+                    if (topkey == EMPTY_CODE)
+                    {
+                        keydisplay.ReleaseMutex();
+                        continue;
+                    }
                     // shift old left one and insert topkey at the right
                     for (i = 0; i < (NKEYS - 1); i++)
                     {
@@ -2338,10 +2299,10 @@ namespace Thetis
                         kbufnew.SetValue(kbufnew.GetValue(i + 1), i);
                     }
                     kbufnew.SetValue(EMPTY_CODE, NKEYS - 1);
-                    keydisplay.ReleaseMutex();
                     push_fifo2((byte)topkey);
+                    keydisplay.ReleaseMutex();
                     show_keys();
-                    while (infifo > 0) Thread.Sleep(10);
+                    while (!stopThreads && infifo > 0) Thread.Sleep(10);
                     // somehow wait here 'till character has been sent
                 }
                 else Thread.Sleep(20);		// this was originally 10 ms
@@ -2353,6 +2314,8 @@ namespace Thetis
         }
         private void queue_start(int qmsg)			// queue message n for start
         {
+            int stop_version = _stop_version; // MW0LGE(ai)
+            if (!CanTransmit) return;
             if (console.RX1DSPMode != DSPMode.CWL &&
                 console.RX1DSPMode != DSPMode.CWU)
             {
@@ -2363,27 +2326,29 @@ namespace Thetis
                 return;
             }
 
-            kquit = true;
-            quit = true;
-            while (quit) Thread.Sleep(10);
-
+            string message;
             switch (qmsg)
             {
-                case 1: tqq = txt1.Text; break;
-                case 2: tqq = txt2.Text; break;
-                case 3: tqq = txt3.Text; break;
-                case 4: tqq = txt4.Text; break;
-                case 5: tqq = txt5.Text; break;
-                case 6: tqq = txt6.Text; break;
-                case 7: tqq = txt7.Text; break;
-                case 8: tqq = txt8.Text; break;
-                case 9: tqq = txt9.Text; break;
-                default: tqq = "?bad msg?"; break;
+                case 1: message = txt1.Text; break;
+                case 2: message = txt2.Text; break;
+                case 3: message = txt3.Text; break;
+                case 4: message = txt4.Text; break;
+                case 5: message = txt5.Text; break;
+                case 6: message = txt6.Text; break;
+                case 7: message = txt7.Text; break;
+                case 8: message = txt8.Text; break;
+                case 9: message = txt9.Text; break;
+                default: message = "?bad msg?"; break;
             }
 
-            loadmsg(tqq);
-            push_fifo(0x4);			// end
-
+            lock (_send_lock)
+            {
+                if (!CanTransmit || stop_version != _stop_version) return;
+                quitshut();
+                tqq = message;
+                loadmsg(tqq);
+                push_fifo(EL_END);
+            }
         }
 
         private void loadchar(char cc)	// convert and load a single character
@@ -2524,7 +2489,14 @@ namespace Thetis
 
             int i;
 
+            int stop_version = _stop_version; // MW0LGE(ai)
+            if (!CanTransmit) return;
             keydisplay.WaitOne();
+            if (!CanTransmit || stop_version != _stop_version)
+            {
+                keydisplay.ReleaseMutex();
+                return;
+            }
             for (i = 0; i < NKEYS; i++)		// find 1st EMPTY_CODE character
             {
                 if ((char)kbufnew.GetValue(i) == EMPTY_CODE)
@@ -2544,8 +2516,8 @@ namespace Thetis
             //[2.10.3.1]MW0LGE added to stop this form from being destroyed and the reference in console.cs being lost
             //fixes issue where a polling serial product such as DXLabs Commander will 'bring to life' a dead CWXForm
             //when it queries wpm from the CWX form via CAT
-            clear_show();
-            quitshut();
+            CWXStop(); // MW0LGE(ai) Cancel existing work, keep CWX available to TCI and CAT.
+            Common.SaveForm(this, "CWX");
 
             _shown = false;
             e.Cancel = true;
@@ -2609,6 +2581,10 @@ namespace Thetis
 
         public void StopEverything(bool bPowerState = false)
         {
+            _power_on = false; // MW0LGE(ai) Block new sends until all old work is cleared.
+            CWXStop();
+            _power_on = bPowerState;
+
             keyButton.Enabled = bPowerState;
             keyboardButton.Enabled = bPowerState;
             s1.Enabled = bPowerState;
@@ -2620,8 +2596,6 @@ namespace Thetis
             s7.Enabled = bPowerState;
             s8.Enabled = bPowerState;
             s9.Enabled = bPowerState;
-
-            stopActionCore();
         }
         private void onGlobalKeyDown(Keys keycode)
         {

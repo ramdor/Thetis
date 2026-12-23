@@ -64,6 +64,7 @@
 
     <Feature Id="ProductFeature" Title="Thetis" Level="1" ConfigurableDirectory="INSTALLFOLDER">
       <ComponentGroupRef Id="ProductComponents" />
+      <ComponentGroupRef Id="WebClientFiles" /> <!-- MW0LGE(ai) -->
       <ComponentRef Id="StartMenuShortcut" />
       <ComponentRef Id="DesktopShortcut" />
     </Feature>
@@ -120,6 +121,11 @@
       <Directory Id="$(var.PlatformProgramFilesFolder)">
         <Directory Id="HPSDRFolder" Name="OpenHPSDR">
           <Directory Id="INSTALLFOLDER" Name="Thetis">
+            <!-- MW0LGE(ai) -->
+            <Directory Id="WebClient" Name="WebClient">
+              <Directory Id="WebJS" Name="js" />
+              <Directory Id="WebCSS" Name="css" />
+            </Directory>
 		  </Directory>
         </Directory>
       </Directory>
@@ -219,6 +225,61 @@
 	  </Component>
     </DirectoryRef>
 	  
+    <!-- MW0LGE(ai) Packaged TCI web client. No build tools or server configuration. -->
+    <ComponentGroup Id="WebClientFiles">
+      <Component Id="Web_index_html" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\index.html" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_LICENSE_txt" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\LICENSE.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_js_app_bundle_js" Directory="WebJS" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\js\app.bundle.js" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_css_app_min_css" Directory="WebCSS" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\css\app.min.css" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_favicon_ico" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\favicon.ico" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_add_32_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\add-32.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_delete_32_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\delete-32.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_edit_32_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\edit-32.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_meter_small_float_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\meter-small-float.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_meter_small_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\meter-small.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_mic_off_32_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\mic-off-32.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_mic_on_32_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\mic-on-32.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_question_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\question.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_settings_32_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\settings-32.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_speaker_32_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\speaker-32.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_speaker_mute_32_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\speaker-mute-32.png" KeyPath="yes" />
+      </Component>
+      <Component Id="Web_v_dots_png" Directory="WebClient" Guid="*" Win64="$(var.Win64)">
+        <File Source="$(var.SourcePath)TCIWebClient\dist\v-dots.png" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
     <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
       
       <Component Id="fwException" Guid="*" Transitive="yes">
