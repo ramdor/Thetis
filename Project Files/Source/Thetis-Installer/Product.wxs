@@ -782,6 +782,15 @@
               />
       </Component>
 
+      <!-- MW0LGE(ai) -->
+      <Component Guid="*">
+        <File Id="TCIThetisProtocolPDF"
+              Source="..\..\..\Documentation\TCI\TCI Thetis Protocol.pdf"
+              KeyPath="yes"
+              Checksum="yes"
+              />
+      </Component>
+
       <Component Guid="*">
         <File Id="ThetisCATCommandReferenceGuideV3PDF"
               Source="$(var.DocumentationPath)Thetis-CAT-Command-Reference-Guide-V3.pdf"
