@@ -1612,7 +1612,22 @@ namespace Thetis
             lock (VacRouter.Sync) enableVAC1(enable); // MW0LGE(ai)
         }
 
-        private static void enableVAC1(bool enable)
+        // MW0LGE(ai) Open temporary latency settings under VacRouter.Sync without changing the saved controls.
+        internal static void PreviewVacLatency(int id, VacCable trial)
+        {
+            if (id == 0) enableVAC1(true, trial);
+            else enableVAC2(true, trial);
+        }
+
+        private static void previewLatency(VacCable trial, ref double input, ref double output, ref double pa_in, ref double pa_out)
+        {
+            if (trial.InLatency >= 0) input = trial.InLatency / 1000.0;
+            if (trial.OutLatency >= 0) output = trial.OutLatency / 1000.0;
+            if (trial.PAIn >= 0) pa_in = trial.PAIn / 1000.0;
+            if (trial.PAOut >= 0) pa_out = trial.PAOut / 1000.0;
+        }
+
+        private static void enableVAC1(bool enable, VacCable trial = null)
         {
             bool retval = false;
  
@@ -1636,6 +1651,7 @@ namespace Thetis
                     }
                     else if (vac_stereo) num_chan = 2;
 
+                    if (trial != null) previewLatency(trial, ref in_latency, ref out_latency, ref pa_in_latency, ref pa_out_latency);
                     ivac.StopAudioIVAC(0); // MW0LGE(ai) Close any previous stream before reconfiguring it.
                     VACRBReset = true;
 
@@ -1647,6 +1663,8 @@ namespace Thetis
                     ivac.SetIVACOutLatency(0, out_latency, 0);
                     ivac.SetIVACPAInLatency(0, pa_in_latency, 0);
                     ivac.SetIVACPAOutLatency(0, pa_out_latency, 1);
+                    // MW0LGE(ai) Old VAR can rebuild the matchers. Restore clock settings afterwards.
+                    ivac.SetIVACinitialVars(0, vac1_oldVarIn, vac1_oldVarOut);
 
                     // MW0LGE_21h
                     ivac.SetIVACFeedbackGain(0, 0, vac1_feedbackgainOut);
@@ -1663,7 +1681,6 @@ namespace Thetis
                     ivac.SetIVACFFAlpha(0, 0, vac1_ff_alphaOut);
                     ivac.SetIVACFFAlpha(0, 1, vac1_ff_alphaIn);
                     ivac.SetIVACswapIQout(0, _swap_iq_vac1);
-                    ivac.SetIVACinitialVars(0, vac1_oldVarIn, vac1_oldVarOut);
                     //
 
                     try
@@ -1697,7 +1714,7 @@ namespace Thetis
             lock (VacRouter.Sync) enableVAC2(enable); // MW0LGE(ai)
         }
 
-        private static void enableVAC2(bool enable)
+        private static void enableVAC2(bool enable, VacCable trial = null)
         {
             bool retval = false;
 
@@ -1721,6 +1738,7 @@ namespace Thetis
                     }
                     else if (vac2_stereo) num_chan = 2;
 
+                    if (trial != null) previewLatency(trial, ref in_latency, ref out_latency, ref pa_in_latency, ref pa_out_latency);
                     ivac.StopAudioIVAC(1); // MW0LGE(ai) Close any previous stream before reconfiguring it.
                     VAC2RBReset = true;
 
@@ -1732,6 +1750,8 @@ namespace Thetis
                     ivac.SetIVACOutLatency(1, out_latency, 0);
                     ivac.SetIVACPAInLatency(1, pa_in_latency, 0);
                     ivac.SetIVACPAOutLatency(1, pa_out_latency, 1);
+                    // MW0LGE(ai) Old VAR can rebuild the matchers. Restore clock settings afterwards.
+                    ivac.SetIVACinitialVars(1, vac2_oldVarIn, vac2_oldVarOut);
 
                     // MW0LGE_21h
                     ivac.SetIVACFeedbackGain(1, 0, vac2_feedbackgainOut);
@@ -1748,7 +1768,6 @@ namespace Thetis
                     ivac.SetIVACFFAlpha(1, 0, vac2_ff_alphaOut);
                     ivac.SetIVACFFAlpha(1, 1, vac2_ff_alphaIn);
                     ivac.SetIVACswapIQout(1, _swap_iq_vac2);
-                    ivac.SetIVACinitialVars(1, vac2_oldVarIn, vac2_oldVarOut);
                     //
 
                     try

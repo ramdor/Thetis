@@ -63,6 +63,9 @@ typedef struct _ivac
 	volatile LONG run, requested; // MW0LGE(ai) Keep the requested TX source when the driver stops.
 	volatile LONG driver_under, driver_over; // MW0LGE(ai) PortAudio flags, independent of WDSP diagnostics.
 	volatile DWORD last_callback;
+	// MW0LGE(ai) One callback writer. The statistics window reads or resets the counters.
+	LONGLONG timer_frequency, previous_tick;
+	volatile LONG max_gap_us, late_callbacks;
 	int iq_type;					// 1 if using raw IQ data; 0 for audio
 	int stereo;						// 1 for stereo; 0 otherwise
 	int iq_rate;
@@ -80,6 +83,7 @@ typedef struct _ivac
 
 	void *rmatchIN;
 	void *rmatchOUT;
+	SRWLOCK resamps; // MW0LGE(ai) Only the control thread waits for legacy matcher replacement.
 	vac_clock in_clock, out_clock; // MW0LGE(ai)
 
 	int INringsize;

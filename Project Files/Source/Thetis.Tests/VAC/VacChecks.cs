@@ -206,9 +206,128 @@ internal static class VacChecks
             row[column] = initial;
             ++tested;
         }
+        deviceLists(form, row);
         foreach (string name in controls.Split(' ')) ((IDisposable)setup.GetField(name, flags).GetValue(form)).Dispose();
         check(tested == 54, "VAC profile coverage");
         Console.WriteLine(tested + " individual VAC profile checks passed");
+    }
+
+    // MW0LGE(ai) Use the real CAT handlers with sparse PortAudio IDs and duplicate display names.
+    private static void deviceLists(object form, DataRow row)
+    {
+        var console = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type("Console"));
+        GC.SuppressFinalize(console);
+        type("Console").GetField("m_objSetupFormLocker", flags).SetValue(console, new object());
+        type("Console").GetField("m_frmSetupForm", flags).SetValue(console, form);
+        var parser = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type("CATParser"));
+        type("CATParser").GetField("nSet", flags).SetValue(parser, 2);
+        type("CATParser").GetField("nAns", flags).SetValue(parser, 2);
+        var commands = Activator.CreateInstance(type("CATCommands"));
+        type("CATCommands").GetField("console", flags).SetValue(commands, console);
+        type("CATCommands").GetField("parser", flags).SetValue(commands, parser);
+
+        // MW0LGE(ai) Exercise real CAT and TCI properties without powering a radio.
+        var optimiser = type("VacOptimiser");
+        var radio = type("Audio").GetField("console", flags);
+        object saved = radio.GetValue(null);
+        foreach (string key in new[] { "chkMOX", "chkTUN", "chk2TONE" })
+        {
+            var field = type("Console").GetField(key, flags);
+            field.SetValue(console, Activator.CreateInstance(field.FieldType));
+        }
+        int notifications = 0;
+        type("Console").GetField("AudioProcessingChangedHandlers", flags).SetValue(console, new Action(() => ++notifications));
+        try
+        {
+            radio.SetValue(null, console);
+            call(commands, "TX", "");
+            check(!(bool)get(console, "CanOptimiseVac"), "started over pending CAT");
+            set(console, "CATPTT", false);
+            notifications = 0;
+            call(optimiser, "setActive", true);
+            check((bool)get(console, "TCIReceiveOnly"), "TCI missed receive only");
+            call(commands, "TX", "");
+            type("CATParser").GetField("nSet", flags).SetValue(parser, 1);
+            call(commands, "ZZTX", "1");
+            type("CATParser").GetField("nSet", flags).SetValue(parser, 2);
+            set(console, "TCIPTT", true);
+            call(optimiser, "setActive", false);
+            check(!(bool)get(console, "CATPTT") && !(bool)get(console, "TCIPTT"), "queued PTT");
+            check(!(bool)get(console, "TCIReceiveOnly") && notifications == 2, "receive only notifications");
+            check((bool)type("Console").GetField("_stop_all_tx", flags).GetValue(console), "held PTT after test");
+        }
+        finally { radio.SetValue(null, saved); }
+
+        var names = new[] { "Line 12", "Line 2", "Line 1", "Line 2", "Line 10" };
+        int[] order = { 2, 1, 3, 4, 0 };
+        string[] codes = { "ZZVI", "ZZVO", "ZZVR", "ZZVT" };
+        for (int i = 0; i < codes.Length; ++i)
+        {
+            string direction = i % 2 == 0 ? "Input" : "Output";
+            string column = "VAC" + (1 + i / 2) + "_Audio" + direction;
+            var box = (ComboBox)type("Setup").GetField("comboAudio" + direction + (2 + i / 2), flags).GetValue(form);
+            box.DropDownStyle = ComboBoxStyle.DropDownList;
+            if (direction == "Output") box.DisplayMember = "sdfg";
+            var items = new System.Collections.ArrayList();
+            call(type("Setup"), "fillVacDevices", box, items);
+            call(type("Setup"), "selectVacDevice", box, 0);
+            check(box.SelectedIndex == -1, "empty device list");
+            for (int j = 0; j < names.Length; ++j)
+                items.Add(Activator.CreateInstance(type("PADeviceInfo"), names[j], 3 * j + 2));
+            call(type("Setup"), "fillVacDevices", box, items);
+            call(type("Setup"), "selectVacDevice", box, 0);
+            check(box.SelectedIndex == 4 && box.SelectedItem == items[0], "original default");
+            for (int j = 0; j < order.Length; ++j)
+            {
+                check(box.Items[j] == items[order[j]], "stable natural order");
+                string number = j.ToString("00");
+                call(commands, codes[i], number);
+                check(box.SelectedItem == items[j] && (int)get(box.SelectedItem, "Index") == 3 * j + 2, codes[i] + " set");
+                check((string)call(commands, codes[i], "") == number, codes[i] + " read");
+            }
+            call(commands, codes[i], "99");
+            check(box.SelectedItem == items[4], "invalid CAT device ignored");
+            row[column] = "Line 2";
+            box.Text = (string)row[column];
+            check(box.SelectedItem == items[1], "first duplicate restored");
+        }
+        check(!(bool)call(form, "vacProfileChanged", row), "saved device names unchanged");
+        // MW0LGE(ai) Exercise CAT on a worker with an actual control handle, without showing Setup.
+        using (var host = new Form())
+        {
+            var input = (ComboBox)type("Setup").GetField("comboAudioInput2", flags).GetValue(form);
+            host.Controls.Add(input);
+            check(input.Handle != IntPtr.Zero, "VAC device handle");
+            bool previous = Control.CheckForIllegalCrossThreadCalls;
+            Control.CheckForIllegalCrossThreadCalls = true;
+            try
+            {
+                var worker = System.Threading.Tasks.Task.Factory.StartNew(() =>
+                {
+                    call(commands, "ZZVI", "03");
+                    check((string)call(commands, "ZZVI", "") == "03", "CAT device on worker");
+                });
+                while (!worker.Wait(1)) Application.DoEvents();
+            }
+            finally
+            {
+                Control.CheckForIllegalCrossThreadCalls = previous;
+                host.Controls.Remove(input);
+            }
+        }
+        using (var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList })
+        {
+            var list = new System.Collections.Generic.List<string>(names);
+            call(type("VacEditor"), "choose", box, list, "Line 12", false);
+            check(box.SelectedIndex == 0 && (string)box.Items[2] == "Line 1", "driver order");
+            call(type("VacEditor"), "choose", box, list, "Line 10", true);
+            check(box.SelectedIndex == 3 && box.Items.Count == 5, "routed device restore");
+            call(type("VacEditor"), "choose", box, list, "Line 7", true);
+            check(box.SelectedIndex == 3 && box.Text == "Line 7", "missing routed device retained");
+            call(type("VacEditor"), "choose", box, list, "", true);
+            check(box.SelectedIndex == -1, "driver change clears device");
+        }
+        Console.WriteLine("VAC natural sort, defaults, saved selections, duplicate order and four CAT commands passed");
     }
 
     private static void clocks()
@@ -349,6 +468,108 @@ internal static class VacChecks
         Console.WriteLine("VAC1/2/3 source choices, tooltips and all saved monitor settings passed");
     }
 
+    // MW0LGE(ai) Verify detached candidates for every slot. No audio devices or saved profiles are touched.
+    private static void optimisation()
+    {
+        var optimiser = type("VacOptimiser");
+        var router = type("VacRouter");
+        foreach (bool input in new[] { false, true })
+        for (int id = 0; id < (int)router.GetField("Count", flags).GetRawConstantValue(); ++id)
+        {
+            object cable = call(type("VacCable"), "Create", id);
+            set(cable, "Direction", 2);
+            string field = input ? "InClock" : "OutClock";
+            set(get(cable, field), "Slew", 7.0);
+            set(get(cable, input ? "OutClock" : "InClock"), "Ratio", 0.999);
+            set(cable, "OutLatency", 0);
+            set(cable, "PAIn", 17);
+            string before = (string)call(router, "encode", cable);
+            for (int index = 0; index <= 4; ++index)
+            {
+                object trial = call(optimiser, "Preset", cable, input, index);
+                check((bool)call(trial, "Valid", id) && (bool)call(trial, "CheckClocks", false), "valid preset");
+                check((double)get(get(trial, field), "Slew") == 7.0, "preset changed recovery slew");
+                set(trial, field, get(cable, field));
+                check((string)call(router, "encode", trial) == before, "clock touched other settings");
+            }
+            foreach (bool driver in new[] { true, false })
+            {
+                string latency = driver ? (input ? "PAIn" : "PAOut") : (input ? "InLatency" : "OutLatency");
+                object trial = call(optimiser, "WithLatency", cable, input, driver, 5);
+                check((int)get(trial, latency) == 5, "latency direction");
+                set(trial, latency, get(cable, latency));
+                check((string)call(router, "encode", trial) == before, "latency touched other settings");
+            }
+            check(before == (string)call(router, "encode", cable), "changed original during trial");
+            set(get(cable, field), "Ratio", 1.001);
+            object forced = call(optimiser, "Preset", cable, input, 2);
+            check((string)call(router, "encode", forced) == (string)call(router, "encode", cable), "forced ratio");
+        }
+        check(((int[])call(optimiser, "Requests", 0, 5.0, 240)).Length == 0, "already minimum latency");
+        foreach (int request in (int[])call(optimiser, "Requests", 240, 240.0, 240))
+            check(request >= 0 && request < 240, "legacy latency range");
+        var readings = type("VacReading");
+        var trial_type = type("VacTrial");
+        var first = Activator.CreateInstance(readings, true);
+        call(first, "Add", 0, 10, 20, 5, 1.0, 960, 480, 10.0);
+        var stable = Activator.CreateInstance(trial_type, flags, null, new object[] { null, "stable", first }, null);
+        call(stable, "Add", first);
+        check((int)get(stable, "Errors") == 0, "counted historical errors");
+        foreach (string counter in new[] { "Driver", "Routing", "Under", "Over", "Drops", "Late" })
+        {
+            var next = Activator.CreateInstance(readings, true);
+            call(next, "Add", 0, 10, 20, 5, 1.00002, 960, 470, 9.79);
+            FieldInfo value = readings.GetField(counter, flags);
+            value.SetValue(next, (int)value.GetValue(next) + 1);
+            var failed = Activator.CreateInstance(trial_type, flags, null, new object[] { null, "failed", first }, null);
+            call(failed, "Add", next);
+            check((int)get(failed, "Errors") == 1 && (double)get(failed, "Swing") > 0, "diagnostics " + counter);
+            check(!(bool)call(failed, "Better", stable, true, false), "unsafe clock recommendation");
+            check(!(bool)call(failed, "Better", stable, false, true), "unsafe latency recommendation");
+            check(!((string)call(next, "Advice", first)).Contains("No new"), "missing advice " + counter);
+        }
+        // MW0LGE(ai) Reject a win on paper that adds real buffering or breaks duplex audio.
+        Func<double, double, double, int, object> measure = (driver, ring, queue, opposite) =>
+        {
+            var sample = Activator.CreateInstance(readings, true);
+            call(sample, "Add", 0, 0, 0, 0, 1.0, 960, 480, ring);
+            call(sample, "Buffer", true, 0, ring, queue);
+            readings.GetField("Delay", flags).SetValue(sample, driver);
+            readings.GetField("OppositeMask", flags).SetValue(sample, 4);
+            var trial = Activator.CreateInstance(trial_type, flags, null, new object[] { null, "test", sample }, null);
+            var result = Activator.CreateInstance(readings, true);
+            foreach (var f in readings.GetFields(flags))
+                if (!f.IsInitOnly && !f.IsStatic) f.SetValue(result, f.GetValue(sample));
+            readings.GetField("Opposite", flags).SetValue(result, opposite);
+            call(trial, "Add", result);
+            return trial;
+        };
+        var baseline = measure(5, 5, 1, 0);
+        var good = measure(4, 5, 1, 0);
+        check((bool)call(good, "Better", baseline, false, true), "missed real driver improvement");
+        foreach (var problem in new[] { measure(4, 7.5, 1, 0), measure(4, 5, 2, 0), measure(4, 5, -1, 0), measure(4, 5, 1, 1) })
+            check(!(bool)call(problem, "Better", baseline, false, true), "accepted slower, incomplete or faulty duplex path");
+        set(good, "Startup", 1);
+        check(!(bool)call(good, "Better", baseline, false, true), "ignored startup errors");
+        set(baseline, "Startup", 1);
+        check(!(bool)call(measure(5, 10, 1, 0), "Better", baseline, false, false), "increased buffer after a fault");
+        call(first, "Buffer", true, 0, 8.0, 1.0);
+        call(first, "Buffer", true, 1, 2.0, 5.0);
+        check((double)readings.GetField("Buffered", flags).GetValue(first) == 9, "mixed unrelated ring and queue maxima");
+        var moving = Activator.CreateInstance(readings, true);
+        readings.GetField("Mask", flags).SetValue(moving, 8);
+        ((uint[])readings.GetField("Reads", flags).GetValue(moving))[3] = 4;
+        try { call(moving, "CheckProgress", first); throw new Exception("accepted stalled writer"); }
+        catch (TargetInvocationException ex) { check(ex.InnerException is InvalidOperationException, "wrong stall error"); }
+        ((uint[])readings.GetField("Writes", flags).GetValue(moving))[3] = 3;
+        call(moving, "CheckProgress", first);
+        var custom = Activator.CreateInstance(type("VacClock"), true);
+        check((int)call(optimiser, "LongSeconds", custom, null, 1500.0, true) == 300, "short long test");
+        set(custom, "FFMax", 1048576);
+        check((int)call(optimiser, "LongSeconds", custom, null, 750.0, true) >= 1402, "truncated clock window");
+        Console.WriteLine("VAC optimisation, forced clocks, separate directions, error handling and original settings passed");
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -361,6 +582,7 @@ internal static class VacChecks
             profiles();
             profileControls();
             clocks();
+            optimisation();
             sourceEditor();
             sourceSettings();
             Console.WriteLine("DB merge, legacy VOX, profile guard, split, MON, dormant routes and all clock combinations passed");

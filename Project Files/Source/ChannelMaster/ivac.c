@@ -116,6 +116,15 @@ void destroy_resamps(IVAC a)
 	destroy_rmatchV (a->rmatchIN);
 }
 
+// MW0LGE(ai) A mixer or DSP write can still be in flight after the driver closes.
+static void rebuild_resamps(IVAC a)
+{
+	AcquireSRWLockExclusive(&a->resamps);
+	destroy_resamps(a);
+	create_resamps(a);
+	ReleaseSRWLockExclusive(&a->resamps);
+}
+
 PORT void destroy_ivac(int id)
 {
 	IVAC a = pvac[id];
@@ -138,14 +147,15 @@ PORT void xvacIN(int id, double* in_tx, int bypass)
 {
 	// used for MIC data to TX
 	IVAC a = pvac[id];
-	if (!a->run)
+	if (!a->run || !TryAcquireSRWLockShared(&a->resamps)) // MW0LGE(ai)
 	{
-		if (a->requested && !bypass && !a->vac_bypass)
+		if ((a->run || a->requested) && !bypass && !a->vac_bypass)
 			memset(in_tx, 0, a->mic_size * sizeof(complex));
 		return;
 	}
-	if (!vac_readable(&a->in_clock)) // MW0LGE(ai) A paused driver must not poison the TX clock.
+	if (!a->run || !vac_readable(&a->in_clock)) // MW0LGE(ai) A paused driver must not poison the TX clock.
 	{
+		ReleaseSRWLockShared(&a->resamps);
 		if (!a->vac_bypass && !bypass) memset(in_tx, 0, a->mic_size * sizeof(complex));
 		return;
 	}
@@ -161,6 +171,7 @@ PORT void xvacIN(int id, double* in_tx, int bypass)
 	}
 	else
 		xrmatchOUT (a->rmatchIN, a->bitbucket);
+	ReleaseSRWLockShared(&a->resamps);
 }
 
 PORT void xvacOUT(int id, int stream, double* data)
@@ -178,15 +189,23 @@ PORT void xvacOUT(int id, int stream, double* data)
 			else if (stream == 2)
 				xMixAudio(a->mixer, -1, 1, data);
 		}
-		else if (stream == 0)
-			vac_write(&a->out_clock, a->rmatchOUT, data);	// i-q data from RX stream
+		else if (stream == 0 && TryAcquireSRWLockShared(&a->resamps)) // MW0LGE(ai)
+		{
+			if (a->run && a->iq_type) vac_write(&a->out_clock, a->rmatchOUT, data);
+			ReleaseSRWLockShared(&a->resamps);
+		}
 	}
 }
 
 void xvac_out(int id, int nsamples, double* buff)
 {	// called by the mixer with a buffer of output data
 	IVAC a = pvac[id];
-	vac_write(&a->out_clock, a->rmatchOUT, buff);		// audio data from mixer
+	if (a && a->run && TryAcquireSRWLockShared(&a->resamps)) // MW0LGE(ai)
+	{
+		if (a->run && !a->iq_type && nsamples == a->audio_size)
+			vac_write(&a->out_clock, a->rmatchOUT, buff);
+		ReleaseSRWLockShared(&a->resamps);
+	}
 	// if (id == 0) WriteAudio (120.0, 48000, a->audio_size, buff, 3);
 }
 
@@ -226,6 +245,16 @@ int CallbackIVAC(const void* input,
 	double* out_ptr = (double*)output;
 	double* in_ptr = (double*)input;
 	(void)timeInfo;
+	// MW0LGE(ai) Measure gaps separately from time spent processing this callback.
+	LARGE_INTEGER begin, end;
+	QueryPerformanceCounter(&begin);
+	if (a->previous_tick && a->timer_frequency)
+	{
+		double gap = (begin.QuadPart - a->previous_tick) * 1e6 / a->timer_frequency;
+		LONG gap_us = (LONG)min(gap, 2147483647.0);
+		if (gap_us > a->max_gap_us) InterlockedExchange(&a->max_gap_us, gap_us);
+	}
+	a->previous_tick = begin.QuadPart;
 	// MW0LGE(ai) Record driver faults without allocating or logging on the audio thread.
 	a->last_callback = GetTickCount();
 	if (statusFlags & (paInputUnderflow | paOutputUnderflow)) InterlockedIncrement(&a->driver_under);
@@ -240,7 +269,7 @@ int CallbackIVAC(const void* input,
 	if (id >= 2)
 	{
 		vac_callback(id, in_ptr, out_ptr, (int)frameCount);
-		return paContinue;
+		goto complete;
 	}
 	if (a->inParam.channelCount == 1)
 	{
@@ -265,10 +294,16 @@ int CallbackIVAC(const void* input,
 		in_ptr = tmp_in;
 	}
 
+	if (!TryAcquireSRWLockShared(&a->resamps)) // MW0LGE(ai) Never wait for a rebuild in PortAudio.
+	{
+		memset(out_ptr, 0, frameCount * sizeof(complex));
+		goto complete;
+	}
 	vac_write(&a->in_clock, a->rmatchIN, in_ptr);
 	if (vac_matrix & (1 << id)) vac_callback(id, NULL, out_ptr, (int)frameCount);
 	else if (vac_readable(&a->out_clock)) xrmatchOUT(a->rmatchOUT, out_ptr);
 	else memset(out_ptr, 0, frameCount * sizeof(complex));
+	ReleaseSRWLockShared(&a->resamps);
 	// if (id == 0)  WriteAudio (120.0, 48000, a->vac_size, out_ptr, 3); //
 	if (a->iq_type && a->swapIQout)
 	{
@@ -276,7 +311,11 @@ int CallbackIVAC(const void* input,
 		for (unsigned long i = 0, j = 1; i < count; i++, j += 2)
 			out_ptr[j] = -out_ptr[j];
 	}
-	return 0;
+complete:
+	QueryPerformanceCounter(&end);
+	if ((end.QuadPart - begin.QuadPart) * a->vac_rate > (LONGLONG)frameCount * a->timer_frequency)
+		InterlockedIncrement(&a->late_callbacks);
+	return paContinue;
 }
 
 PORT int StartAudioIVAC(int id)
@@ -373,6 +412,12 @@ PORT int StartAudioIVAC(int id)
 	error = Pa_OpenStream(&stream, input ? &a->inParam : NULL, output ? &a->outParam : NULL,
 		a->vac_rate, a->vac_size, 0, CallbackIVAC, (void*)(intptr_t)id);
 	if (error != paNoError) return id < 2 ? -1 : error;
+	// MW0LGE(ai) Initialise before PortAudio is allowed to call us.
+	LARGE_INTEGER frequency;
+	QueryPerformanceFrequency(&frequency);
+	a->timer_frequency = frequency.QuadPart;
+	a->previous_tick = 0;
+	a->max_gap_us = a->late_callbacks = 0;
 	a->driver_under = a->driver_over = 0;
 	a->last_callback = GetTickCount();
 	error = Pa_StartStream(stream);
@@ -409,6 +454,25 @@ PORT int VacDriverStats(int id, int* under, int* over, int reset)
 	return Pa_IsStreamActive(a->Stream) == 1 && (DWORD)(GetTickCount() - last) <= timeout;
 }
 
+// MW0LGE(ai) Called under VacRouter.Sync, never on a device or DSP thread.
+PORT int VacStreamTiming(int id, double* input_ms, double* output_ms, double* load, double* gap_ms, int* late, int reset)
+{
+	if (id < 0 || id >= MAX_EXT_VACS || !pvac[id] || !pvac[id]->Stream) return 0;
+	IVAC a = pvac[id];
+	const PaStreamInfo* info = Pa_GetStreamInfo(a->Stream);
+	*input_ms = info && (id < 2 || a->input_dev_index >= 0) ? info->inputLatency * 1000.0 : -1.0;
+	*output_ms = info && (id < 2 || a->output_dev_index >= 0) ? info->outputLatency * 1000.0 : -1.0;
+	*load = Pa_GetStreamCpuLoad(a->Stream) * 100.0;
+	if (reset)
+	{
+		InterlockedExchange(&a->max_gap_us, 0);
+		InterlockedExchange(&a->late_callbacks, 0);
+	}
+	*gap_ms = a->max_gap_us * .001;
+	*late = a->late_callbacks;
+	return 1;
+}
+
 PORT void StopAudioIVAC(int id)
 {
 	IVAC a = pvac[id];
@@ -432,8 +496,7 @@ PORT void SetIVACiqType(int id, int type)
 	if (type != a->iq_type)
 	{
 		a->iq_type = type;
-		destroy_resamps(a);
-		create_resamps(a);
+		rebuild_resamps(a);
 	}
 	LeaveCriticalSection(&a->cs_ivac);
 }
@@ -451,8 +514,7 @@ PORT void SetIVACvacRate(int id, int rate)
 	if (rate != a->vac_rate)
 	{
 		a->vac_rate = rate;
-		destroy_resamps(a);
-		create_resamps(a);
+		rebuild_resamps(a);
 	}
 	LeaveCriticalSection(&a->cs_ivac);
 }
@@ -464,8 +526,7 @@ PORT void SetIVACmicRate(int id, int rate)
 	if (rate != a->mic_rate)
 	{
 		a->mic_rate = rate;
-		destroy_resamps(a);
-		create_resamps(a);
+		rebuild_resamps(a);
 	}
 	LeaveCriticalSection(&a->cs_ivac);
 }
@@ -482,8 +543,7 @@ PORT void SetIVACaudioRate(int id, int rate)
 			int inrate[2] = { a->audio_rate, a->txmon_rate };
 			a->mixer = create_aamix(-1, id, a->audio_size, a->audio_size, 2, 3, 3, 1.0, 4096, inrate, a->audio_rate, xvac_out, 0.0, 0.0, 0.0, 0.0);
 		}
-		destroy_resamps(a);
-		create_resamps(a);
+		rebuild_resamps(a);
 	}
 	LeaveCriticalSection(&a->cs_ivac);
 }
@@ -511,8 +571,7 @@ PORT void SetIVACvacSize(int id, int size)
 	if (size != a->vac_size)
 	{
 		a->vac_size = size;
-		destroy_resamps(a);
-		create_resamps(a);
+		rebuild_resamps(a);
 	}
 	LeaveCriticalSection(&a->cs_ivac);
 }
@@ -524,8 +583,7 @@ PORT void SetIVACmicSize(int id, int size)
 	if (size != a->mic_size)
 	{
 		a->mic_size = (unsigned int)size;
-		destroy_resamps(a);
-		create_resamps(a);
+		rebuild_resamps(a);
 	}
 	LeaveCriticalSection(&a->cs_ivac);
 }
@@ -540,8 +598,7 @@ PORT void SetIVACiqSizeAndRate(int id, int size, int rate)
 		a->iq_rate = rate;
 		if (a->iq_type)
 		{
-			destroy_resamps(a);
-			create_resamps(a);
+			rebuild_resamps(a);
 		}
 	}
 	LeaveCriticalSection(&a->cs_ivac);
@@ -557,8 +614,7 @@ PORT void SetIVACaudioSize(int id, int size)
 		int inrate[2] = { a->audio_rate, a->txmon_rate };
 		a->mixer = create_aamix(-1, id, a->audio_size, a->audio_size, 2, 3, 3, 1.0, 4096, inrate, a->audio_rate, xvac_out, 0.0, 0.0, 0.0, 0.0);
 	}
-	destroy_resamps(a);
-	create_resamps(a);
+	rebuild_resamps(a);
 	LeaveCriticalSection(&a->cs_ivac);
 }
 
@@ -599,8 +655,7 @@ PORT void SetIVACInLatency(int id, double lat, int reset)
 	if (a->in_latency != lat)
 	{
 		a->in_latency = lat;
-		destroy_resamps (a);
-		create_resamps (a);
+		rebuild_resamps(a);
 	}
 	LeaveCriticalSection(&a->cs_ivac);
 }
@@ -612,8 +667,7 @@ PORT void SetIVACOutLatency(int id, double lat, int reset)
 	if (a->out_latency != lat)
 	{
 		a->out_latency = lat;
-		destroy_resamps (a);
-		create_resamps (a);
+		rebuild_resamps(a);
 	}
 	LeaveCriticalSection(&a->cs_ivac);
 }
@@ -940,8 +994,7 @@ void SetIVACinitialVars(int id, double INvar, double OUTvar)
 	if (change)
 	{
 		EnterCriticalSection(&a->cs_ivac);
-		destroy_resamps(a);
-		create_resamps(a);
+		rebuild_resamps(a);
 		LeaveCriticalSection(&a->cs_ivac);
 	}
 }

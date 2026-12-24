@@ -694,6 +694,7 @@
     <Compile Include="database.cs">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="DisplayPerformance.cs" /> <!-- MW0LGE(ai) -->
     <Compile Include="display.cs">
       <SubType>Code</SubType>
     </Compile>
@@ -762,6 +763,9 @@
     <Compile Include="ivac.cs" />
     <!-- MW0LGE(ai) VAC routing -->
     <Compile Include="VacRouter.cs" />
+    <Compile Include="VacOptimiser.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="VacPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>

@@ -23,14 +23,23 @@ namespace Thetis
     [JsonObject, TypeConverter(typeof(ExpandableObjectConverter))]
     internal sealed class VacClock
     {
-        [DisplayName("Feedback gain")] public double Gain { get; set; } = 0.000004;
-        [DisplayName("Slew (ms)")] public double Slew { get; set; } = 3;
-        [DisplayName("Proportional minimum")] public int PropMin { get; set; } = 4096;
-        [DisplayName("Proportional maximum")] public VacWindow PropMax { get; set; } = VacWindow.N16384;
-        [DisplayName("Feed-forward minimum")] public int FFMin { get; set; } = 4096;
-        [DisplayName("Feed-forward maximum")] public VacWindow FFMax { get; set; } = VacWindow.N262144;
-        [DisplayName("Feed-forward alpha")] public double Alpha { get; set; } = 0.01;
-        [DisplayName("Force ratio"), Description("0 for adaptive clock matching.")] public double Ratio { get; set; }
+        // MW0LGE(ai) Share the setting descriptions with the optimiser.
+        internal const string GainHelp = "How strongly Thetis corrects the buffer level. Too much correction can make it swing back and forth.";
+        internal const string SlewHelp = "How long audio fades in or out to soften a buffer glitch. Clock presets keep your current value.";
+        internal const string PropMinHelp = "How many readings to collect before correcting the average buffer level. Fewer means a quicker start.";
+        internal const string PropMaxHelp = "How many recent buffer readings to average. More gives a smoother but slower response.";
+        internal const string FFMinHelp = "How many readings to collect before estimating the difference in clock speeds.";
+        internal const string FFMaxHelp = "How many recent readings to use for the clock estimate. More can give a steadier estimate but takes longer.";
+        internal const string AlphaHelp = "How much weight to give each new clock estimate. Smaller values smooth out short changes.";
+
+        [DisplayName("Feedback gain"), Description(GainHelp)] public double Gain { get; set; } = 0.000004;
+        [DisplayName("Slew (ms)"), Description(SlewHelp)] public double Slew { get; set; } = 3;
+        [DisplayName("Proportional minimum"), Description(PropMinHelp)] public int PropMin { get; set; } = 4096;
+        [DisplayName("Proportional maximum"), Description(PropMaxHelp)] public VacWindow PropMax { get; set; } = VacWindow.N16384;
+        [DisplayName("Feed-forward minimum"), Description(FFMinHelp)] public int FFMin { get; set; } = 4096;
+        [DisplayName("Feed-forward maximum"), Description(FFMaxHelp)] public VacWindow FFMax { get; set; } = VacWindow.N262144;
+        [DisplayName("Feed-forward alpha"), Description(AlphaHelp)] public double Alpha { get; set; } = 0.01;
+        [DisplayName("Force ratio"), Description("Leave at 0 for automatic clock matching. Any other value fixes the ratio and disables clock optimisation.")] public double Ratio { get; set; }
 
         public override string ToString() { return Ratio == 0 ? "Adaptive" : "Fixed"; }
 
@@ -79,18 +88,22 @@ namespace Thetis
         [Browsable(false)] public int Block { get; set; } = 256;
         [Browsable(false)] public VacPath[] Paths { get; set; } = Enumerable.Range(0, 8).Select(i => new VacPath()).ToArray();
 
-        [Category("Levels"), DisplayName("Output gain (dB)")] public int RXGain { get; set; }
-        [Category("Levels"), DisplayName("TX gain (dB)")] public int TXGain { get; set; }
-        [Category("Levels"), DisplayName("Combine TX input to mono")] public bool Combine { get; set; }
-        [Category("Devices"), DisplayName("Swap IQ")] public bool SwapIQ { get; set; }
-        [Category("Devices"), DisplayName("Exclusive input (WASAPI)")] public bool ExclusiveIn { get; set; }
-        [Category("Devices"), DisplayName("Exclusive output (WASAPI)")] public bool ExclusiveOut { get; set; }
-        [Category("Latency (ms)"), DisplayName("Input buffer"), Description("-1 uses the device default.")] public int InLatency { get; set; } = -1;
-        [Category("Latency (ms)"), DisplayName("Output buffer"), Description("-1 uses the device default.")] public int OutLatency { get; set; } = -1;
-        [Category("Latency (ms)"), DisplayName("PortAudio input"), Description("-1 uses the device default.")] public int PAIn { get; set; } = -1;
-        [Category("Latency (ms)"), DisplayName("PortAudio output"), Description("-1 uses the device default.")] public int PAOut { get; set; } = -1;
-        [Category("Clock matching"), DisplayName("To VAC")] public VacClock OutClock { get; set; } = new VacClock();
-        [Category("Clock matching"), DisplayName("From VAC")] public VacClock InClock { get; set; } = new VacClock();
+        // MW0LGE(ai) The property grid shows these descriptions when a setting is selected.
+        internal const string RingHelp = "Audio held by Thetis to absorb timing changes. Smaller values can reduce delay but may cause gaps.";
+        internal const string DriverHelp = "Delay requested from the audio driver. The driver may use a different value.";
+
+        [Category("Levels"), DisplayName("Output gain (dB)"), Description("Adjust the level of the outgoing audio mix. Zero keeps the original level.")] public int RXGain { get; set; }
+        [Category("Levels"), DisplayName("TX gain (dB)"), Description("Adjust audio from this cable before transmit processing. Zero keeps the original level.")] public int TXGain { get; set; }
+        [Category("Levels"), DisplayName("Combine TX input to mono"), Description("Mix the left and right input channels into one signal at their average level.")] public bool Combine { get; set; }
+        [Category("Devices"), DisplayName("Swap IQ"), Description("Exchange the two sample channels if the spectrum in the other program appears reversed.")] public bool SwapIQ { get; set; }
+        [Category("Devices"), DisplayName("Exclusive input (WASAPI)"), Description("Give Thetis sole use of this input device. Other programs may be unable to record from it.")] public bool ExclusiveIn { get; set; }
+        [Category("Devices"), DisplayName("Exclusive output (WASAPI)"), Description("Give Thetis sole use of this output device. Other programs may be unable to play through it.")] public bool ExclusiveOut { get; set; }
+        [Category("Latency (ms)"), DisplayName("Input buffer"), Description(RingHelp + " Use -1 for the device default.")] public int InLatency { get; set; } = -1;
+        [Category("Latency (ms)"), DisplayName("Output buffer"), Description(RingHelp + " Use -1 for the device default.")] public int OutLatency { get; set; } = -1;
+        [Category("Latency (ms)"), DisplayName("PortAudio input"), Description(DriverHelp + " Use -1 for the device default.")] public int PAIn { get; set; } = -1;
+        [Category("Latency (ms)"), DisplayName("PortAudio output"), Description(DriverHelp + " Use -1 for the device default.")] public int PAOut { get; set; } = -1;
+        [Category("Clock matching"), DisplayName("To VAC"), Description("Expand to adjust clock matching for audio going from Thetis to the device.")] public VacClock OutClock { get; set; } = new VacClock();
+        [Category("Clock matching"), DisplayName("From VAC"), Description("Expand to adjust clock matching for audio coming from the device into Thetis.")] public VacClock InClock { get; set; } = new VacClock();
 
         internal static VacCable Create(int id)
         {
@@ -189,6 +202,10 @@ namespace Thetis
         internal static readonly int[] Rates = { 6000, 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000, 192000, 384000, 768000, 1536000 };
         internal static readonly int[] Blocks = { 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192 };
         private static readonly string[] _status = new string[Count];
+        // MW0LGE(ai) Never roll back a preview onto a replacement device, even in the same slot.
+        private static readonly int[] _stream_generation = new int[Count];
+        internal static int StreamGeneration(int id) => _stream_generation[id];
+        internal static int ProfileGeneration { get; private set; }
         // MW0LGE(ai) Serialize control operations only. Audio callbacks never enter this monitor.
         internal static readonly object Sync = new object();
         private static readonly double[] _default_in = new double[Count];
@@ -211,9 +228,37 @@ namespace Thetis
         internal static extern void SetVacRequested(int id, int enabled);
         [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
         internal static extern void SetVacState(int tx, int second);
+
+        // MW0LGE(ai) Earlier 1.05 builds have grouped counters but no timings.
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr GetModuleHandle(string name);
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        private static extern IntPtr GetProcAddress(IntPtr module, string name);
+
+        // MW0LGE(ai) Earlier builds still support statistics and manual presets.
+        internal static bool HasVacProgress() => HasVacTiming() &&
+            GetProcAddress(GetModuleHandle("ChannelMaster.dll"), "VacRouteProgress") != IntPtr.Zero;
+
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int VacRouteProgress(int id, int source, out uint reads, out uint written_at,
+            out double events, out double period);
+
+        internal static bool HasVacTiming()
+        {
+            IntPtr module = GetModuleHandle("ChannelMaster.dll");
+            return module != IntPtr.Zero && GetProcAddress(module, "VacStreamTiming") != IntPtr.Zero &&
+                GetProcAddress(module, "VacRouteTiming") != IntPtr.Zero;
+        }
+
         [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
         internal static extern int VacRouteStatsGroup(int id, int source, out int under, out int over, out double var,
-            out int ring, out int fill, out int drops, out int partner, int reset); // MW0LGE(ai) One row per live queue.
+            out int ring, out int fill, out int drops, out int partner, int reset);
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int VacRouteTiming(int id, int source, out int under, out int over, out double var,
+            out int ring, out int fill, out int drops, out int partner, int reset, [Out] double[] ms); // MW0LGE(ai)
+        [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int VacStreamTiming(int id, out double input_ms, out double output_ms, out double load,
+            out double gap_ms, out int late, int reset);
 
         [DllImport("ChannelMaster.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern int UpdateVacRoute(int id, int flags, double[] settings, int[] gate, double[] gains);
@@ -301,6 +346,7 @@ namespace Thetis
 
         internal static void Profile(DataRow row)
         {
+            ++ProfileGeneration; // MW0LGE(ai) Profiles may have identical routing JSON.
             if (row.Table.Columns.Contains(Column)) restore(row[Column].ToString(), true);
         }
 
@@ -519,15 +565,54 @@ namespace Thetis
         private static double latency(int ms, double fallback) { return ms < 0 ? fallback : ms / 1000.0; }
         private static double scale(int db) { return Math.Pow(10.0, db / 20.0); }
 
-        private static void start(int id, bool update = false)
+        // MW0LGE(ai) Commit just the verified extra cable. Reopening it here could fail or change its timing.
+        internal static void AcceptPreview(int id, VacCable cable)
         {
-            var cable = _layout.Cables[id];
+            var next = Copy(_layout);
+            next.Cables[id] = cable;
+            if (!next.Valid()) throw new InvalidOperationException("Check the VAC settings.");
+            string json = encode(next);
+            DB.SaveVars("VacRouting", new List<string> { "Layout/" + json });
+            _saved = json;
+            _layout = next;
+            HasSession = true;
+            Changed?.Invoke();
+        }
+
+        internal static void StopPreview(int id)
+        {
+            if (id < 2) ivac.StopAudioIVAC(id);
+            else stop(id);
+            _status[id] = "Stopped";
+            refreshAntiVox();
+        }
+
+        // MW0LGE(ai) Trial the selected cable in memory. Never publish trial values in Layout or Saved.
+        internal static void Preview(int id, VacCable trial, bool restart)
+        {
+            lock (Sync)
+            {
+                if (!_powered || !Enabled(id)) return;
+                if (id < 2) Audio.PreviewVacLatency(id, trial);
+                else
+                {
+                    if (restart) stop(id);
+                    start(id, !restart, trial);
+                }
+                refreshAntiVox();
+            }
+        }
+
+        private static void start(int id, bool update = false, VacCable trial = null)
+        {
+            var cable = trial ?? _layout.Cables[id];
             try
             {
                 // MW0LGE(ai) Live level and routing changes keep the device and its original defaults.
                 int host = -1, input = -1, output = -1;
                 if (!update)
                 {
+                    ++_stream_generation[id]; // MW0LGE(ai)
                     host = Audio.GetPAHosts().IndexOf(cable.Host);
                     if (host < 0) throw new InvalidOperationException("Driver unavailable");
                     _default_in[id] = _default_out[id] = 0;
@@ -552,6 +637,7 @@ namespace Thetis
 
         internal static bool StartLegacy(int id, bool iq, double[] tuning)
         {
+            ++_stream_generation[id]; // MW0LGE(ai)
             int result = 1;
             if (_layout.Cables[id].Matrix && !iq)
             {

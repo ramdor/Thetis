@@ -18,6 +18,10 @@ static PaError mock_open(PaStream **stream, const PaStreamParameters *in, const 
 #define Pa_OpenStream(s, i, o, ...) mock_open(s, i, o)
 #define Pa_StartStream(s) (++starts, fail == 2 ? paInvalidSampleRate : 0)
 #define Pa_IsStreamActive(s) (fail != 3)
+// MW0LGE(ai) Driver-reported latency may differ from requested latency.
+static PaStreamInfo mock_info = {1, .002, .003, 48000};
+#define Pa_GetStreamInfo(s) (&mock_info)
+#define Pa_GetStreamCpuLoad(s) (.125)
 #define Pa_CloseStream(s) (++closes, 0)
 #include "ivac.c"
 #include "vacroute.c" // MW0LGE(ai) Exercise contention without adding production test hooks.
@@ -398,11 +402,20 @@ static int queue_checks(void)
 	CHECK(VacRouteStatsEx(2, VAC_TX, &under, &over, &var, &ring, &fill, &drops, 0) && !over && !drops);
 	CloseVacRoute(2);
 
-	// Conversely, overflow a short WDSP ring without filling the queue.
+	// MW0LGE(ai) A normal burst must stay in the routing queue until needed.
 	settings[1] = 0;
 	CHECK(start(2, -1, 0) == 1);
 	for (int i = 0; i < 16; ++i) vac_pair(VAC_MIC, VAC_TX, 64, zero, tx);
 	pump(2);
+	double ms[3];
+	int partner;
+	CHECK(VacRouteTiming(2, VAC_TX, &under, &over, &var, &ring, &fill, &drops, &partner, 0, ms));
+	CHECK(!over && !under && !drops && fill == 256 && ms[1] == 16 && fabs(ms[2] - 64.0 / 3) < 1e-8);
+	for (int i = 0; i < 3; ++i) pump(2);
+	CHECK(VacRouteTiming(2, VAC_TX, &under, &over, &var, &ring, &fill, &drops, &partner, 1, ms));
+	CHECK(!ms[1] && !ms[2]);
+	// Exercise WDSP overflow accounting directly, independently of pacing.
+	for (int i = 0; i < 16; ++i) xrmatchIN(routes[2].out[VAC_MIC].match, tx);
 	CHECK(VacRouteStatsEx(2, VAC_TX, &under, &over, &var, &ring, &fill, &drops, 0) && over > 0 && !drops);
 	CHECK(VacRouteStatsEx(2, VAC_TX, &under, &over, &var, &ring, &fill, &drops, 1) && !over && !drops);
 	CloseVacRoute(2);
@@ -504,6 +517,13 @@ static void sustained(int id, int frames, int rate, int ppm)
 	SetIVACmox(id, 0);
 	CHECK(StartAudioIVAC(id) == 1);
 	SetIVACrun(id, 1);
+	// MW0LGE(ai) Legacy input and output rings use different sample clocks.
+	double ms[3];
+	int drops, partner;
+	CHECK(VacRouteTiming(id, -3, &under, &over, &ratio, &capacity, &fill, &drops, &partner, 0, ms));
+	CHECK(ms[0] == 1000.0 * fill / rate && ms[1] < 0 && ms[2] < 0);
+	CHECK(VacRouteTiming(id, -1, &under, &over, &ratio, &capacity, &fill, &drops, &partner, 0, ms));
+	CHECK(ms[0] == 1000.0 * fill / 48000 && ms[1] < 0 && ms[2] < 0);
 	gate[0] = 3;
 	CHECK(OpenVacRoute(2, 0, 0, 0, rate, block, 0, settings, gate, gains) == 1);
 	long long period = rate * (1000000LL + ppm) * 64;
@@ -663,6 +683,8 @@ static int pairing(void)
 			CHECK(VacRouteStatsGroup(2, a, &under, &over, &var, &ring, &fill, &drops, &partner, 1) && partner == b);
 			for (unsigned int i = 0; i < routes[2].out[a].mask + 2; ++i) vac_pair(a, b, 64, zero, zero);
 			pump(2);
+			// MW0LGE(ai) Force a distinct matcher fault after pacing protected the queue.
+			for (int j = 0; j < 32; ++j) xrmatchIN(routes[2].out[a].match, zero);
 			CHECK(!VacRouteStatsGroup(2, b, &under, &over, &var, &ring, &fill, &drops, &partner, 1));
 			CHECK(VacRouteStatsEx(2, b, &under, &over, &var, &ring, &fill, &drops, 0) && drops == 1 && over > 0);
 			CHECK(VacRouteStatsGroup(2, a, &under, &over, &var, &ring, &fill, &drops, &partner, 1) && !drops && !over);
@@ -714,6 +736,9 @@ static int stalls(void)
 				SetIVACrun(id, 1);
 			}
 			else CHECK(start(id, 0, 0) == 1);
+			// MW0LGE(ai) A live driver can have a stalled source. Silent progress counts too.
+			unsigned int last_write = 0, reads, written;
+			double events, interval;
 			for (int i = 0; i < 12000; ++i)
 			{
 				int pause_rx = i >= 3000 && i < 3400;
@@ -731,6 +756,14 @@ static int stalls(void)
 				if (id < 2) xvacIN(id, tx, 0);
 				else vac_input(id, 64, tx);
 				CHECK(isfinite(tx[0]) && isfinite(out[0]));
+				if (i == 2999 || i == 3399 || i == 6499)
+				{
+					CHECK(VacRouteProgress(id, id ? 0 : -3, &reads, &written, &events, &interval));
+					CHECK(events == 1500 && interval == 1.0 / 750 && reads > 0);
+					CHECK(i == 3399 ? written == last_write : written > last_write);
+					last_write = written;
+					CHECK(VacRouteProgress(id, -1, &reads, &written, &events, &interval) && written > 0);
+				}
 				if (i == 3399) CHECK(out[0] == 0 && fabs(tx[0] - .125) < .003);
 				if (i == 6899) CHECK(tx[0] == 0);
 				if (i == 2999 || i == 6499 || i == 11999)
@@ -742,7 +775,18 @@ static int stalls(void)
 				else CHECK(VacRouteStats(id, -dir, &under, &over, &ratio, &ring, &fill, 0));
 				CHECK(under > 0 && isfinite(ratio) && ratio > .96 && ratio < 1.04);
 			}
-			if (id < 2) destroy_ivac(id);
+			if (id < 2)
+			{
+				// MW0LGE(ai) A legacy replacement must never block DSP or PortAudio.
+				AcquireSRWLockExclusive(&pvac[id]->resamps);
+				tx[0] = out[0] = .5;
+				xvacIN(id, tx, 0);
+				xvac_out(id, 64, signal);
+				pump(id);
+				CHECK(tx[0] == 0 && out[0] == 0);
+				ReleaseSRWLockExclusive(&pvac[id]->resamps);
+				destroy_ivac(id);
+			}
 			else CloseVacRoute(id);
 		}
 	}
@@ -844,7 +888,15 @@ static int transitions(void)
 		}
 	}
 	CHECK(starts == count && !closes);
+	// MW0LGE(ai) Test driver measurements without relying on scheduler timing.
+	double input_ms, output_ms, load, gap_ms;
+	int late;
+	pvac[2]->previous_tick -= pvac[2]->timer_frequency / 10;
 	CallbackIVAC(in, out, 64, 0, paInputOverflow | paOutputUnderflow, (void *)2);
+	CHECK(VacStreamTiming(2, &input_ms, &output_ms, &load, &gap_ms, &late, 0));
+	CHECK(input_ms == 2 && output_ms == 3 && load == 12.5 && gap_ms >= 99);
+	pvac[2]->late_callbacks = 2;
+	CHECK(VacStreamTiming(2, &input_ms, &output_ms, &load, &gap_ms, &late, 1) && !late && !gap_ms);
 	CHECK(VacDriverStats(2, &under, &over, 0) == 1 && under == 1 && over == 1);
 	CHECK(VacDriverStats(2, &under, &over, 1) == 1 && !under && !over);
 	pvac[2]->last_callback -= 5000;
@@ -854,6 +906,7 @@ static int transitions(void)
 	CHECK(!VacDriverStats(2, &under, &over, 0));
 	fail = 0;
 	CloseVacRoute(2);
+	CHECK(!VacStreamTiming(2, &input_ms, &output_ms, &load, &gap_ms, &late, 0));
 	CHECK(start(2, 0, 0) == 1);
 	CHECK(VacDriverStats(2, &under, &over, 0) == 1);
 	CloseVacRoute(2);
@@ -876,6 +929,232 @@ static int transitions(void)
 	destroy_ivac(0);
 	printf("Startup, PTT tail, live gain, driver faults, recovery and active clock flag passed\n");
 	return 0;
+}
+
+// MW0LGE(ai) Gated blocks must advance the 192 kHz monitor exactly like real
+// zeros, including old audio still in flight when the radio changes direction.
+static void gated_monitor(void)
+{
+	init();
+	block = 64;
+	pcm->xmtr[0].ch_outrate = 192000;
+	settings[1] = .010;
+	gate[VAC_MON] = 2;
+	CHECK(start(2, -1, 0) == 1);
+	void* reference = create_rmatchV(256, 64, 192000, 48000, 960, 1.0);
+	double expected[128], input_ms, output_ms, load, gap;
+	int late, heard = 0, quiet = 0;
+	CHECK(VacStreamTiming(2, &input_ms, &output_ms, &load, &gap, &late, 0));
+	CHECK(input_ms < 0 && output_ms == 3);
+	for (int t = 0; t < 4000; ++t)
+	{
+		int tx_on = t % 89 < 12;
+		SetVacState(tx_on, 0);
+		for (int k = 0; k < 512; ++k) signal[k] = .2 * sin((t * 512 + k) * .04);
+		vac_pair(VAC_MON, VAC_CW, 256, signal, NULL);
+		xrmatchIN(reference, tx_on ? signal : zero);
+		pump(2);
+		xrmatchOUT(reference, expected);
+		CHECK(!memcmp(out, expected, sizeof(expected)));
+		if (!tx_on && fabs(out[0]) > .01) ++heard;
+		if (!tx_on && !memcmp(out, zero, sizeof(expected))) ++quiet;
+	}
+	CHECK(heard && quiet);
+	destroy_rmatchV(reference);
+	CloseVacRoute(2);
+	printf("Gated 192 kHz monitor, buffered tails and clock correction sample-identical\n");
+}
+
+// MW0LGE(ai) Compare both directions with bare WDSP through clock acquisition.
+// At minimum ring sizes report any WDSP overflows and reject added delay or faults.
+static void settling(int frames, int ms, int ppm)
+{
+	init();
+	block = frames;
+	settings[0] = settings[1] = ms * .001;
+	gate[VAC_MAIN] = 3;
+	CHECK(start(2, 0, 0) == 1);
+	void* reference[2] = {create_rmatchV(64, block, 48000, 48000, ms * 96, 1.0),
+		create_rmatchV(block, 64, 48000, 48000, ms * 96, 1.0)};
+	double expected[512];
+	long long period = 64 * (1000000LL + ppm);
+	int sent = 0, read = 0;
+	for (int t = 0; t < 31 * 48000; t += block)
+	{
+		int bound = (int)(((t + block) * 1000000LL + period - 1) / period);
+		for (; sent < bound; ++sent)
+		{
+			signal[0] = sent % 47 == 0 ? .5 : 0;
+			signal[1] = sent % 31 == 0 ? -.2 : 0;
+			vac_pair(VAC_MAIN, VAC_SUB, 64, signal, NULL);
+			xrmatchIN(reference[0], signal);
+		}
+		in[0] = t % 48000 < block ? .5 : 0;
+		pump(2);
+		xrmatchIN(reference[1], in);
+		xrmatchOUT(reference[0], expected);
+		CHECK(!memcmp(out, expected, block * sizeof(complex)));
+		for (; read < bound; ++read)
+		{
+			vac_input(2, 64, tx);
+			xrmatchOUT(reference[1], expected);
+			CHECK(!memcmp(tx, expected, 64 * sizeof(complex)));
+		}
+	}
+	printf("31s adaptive %df %dms %+dppm, sample-identical to WDSP", frames, ms, ppm);
+	for (int j = 0; j < 2; ++j)
+	{
+		double var;
+		int u, o, under, over, cap, fill, drops, active;
+		getControlFlag(reference[j], &active);
+		CHECK(active);
+		getRMatchDiags(reference[j], &u, &o, &var, &cap, &fill);
+		CHECK(VacRouteStatsEx(2, -j, &under, &over, &var, &cap, &fill, &drops, 0));
+		CHECK(!drops && u == under && o == over);
+		if (ms) CHECK(!under && !over);
+		printf(" %s U/O %d/%d", j ? "TX" : "RX", u, o);
+		destroy_rmatchV(reference[j]);
+	}
+	printf("\n");
+	CloseVacRoute(2);
+}
+
+// MW0LGE(ai) A fixed per-callback limit conceals drift until the queue fills.
+// Compare equal clocks against evenly spaced callbacks, including fractional periods.
+static void batched(int rate, int frames, int batch, int ppm, int ms, int seconds)
+{
+	init();
+	block = frames;
+	memset(signal, 0, sizeof(signal));
+	settings[1] = ms * .001;
+	gate[VAC_MAIN] = 3;
+	CHECK(OpenVacRoute(2, 0, -1, 0, rate, block, 0, settings, gate, gains) == 1);
+	int under, over, ring, fill, drops, partner, sent = 0, written = 0;
+	double ratio, times[3], expected[512];
+	long long period = rate * (1000000LL + ppm);
+	void* reference = ppm ? NULL : create_rmatchV(64, block, 48000, rate, ms * rate / 500, 1.0);
+	for (int t = 0; t < seconds * rate; t += batch * block)
+	{
+		int bound = (int)(((t + batch * block) * 750000000LL + period - 1) / period);
+		for (; sent < bound; ++sent)
+		{
+			signal[0] = sent % 41 == 0 ? .5 : 0;
+			signal[1] = sent % 33 == 0 ? -.3 : 0;
+			vac_pair(VAC_MAIN, VAC_SUB, 64, signal, NULL);
+		}
+		for (int j = 1; j <= batch; ++j)
+		{
+			pump(2);
+			if (reference)
+			{
+				int target = (int)(((t + j * block) * 750LL + rate - 1) / rate);
+				for (; written < target; ++written)
+				{
+					signal[0] = written % 41 == 0 ? .5 : 0;
+					signal[1] = written % 33 == 0 ? -.3 : 0;
+					xrmatchIN(reference, signal);
+				}
+				xrmatchOUT(reference, expected);
+				CHECK(!memcmp(out, expected, block * sizeof(complex)));
+			}
+		}
+	}
+	CHECK(VacRouteTiming(2, VAC_MAIN, &under, &over, &ratio, &ring, &fill, &drops, &partner, 0, times));
+	printf("%ds burst %dHz %df %dms %+dppm U/O %d/%d, drops %d, queue %.2f ms peak %.2f ms\n",
+		seconds, rate, block, ms, ppm, under, over, drops, times[1], times[2]);
+	// A zero ring retains the WDSP settling limits, without accumulating routing delay.
+	double gap = batch * block * 1000.0 / rate;
+	CHECK(!under && (!ms || !over) && !drops && times[1] < 1.34 && times[2] >= gap - .001 && times[2] < gap + 3);
+	if (reference) destroy_rmatchV(reference);
+	CloseVacRoute(2);
+}
+
+// MW0LGE(ai) One missing stretch of playback, then ordinary device periods.
+// Compare the live route with an uninterrupted clock, including the 3 s handover.
+static void recovery(int rate, int frames, int ms, int at, int extra, int fixed, int seconds)
+{
+	init();
+	block = frames;
+	memset(gate, 0, sizeof(gate));
+	memset(settings, 0, sizeof(settings));
+	settings[4] = settings[5] = 1;
+	settings[1] = ms * .001;
+	settings[13] = fixed;
+	gate[VAC_MAIN] = 3;
+	CHECK(OpenVacRoute(2, 0, -1, 0, rate, block, 0, settings, gate, gains) == 1);
+	void* reference = create_rmatchV(64, block, 48000, rate, (int)(2 * rate * settings[1]), 1.0);
+	if (fixed) forceRMatchVar(reference, 1, 1.0);
+	double expected[512], ratio, times[3];
+	int under, over, cap, fill, drops, partner;
+	memset(signal, 0, sizeof(signal));
+	int sent = 0;
+	for (int t = 0; t < seconds * rate / block; ++t)
+	{
+		// Distinct impulses on each channel detect a hidden offset after recovery.
+		signal[0] = t % 43 == 0 ? .375 : 0;
+		signal[1] = t % 37 == 0 ? -.25 : 0;
+		if (t == at)
+			for (int j = 0; j < extra; ++j) vac_feed(VAC_MAIN, 64, zero);
+		int bound = (int)(((t + 1) * block * 750LL + rate - 1) / rate);
+		for (; sent < bound; ++sent)
+		{
+			vac_feed(VAC_MAIN, 64, signal);
+			xrmatchIN(reference, signal);
+		}
+		pump(2);
+		xrmatchOUT(reference, expected);
+		if (t < at || t > at + (20 + 2 * ms) * rate / (1000 * block))
+			CHECK(!memcmp(out, expected, block * sizeof(complex)));
+		if (t == at + 2 * max(1, rate / (750 * block)))
+		{
+			CHECK(VacRouteTiming(2, VAC_MAIN, &under, &over, &ratio, &cap, &fill, &drops, &partner, 0, times));
+			CHECK(drops == extra && !times[1]);
+		}
+	}
+	int ref_under, ref_over, ref_fill;
+	double ref_ratio;
+	getRMatchDiags(reference, &ref_under, &ref_over, &ref_ratio, &cap, &ref_fill);
+	CHECK(VacRouteTiming(2, VAC_MAIN, &under, &over, &ratio, &cap, &fill, &drops, &partner, 0, times));
+	CHECK(!under && under == ref_under && over == ref_over && fill == ref_fill && ratio == ref_ratio);
+	CHECK(!times[1] && drops == extra && times[0] == 1000.0 * ref_fill / rate);
+	CHECK(VacRouteStats(2, VAC_MAIN, &under, &over, &ratio, &cap, &fill, 0) && over == ref_over + extra);
+	CHECK(VacRouteTiming(2, VAC_MAIN, &under, &over, &ratio, &cap, &fill, &drops, &partner, 1, times));
+	CHECK(!under && !over && !drops && !times[2]);
+	printf("%ds recovery %dHz %df %dms %s at %d, retired %d, matching reference, queue 0\n",
+		seconds, rate, block, ms, fixed ? "fixed" : "adaptive", at, extra);
+	destroy_rmatchV(reference);
+	CloseVacRoute(2);
+}
+
+// MW0LGE(ai) A driver catching up after one ordinary interval must keep the batch.
+static void catch_up(void)
+{
+	init();
+	block = 256;
+	memset(gate, 0, sizeof(gate));
+	gate[VAC_MAIN] = 3;
+	settings[1] = .010;
+	settings[13] = 0;
+	CHECK(start(2, -1, 0) == 1);
+	double ratio, times[3];
+	int under, over, cap, fill, drops, partner;
+	for (int i = 0; i < 20; ++i) vac_feed(VAC_MAIN, 64, zero);
+	pump(2);
+	for (int i = 0; i < 4; ++i) vac_feed(VAC_MAIN, 64, zero);
+	pump(2);
+	vac_path* path = &routes[2].out[VAC_MAIN];
+	// Simulate polling after the ring write but before the queue read is published.
+	path->transferring_to++;
+	CHECK(VacRouteTiming(2, VAC_MAIN, &under, &over, &ratio, &cap, &fill, &drops, &partner, 0, times));
+	CHECK(times[1] < 0 && times[0] == 10 && !drops);
+	path->transferring_to--;
+	CHECK(VacRouteTiming(2, VAC_MAIN, &under, &over, &ratio, &cap, &fill, &drops, &partner, 0, times));
+	CHECK(fabs(times[1] - 64.0 / 3) < 1e-8);
+	for (int i = 0; i < 4; ++i) pump(2);
+	CHECK(VacRouteTiming(2, VAC_MAIN, &under, &over, &ratio, &cap, &fill, &drops, &partner, 0, times));
+	CHECK(!times[1] && !drops && !under && !over && fill == 480);
+	CloseVacRoute(2);
+	printf("Interleaved batch catch-up and statistics during a transfer passed\n");
 }
 
 // MW0LGE(ai) One mock device callback per cable. Report scheduling misses
@@ -982,6 +1261,46 @@ int main(int argc, char **argv)
 	if (argc == 2 && !strcmp(argv[1], "async")) return asynchronous();
 	if (argc == 2 && !strcmp(argv[1], "pairing")) return pairing();
 	if (argc == 2 && !strcmp(argv[1], "transitions")) return transitions();
+	if (argc == 2 && !strcmp(argv[1], "settling"))
+	{
+		for (int frames = 64; frames <= 256; frames *= 2) settling(frames, 0, 0);
+		for (int ppm = -100; ppm <= 100; ppm += 100) settling(64, 5, ppm);
+		return 0;
+	}
+	// MW0LGE(ai) Drive actual device callbacks before, across and after clock acquisition.
+	if (argc == 2 && !strcmp(argv[1], "recovery"))
+	{
+		catch_up();
+		recovery(48000, 256, 0, 559, 16, 0, 12);
+		recovery(48000, 256, 0, 562, 8, 0, 12);
+		recovery(48000, 256, 0, 562, 16, 0, 12);
+		recovery(48000, 256, 10, 562, 16, 0, 31);
+		recovery(48000, 256, 10, 1500, 16, 0, 31);
+		recovery(48000, 256, 10, 562, 16, 1, 60);
+		recovery(48000, 256, 10, 600, 4, 1, 12);
+		recovery(48000, 128, 5, 1125, 8, 0, 12);
+		recovery(48000, 64, 0, 3000, 8, 1, 12);
+		recovery(48000, 32, 10, 4500, 16, 1, 8);
+		recovery(48000, 8, 0, 18000, 16, 1, 8);
+		recovery(44100, 256, 10, 516, 16, 0, 12);
+		recovery(48000, 256, 12, 562, 5, 1, 12);
+		return 0;
+	}
+	if (argc == 2 && !strcmp(argv[1], "batched"))
+	{
+		gated_monitor();
+		memset(gate, 0, sizeof(gate));
+		batched(48000, 8, 192, 0, 10, 8);
+		batched(48000, 32, 48, 0, 10, 8);
+		batched(48000, 64, 2, 0, 10, 8);
+		batched(44100, 256, 5, 0, 10, 8);
+		batched(96000, 128, 24, 0, 10, 8);
+		batched(48000, 256, 6, -100, 0, 125);
+		for (int ppm = -100; ppm <= 100; ppm += 100)
+			for (int ms = 10; ms <= 20; ms += 10)
+				batched(48000, 256, 6, ppm, ms, ppm < 0 ? 125 : 31);
+		return 0;
+	}
 	if (argc == 2 && !strcmp(argv[1], "sustained"))
 	{
 		sustained(0, 64, 48000, 0);

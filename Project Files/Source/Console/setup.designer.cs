@@ -1893,6 +1893,7 @@
             this.labelTS53 = new System.Windows.Forms.LabelTS();
             this.tpCMAsio = new System.Windows.Forms.TabPage();
             this.pbCMasio_InOut_Info = new System.Windows.Forms.PictureBox();
+            this.pbCMasio_Mic_Info = new System.Windows.Forms.PictureBox();
             this.labelTS645 = new System.Windows.Forms.LabelTS();
             this.radCMASIO_mic_BOTH = new System.Windows.Forms.RadioButtonTS();
             this.radCMASIO_mic_R = new System.Windows.Forms.RadioButtonTS();
@@ -4803,6 +4804,7 @@
             ((System.ComponentModel.ISupportInitialize)(this.udVAC1FeedbackGainIn)).BeginInit();
             this.tpCMAsio.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.pbCMasio_InOut_Info)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.pbCMasio_Mic_Info)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.nudAsioBlockNum)).BeginInit();
             this.tpAudioRecording.SuspendLayout();
             this.groupBoxTS66.SuspendLayout();
@@ -31539,6 +31541,7 @@
             // 
             this.tpCMAsio.BackColor = System.Drawing.SystemColors.Control;
             this.tpCMAsio.Controls.Add(this.pbCMasio_InOut_Info);
+            this.tpCMAsio.Controls.Add(this.pbCMasio_Mic_Info);
             this.tpCMAsio.Controls.Add(this.labelTS645);
             this.tpCMAsio.Controls.Add(this.radCMASIO_mic_BOTH);
             this.tpCMAsio.Controls.Add(this.radCMASIO_mic_R);
@@ -31578,6 +31581,16 @@
             this.toolTip1.SetToolTip(this.pbCMasio_InOut_Info, "Click for info");
             this.pbCMasio_InOut_Info.Click += new System.EventHandler(this.pbCMasio_InOut_Info_Click);
             // 
+            // pbCMasio_Mic_Info
+            //
+            this.pbCMasio_Mic_Info.Image = this.pbCMasio_InOut_Info.Image;
+            this.pbCMasio_Mic_Info.Location = new System.Drawing.Point(69, 78);
+            this.pbCMasio_Mic_Info.Name = "pbCMasio_Mic_Info";
+            this.pbCMasio_Mic_Info.Size = new System.Drawing.Size(20, 20);
+            this.pbCMasio_Mic_Info.TabIndex = 124;
+            this.pbCMasio_Mic_Info.TabStop = false;
+            this.pbCMasio_Mic_Info.Click += new System.EventHandler(this.pbCMasio_Mic_Info_Click);
+            //
             // labelTS645
             // 
             this.labelTS645.AutoSize = true;
@@ -41623,7 +41636,6 @@
             this.chkNR2PostProc_enable_rx2.Size = new System.Drawing.Size(100, 17);
             this.chkNR2PostProc_enable_rx2.TabIndex = 30;
             this.chkNR2PostProc_enable_rx2.Text = "Noise post proc";
-            this.toolTip1.SetToolTip(this.chkNR2PostProc_enable_rx2, "Enable noise post processing");
             this.chkNR2PostProc_enable_rx2.UseVisualStyleBackColor = true;
             this.chkNR2PostProc_enable_rx2.CheckedChanged += new System.EventHandler(this.chkNR2PostProc_enable_rx2_CheckedChanged);
             // 
@@ -41671,8 +41683,6 @@
             this.nudNR2PostProc_factor_rx2.Size = new System.Drawing.Size(51, 20);
             this.nudNR2PostProc_factor_rx2.TabIndex = 27;
             this.nudNR2PostProc_factor_rx2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR2PostProc_factor_rx2, "The composition of the noise/signal.\r\nValue range:\r\n0.0 = sample of original sign" +
-        "al/noise\r\nto\r\n100.0 = white noise (def:15)");
             this.nudNR2PostProc_factor_rx2.Value = new decimal(new int[] {
             15,
             0,
@@ -41704,7 +41714,6 @@
             this.nudNR2PostProc_level_rx2.Size = new System.Drawing.Size(51, 20);
             this.nudNR2PostProc_level_rx2.TabIndex = 26;
             this.nudNR2PostProc_level_rx2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR2PostProc_level_rx2, "The level of the noise/signals to be mixed into the audio stream (def:15)");
             this.nudNR2PostProc_level_rx2.Value = new decimal(new int[] {
             15,
             0,
@@ -41755,7 +41764,6 @@
             this.nudNR2PostProc_taper_rx2.Size = new System.Drawing.Size(51, 20);
             this.nudNR2PostProc_taper_rx2.TabIndex = 23;
             this.nudNR2PostProc_taper_rx2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR2PostProc_taper_rx2, "Tapering curve. 0 everyting cut off, 100 max bandwdith of 24KHz. (def:12)");
             this.nudNR2PostProc_taper_rx2.Value = new decimal(new int[] {
             12,
             0,
@@ -41787,7 +41795,6 @@
             this.nudNR2PostProc_rate_rx2.Size = new System.Drawing.Size(51, 20);
             this.nudNR2PostProc_rate_rx2.TabIndex = 22;
             this.nudNR2PostProc_rate_rx2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR2PostProc_rate_rx2, "Fade of injected white noise. 0.2 = fastest, 100 = slowest (default 5)"); // MW0LGE(ai)
             this.nudNR2PostProc_rate_rx2.Value = new decimal(new int[] {
             5,
             0,
@@ -41818,7 +41825,6 @@
             this.radDSPNR2NSTATRX2.TabIndex = 2;
             this.radDSPNR2NSTATRX2.TabStop = true;
             this.radDSPNR2NSTATRX2.Text = "NSTAT";
-            this.toolTip1.SetToolTip(this.radDSPNR2NSTATRX2, "Non-Stationary Noise method of Noise Power Estimation");
             this.radDSPNR2NSTATRX2.UseVisualStyleBackColor = true;
             this.radDSPNR2NSTATRX2.CheckedChanged += new System.EventHandler(this.radDSPNR2NSTATRX2_CheckedChanged);
             // 
@@ -41831,7 +41837,6 @@
             this.radDSPNR2MMSERX2.Size = new System.Drawing.Size(57, 17);
             this.radDSPNR2MMSERX2.TabIndex = 1;
             this.radDSPNR2MMSERX2.Text = "MMSE";
-            this.toolTip1.SetToolTip(this.radDSPNR2MMSERX2, "Minimum Mean Squared Error method of Noise Power Estimation");
             this.radDSPNR2MMSERX2.UseVisualStyleBackColor = true;
             this.radDSPNR2MMSERX2.CheckedChanged += new System.EventHandler(this.radDSPNR2MMSERX2_CheckedChanged);
             // 
@@ -41846,7 +41851,6 @@
             this.radDSPNR2OSMSRX2.TabIndex = 0;
             this.radDSPNR2OSMSRX2.TabStop = true;
             this.radDSPNR2OSMSRX2.Text = "OSMS";
-            this.toolTip1.SetToolTip(this.radDSPNR2OSMSRX2, "Optimal Smoothing Minimal Statistics method of Noise Power Estimation");
             this.radDSPNR2OSMSRX2.UseVisualStyleBackColor = true;
             this.radDSPNR2OSMSRX2.CheckedChanged += new System.EventHandler(this.radDSPNR2OSMSRX2_CheckedChanged);
             // 
@@ -41861,7 +41865,6 @@
             this.chkDSPNR2AERX2.Size = new System.Drawing.Size(65, 17);
             this.chkDSPNR2AERX2.TabIndex = 1;
             this.chkDSPNR2AERX2.Text = "AE Filter";
-            this.toolTip1.SetToolTip(this.chkDSPNR2AERX2, "Filter artifacts typical of frequency-domain NR methods");
             this.chkDSPNR2AERX2.UseVisualStyleBackColor = true;
             this.chkDSPNR2AERX2.CheckedChanged += new System.EventHandler(this.chkDSPNR2AERX2_CheckedChanged);
             // 
@@ -41926,7 +41929,6 @@
             this.udDSPNR2trainT2RX2.Size = new System.Drawing.Size(46, 20);
             this.udDSPNR2trainT2RX2.TabIndex = 8;
             this.udDSPNR2trainT2RX2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udDSPNR2trainT2RX2, "Secondary threshold, use lower values to allow very weak signals");
             this.udDSPNR2trainT2RX2.Value = new decimal(new int[] {
             2,
             0,
@@ -41958,7 +41960,6 @@
             this.udDSPNR2trainThreshRX2.Size = new System.Drawing.Size(46, 20);
             this.udDSPNR2trainThreshRX2.TabIndex = 6;
             this.udDSPNR2trainThreshRX2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udDSPNR2trainThreshRX2, "Main threshold, higher values restrict noise more");
             this.udDSPNR2trainThreshRX2.Value = new decimal(new int[] {
             5,
             0,
@@ -41977,7 +41978,6 @@
             this.radDSPNR2TRNDRX2.TabIndex = 3;
             this.radDSPNR2TRNDRX2.TabStop = true;
             this.radDSPNR2TRNDRX2.Text = "Trained";
-            this.toolTip1.SetToolTip(this.radDSPNR2TRNDRX2, "NR Method that was trained with speech and noise signals");
             this.radDSPNR2TRNDRX2.UseVisualStyleBackColor = true;
             this.radDSPNR2TRNDRX2.CheckedChanged += new System.EventHandler(this.radDSPNR2TRNDRX2_CheckedChanged);
             // 
@@ -41992,7 +41992,6 @@
             this.radDSPNR2GammaRX2.TabIndex = 2;
             this.radDSPNR2GammaRX2.TabStop = true;
             this.radDSPNR2GammaRX2.Text = "Gamma";
-            this.toolTip1.SetToolTip(this.radDSPNR2GammaRX2, "Use a Gamma Distribution of speech audio amplitudes");
             this.radDSPNR2GammaRX2.UseVisualStyleBackColor = true;
             this.radDSPNR2GammaRX2.CheckedChanged += new System.EventHandler(this.radDSPNR2GammaRX2_CheckedChanged);
             // 
@@ -42005,7 +42004,6 @@
             this.radDSPNR2LogRX2.Size = new System.Drawing.Size(43, 17);
             this.radDSPNR2LogRX2.TabIndex = 1;
             this.radDSPNR2LogRX2.Text = "Log";
-            this.toolTip1.SetToolTip(this.radDSPNR2LogRX2, "Use a log audio amplitude scale in calculating gain");
             this.radDSPNR2LogRX2.UseVisualStyleBackColor = true;
             this.radDSPNR2LogRX2.CheckedChanged += new System.EventHandler(this.radDSPNR2LogRX2_CheckedChanged);
             // 
@@ -42018,7 +42016,6 @@
             this.radDSPNR2LinearRX2.Size = new System.Drawing.Size(54, 17);
             this.radDSPNR2LinearRX2.TabIndex = 0;
             this.radDSPNR2LinearRX2.Text = "Linear";
-            this.toolTip1.SetToolTip(this.radDSPNR2LinearRX2, "Use linear audio amplitude scale in calculating gain");
             this.radDSPNR2LinearRX2.UseVisualStyleBackColor = true;
             this.radDSPNR2LinearRX2.CheckedChanged += new System.EventHandler(this.radDSPNR2LinearRX2_CheckedChanged);
             // 
@@ -42026,25 +42023,24 @@
             // 
             this.groupBoxTS5.Controls.Add(this.radANF2PreAGC);
             this.groupBoxTS5.Controls.Add(this.radANFPostAGC2);
-            this.groupBoxTS5.Location = new System.Drawing.Point(126, 279);
+            this.groupBoxTS5.Location = new System.Drawing.Point(8, 345);
             this.groupBoxTS5.Name = "groupBoxTS5";
-            this.groupBoxTS5.Size = new System.Drawing.Size(104, 90);
+            this.groupBoxTS5.Size = new System.Drawing.Size(233, 62);
             this.groupBoxTS5.TabIndex = 42;
             this.groupBoxTS5.TabStop = false;
-            this.groupBoxTS5.Text = " NRs/ANF PositionRX2";
+            this.groupBoxTS5.Text = "NR1/NR2/ANF Position - RX2"; // MW0LGE(ai)
             // 
             // radANF2PreAGC
             // 
             this.radANF2PreAGC.AutoSize = true;
             this.radANF2PreAGC.Checked = true;
             this.radANF2PreAGC.Image = null;
-            this.radANF2PreAGC.Location = new System.Drawing.Point(7, 34);
+            this.radANF2PreAGC.Location = new System.Drawing.Point(8, 25);
             this.radANF2PreAGC.Name = "radANF2PreAGC";
             this.radANF2PreAGC.Size = new System.Drawing.Size(66, 17);
             this.radANF2PreAGC.TabIndex = 12;
             this.radANF2PreAGC.TabStop = true;
             this.radANF2PreAGC.Text = "Pre-AGC";
-            this.toolTip1.SetToolTip(this.radANF2PreAGC, "Apply functions BEFORE the AGC");
             this.radANF2PreAGC.UseVisualStyleBackColor = true;
             this.radANF2PreAGC.CheckedChanged += new System.EventHandler(this.radANF2PreAGC_CheckedChanged);
             // 
@@ -42052,12 +42048,11 @@
             // 
             this.radANFPostAGC2.AutoSize = true;
             this.radANFPostAGC2.Image = null;
-            this.radANFPostAGC2.Location = new System.Drawing.Point(7, 57);
+            this.radANFPostAGC2.Location = new System.Drawing.Point(124, 25);
             this.radANFPostAGC2.Name = "radANFPostAGC2";
             this.radANFPostAGC2.Size = new System.Drawing.Size(71, 17);
             this.radANFPostAGC2.TabIndex = 13;
             this.radANFPostAGC2.Text = "Post-AGC";
-            this.toolTip1.SetToolTip(this.radANFPostAGC2, "Apply functions AFTER the AGC");
             this.radANFPostAGC2.UseVisualStyleBackColor = true;
             // 
             // grpDSPNR2
@@ -42090,7 +42085,6 @@
             this.chkNR2PostProc_enable_rx1.Size = new System.Drawing.Size(100, 17);
             this.chkNR2PostProc_enable_rx1.TabIndex = 21;
             this.chkNR2PostProc_enable_rx1.Text = "Noise post proc";
-            this.toolTip1.SetToolTip(this.chkNR2PostProc_enable_rx1, "Enable noise post processing");
             this.chkNR2PostProc_enable_rx1.UseVisualStyleBackColor = true;
             this.chkNR2PostProc_enable_rx1.CheckedChanged += new System.EventHandler(this.chkNR2PostProc_enable_rx1_CheckedChanged);
             // 
@@ -42138,8 +42132,6 @@
             this.nudNR2PostProc_factor_rx1.Size = new System.Drawing.Size(51, 20);
             this.nudNR2PostProc_factor_rx1.TabIndex = 18;
             this.nudNR2PostProc_factor_rx1.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR2PostProc_factor_rx1, "The composition of the noise/signal.\r\nValue range:\r\n0.0 = sample of original sign" +
-        "al/noise\r\nto\r\n100.0 = white noise (def:15)");
             this.nudNR2PostProc_factor_rx1.Value = new decimal(new int[] {
             15,
             0,
@@ -42171,7 +42163,6 @@
             this.nudNR2PostProc_level_rx1.Size = new System.Drawing.Size(51, 20);
             this.nudNR2PostProc_level_rx1.TabIndex = 17;
             this.nudNR2PostProc_level_rx1.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR2PostProc_level_rx1, "The level of the noise/signals to be mixed into the audio stream (def:15)");
             this.nudNR2PostProc_level_rx1.Value = new decimal(new int[] {
             15,
             0,
@@ -42222,7 +42213,6 @@
             this.nudNR2PostProc_taper_rx1.Size = new System.Drawing.Size(51, 20);
             this.nudNR2PostProc_taper_rx1.TabIndex = 14;
             this.nudNR2PostProc_taper_rx1.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR2PostProc_taper_rx1, "Tapering curve. 0 everyting cut off, 100 max bandwdith of 24KHz. (def:12)");
             this.nudNR2PostProc_taper_rx1.Value = new decimal(new int[] {
             12,
             0,
@@ -42254,7 +42244,6 @@
             this.nudNR2PostProc_rate_rx1.Size = new System.Drawing.Size(51, 20);
             this.nudNR2PostProc_rate_rx1.TabIndex = 13;
             this.nudNR2PostProc_rate_rx1.TinyStep = false;
-            this.toolTip1.SetToolTip(this.nudNR2PostProc_rate_rx1, "Fade of injected white noise. 0.2 = fastest, 100 = slowest (default 5)"); // MW0LGE(ai)
             this.nudNR2PostProc_rate_rx1.Value = new decimal(new int[] {
             5,
             0,
@@ -42285,7 +42274,6 @@
             this.radDSPNR2NSTAT.TabIndex = 2;
             this.radDSPNR2NSTAT.TabStop = true;
             this.radDSPNR2NSTAT.Text = "NSTAT";
-            this.toolTip1.SetToolTip(this.radDSPNR2NSTAT, "Non-Stationary Noise method of Noise Power Estimation");
             this.radDSPNR2NSTAT.UseVisualStyleBackColor = true;
             this.radDSPNR2NSTAT.CheckedChanged += new System.EventHandler(this.radDSPNR2NSTAT_CheckedChanged);
             // 
@@ -42298,7 +42286,6 @@
             this.radDSPNR2MMSE.Size = new System.Drawing.Size(57, 17);
             this.radDSPNR2MMSE.TabIndex = 1;
             this.radDSPNR2MMSE.Text = "MMSE";
-            this.toolTip1.SetToolTip(this.radDSPNR2MMSE, "Minimum Mean Squared Error method of Noise Power Estimation");
             this.radDSPNR2MMSE.UseVisualStyleBackColor = true;
             this.radDSPNR2MMSE.CheckedChanged += new System.EventHandler(this.radDSPNR2MMSE_CheckedChanged);
             // 
@@ -42313,7 +42300,6 @@
             this.radDSPNR2OSMS.TabIndex = 0;
             this.radDSPNR2OSMS.TabStop = true;
             this.radDSPNR2OSMS.Text = "OSMS";
-            this.toolTip1.SetToolTip(this.radDSPNR2OSMS, "Optimal Smoothing Minimal Statistics method of Noise Power Estimation");
             this.radDSPNR2OSMS.UseVisualStyleBackColor = true;
             this.radDSPNR2OSMS.CheckedChanged += new System.EventHandler(this.radDSPNR2OSMS_CheckedChanged);
             // 
@@ -42328,7 +42314,6 @@
             this.chkDSPNR2AE.Size = new System.Drawing.Size(65, 17);
             this.chkDSPNR2AE.TabIndex = 1;
             this.chkDSPNR2AE.Text = "AE Filter";
-            this.toolTip1.SetToolTip(this.chkDSPNR2AE, "Filter artifacts typical of frequency-domain NR methods");
             this.chkDSPNR2AE.UseVisualStyleBackColor = true;
             this.chkDSPNR2AE.CheckedChanged += new System.EventHandler(this.chkDSPNR2AE_CheckedChanged);
             // 
@@ -42393,7 +42378,6 @@
             this.udDSPNR2trainT2.Size = new System.Drawing.Size(46, 20);
             this.udDSPNR2trainT2.TabIndex = 6;
             this.udDSPNR2trainT2.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udDSPNR2trainT2, "Secondary threshold, use lower values to allow very weak signals");
             this.udDSPNR2trainT2.Value = new decimal(new int[] {
             2,
             0,
@@ -42425,7 +42409,6 @@
             this.udDSPNR2trainThresh.Size = new System.Drawing.Size(46, 20);
             this.udDSPNR2trainThresh.TabIndex = 4;
             this.udDSPNR2trainThresh.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udDSPNR2trainThresh, "Main threshold, higher values restrict noise more");
             this.udDSPNR2trainThresh.Value = new decimal(new int[] {
             5,
             0,
@@ -42444,7 +42427,6 @@
             this.radDSPNR2TRND.TabIndex = 3;
             this.radDSPNR2TRND.TabStop = true;
             this.radDSPNR2TRND.Text = "Trained";
-            this.toolTip1.SetToolTip(this.radDSPNR2TRND, "NR Method that was trained with speech and noise signals");
             this.radDSPNR2TRND.UseVisualStyleBackColor = true;
             this.radDSPNR2TRND.CheckedChanged += new System.EventHandler(this.radDSPNR2TRND_CheckedChanged);
             // 
@@ -42459,7 +42441,6 @@
             this.radDSPNR2Gamma.TabIndex = 2;
             this.radDSPNR2Gamma.TabStop = true;
             this.radDSPNR2Gamma.Text = "Gamma";
-            this.toolTip1.SetToolTip(this.radDSPNR2Gamma, "Use a Gamma Distribution of speech audio amplitudes");
             this.radDSPNR2Gamma.UseVisualStyleBackColor = true;
             this.radDSPNR2Gamma.CheckedChanged += new System.EventHandler(this.radDSPNR2Gamma_CheckedChanged);
             // 
@@ -42472,7 +42453,6 @@
             this.radDSPNR2Log.Size = new System.Drawing.Size(43, 17);
             this.radDSPNR2Log.TabIndex = 1;
             this.radDSPNR2Log.Text = "Log";
-            this.toolTip1.SetToolTip(this.radDSPNR2Log, "Use a log audio amplitude scale in calculating gain");
             this.radDSPNR2Log.UseVisualStyleBackColor = true;
             this.radDSPNR2Log.CheckedChanged += new System.EventHandler(this.radDSPNR2Log_CheckedChanged);
             // 
@@ -42485,7 +42465,6 @@
             this.radDSPNR2Linear.Size = new System.Drawing.Size(54, 17);
             this.radDSPNR2Linear.TabIndex = 0;
             this.radDSPNR2Linear.Text = "Linear";
-            this.toolTip1.SetToolTip(this.radDSPNR2Linear, "Use linear audio amplitude scale in calculating gain");
             this.radDSPNR2Linear.UseVisualStyleBackColor = true;
             this.radDSPNR2Linear.CheckedChanged += new System.EventHandler(this.radDSPNR2Linear_CheckedChanged);
             // 
@@ -42537,7 +42516,6 @@
             this.udLMSNRLeak.Size = new System.Drawing.Size(48, 20);
             this.udLMSNRLeak.TabIndex = 10;
             this.udLMSNRLeak.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSNRLeak, "Determines the adaptation rate of the filter.");
             this.udLMSNRLeak.Value = new decimal(new int[] {
             100,
             0,
@@ -42576,7 +42554,6 @@
             this.udLMSNRgain.Size = new System.Drawing.Size(48, 20);
             this.udLMSNRgain.TabIndex = 7;
             this.udLMSNRgain.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSNRgain, "Determines the adaptation rate of the filter.");
             this.udLMSNRgain.Value = new decimal(new int[] {
             100,
             0,
@@ -42607,8 +42584,6 @@
             this.udLMSNRdelay.Size = new System.Drawing.Size(48, 20);
             this.udLMSNRdelay.TabIndex = 6;
             this.udLMSNRdelay.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSNRdelay, "Determines how far back you look in the signal before you begin to compute a cohe" +
-        "rent signal enhancement filter.  ");
             this.udLMSNRdelay.Value = new decimal(new int[] {
             16,
             0,
@@ -42648,7 +42623,6 @@
             this.udLMSNRtaps.Size = new System.Drawing.Size(48, 20);
             this.udLMSNRtaps.TabIndex = 5;
             this.udLMSNRtaps.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSNRtaps, "Determines the length of the NR computed filter.  ");
             this.udLMSNRtaps.Value = new decimal(new int[] {
             64,
             0,
@@ -42670,25 +42644,24 @@
             // 
             this.groupBoxTS4.Controls.Add(this.radANFPreAGC);
             this.groupBoxTS4.Controls.Add(this.radANFPostAGC);
-            this.groupBoxTS4.Location = new System.Drawing.Point(8, 279);
+            this.groupBoxTS4.Location = new System.Drawing.Point(8, 277);
             this.groupBoxTS4.Name = "groupBoxTS4";
-            this.groupBoxTS4.Size = new System.Drawing.Size(102, 90);
+            this.groupBoxTS4.Size = new System.Drawing.Size(233, 62);
             this.groupBoxTS4.TabIndex = 41;
             this.groupBoxTS4.TabStop = false;
-            this.groupBoxTS4.Text = "NRs/ANF Position";
+            this.groupBoxTS4.Text = "NR1/NR2/ANF Position - RX1"; // MW0LGE(ai)
             // 
             // radANFPreAGC
             // 
             this.radANFPreAGC.AutoSize = true;
             this.radANFPreAGC.Checked = true;
             this.radANFPreAGC.Image = null;
-            this.radANFPreAGC.Location = new System.Drawing.Point(7, 33);
+            this.radANFPreAGC.Location = new System.Drawing.Point(8, 25);
             this.radANFPreAGC.Name = "radANFPreAGC";
             this.radANFPreAGC.Size = new System.Drawing.Size(66, 17);
             this.radANFPreAGC.TabIndex = 10;
             this.radANFPreAGC.TabStop = true;
             this.radANFPreAGC.Text = "Pre-AGC";
-            this.toolTip1.SetToolTip(this.radANFPreAGC, "Apply functions BEFORE the AGC");
             this.radANFPreAGC.UseVisualStyleBackColor = true;
             this.radANFPreAGC.CheckedChanged += new System.EventHandler(this.radANFPreAGC_CheckedChanged);
             // 
@@ -42696,12 +42669,11 @@
             // 
             this.radANFPostAGC.AutoSize = true;
             this.radANFPostAGC.Image = null;
-            this.radANFPostAGC.Location = new System.Drawing.Point(7, 58);
+            this.radANFPostAGC.Location = new System.Drawing.Point(124, 25);
             this.radANFPostAGC.Name = "radANFPostAGC";
             this.radANFPostAGC.Size = new System.Drawing.Size(71, 17);
             this.radANFPostAGC.TabIndex = 11;
             this.radANFPostAGC.Text = "Post-AGC";
-            this.toolTip1.SetToolTip(this.radANFPostAGC, "Apply functions AFTER the AGC");
             this.radANFPostAGC.UseVisualStyleBackColor = true;
             // 
             // grpDSPLMSANF
@@ -42752,7 +42724,6 @@
             this.udLMSANFLeak.Size = new System.Drawing.Size(48, 20);
             this.udLMSANFLeak.TabIndex = 8;
             this.udLMSANFLeak.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSANFLeak, "Determines the adaptation rate of the filter.");
             this.udLMSANFLeak.Value = new decimal(new int[] {
             100,
             0,
@@ -42791,7 +42762,6 @@
             this.udLMSANFgain.Size = new System.Drawing.Size(48, 20);
             this.udLMSANFgain.TabIndex = 3;
             this.udLMSANFgain.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSANFgain, "Determines the adaptation rate of the filter.");
             this.udLMSANFgain.Value = new decimal(new int[] {
             100,
             0,
@@ -42831,8 +42801,6 @@
             this.udLMSANFdelay.Size = new System.Drawing.Size(48, 20);
             this.udLMSANFdelay.TabIndex = 2;
             this.udLMSANFdelay.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSANFdelay, "Determines how far back you look in the signal before you begin to compute a canc" +
-        "ellation filter");
             this.udLMSANFdelay.Value = new decimal(new int[] {
             16,
             0,
@@ -42872,7 +42840,6 @@
             this.udLMSANFtaps.Size = new System.Drawing.Size(48, 20);
             this.udLMSANFtaps.TabIndex = 1;
             this.udLMSANFtaps.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSANFtaps, "Determines the length of the computed notch filter.");
             this.udLMSANFtaps.Value = new decimal(new int[] {
             64,
             0,
@@ -42929,7 +42896,6 @@
             this.udLMSANF2Leak.Size = new System.Drawing.Size(48, 20);
             this.udLMSANF2Leak.TabIndex = 8;
             this.udLMSANF2Leak.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSANF2Leak, "Determines the adaptation rate of the filter.");
             this.udLMSANF2Leak.Value = new decimal(new int[] {
             100,
             0,
@@ -42968,7 +42934,6 @@
             this.udLMSANF2gain.Size = new System.Drawing.Size(48, 20);
             this.udLMSANF2gain.TabIndex = 3;
             this.udLMSANF2gain.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSANF2gain, "Determines the adaptation rate of the filter.");
             this.udLMSANF2gain.Value = new decimal(new int[] {
             100,
             0,
@@ -43007,8 +42972,6 @@
             this.udLMSANF2delay.Size = new System.Drawing.Size(48, 20);
             this.udLMSANF2delay.TabIndex = 2;
             this.udLMSANF2delay.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSANF2delay, "Determines how far back you look in the signal before you begin to compute a canc" +
-        "ellation filter");
             this.udLMSANF2delay.Value = new decimal(new int[] {
             16,
             0,
@@ -43047,7 +43010,6 @@
             this.udLMSANF2taps.Size = new System.Drawing.Size(48, 20);
             this.udLMSANF2taps.TabIndex = 1;
             this.udLMSANF2taps.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSANF2taps, "Determines the length of the computed notch filter.");
             this.udLMSANF2taps.Value = new decimal(new int[] {
             64,
             0,
@@ -43103,7 +43065,6 @@
             this.udLMSNR2Leak.Size = new System.Drawing.Size(48, 20);
             this.udLMSNR2Leak.TabIndex = 10;
             this.udLMSNR2Leak.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSNR2Leak, "Determines the adaptation rate of the filter.");
             this.udLMSNR2Leak.Value = new decimal(new int[] {
             100,
             0,
@@ -43142,7 +43103,6 @@
             this.udLMSNR2gain.Size = new System.Drawing.Size(48, 20);
             this.udLMSNR2gain.TabIndex = 7;
             this.udLMSNR2gain.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSNR2gain, "Determines the adaptation rate of the filter.");
             this.udLMSNR2gain.Value = new decimal(new int[] {
             100,
             0,
@@ -43172,8 +43132,6 @@
             this.udLMSNR2delay.Size = new System.Drawing.Size(48, 20);
             this.udLMSNR2delay.TabIndex = 6;
             this.udLMSNR2delay.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSNR2delay, "Determines how far back you look in the signal before you begin to compute a cohe" +
-        "rent signal enhancement filter.  ");
             this.udLMSNR2delay.Value = new decimal(new int[] {
             16,
             0,
@@ -43212,7 +43170,6 @@
             this.udLMSNR2taps.Size = new System.Drawing.Size(48, 20);
             this.udLMSNR2taps.TabIndex = 5;
             this.udLMSNR2taps.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udLMSNR2taps, "Determines the length of the NR computed filter.  ");
             this.udLMSNR2taps.Value = new decimal(new int[] {
             64,
             0,
@@ -70908,6 +70865,7 @@
             this.tpCMAsio.ResumeLayout(false);
             this.tpCMAsio.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.pbCMasio_InOut_Info)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.pbCMasio_Mic_Info)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.nudAsioBlockNum)).EndInit();
             this.tpAudioRecording.ResumeLayout(false);
             this.groupBoxTS66.ResumeLayout(false);
@@ -76121,6 +76079,7 @@
         private RadioButtonTS radCMASIO_mic_R;
         private RadioButtonTS radCMASIO_mic_L;
         private PictureBox pbCMasio_InOut_Info;
+        private PictureBox pbCMasio_Mic_Info;
         private PanelTS pnlAlexApollo;
         private PanelTS pnlGeneralHardwareORION;
         private RadioButtonTS radViaSpecificNic;

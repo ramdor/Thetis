@@ -96,7 +96,7 @@ namespace Thetis
         LAST,
     }
 
-    class Display
+    partial class Display // MW0LGE(ai)
     {
         #region Variable Declaration
 
@@ -1045,27 +1045,11 @@ namespace Thetis
             get { return m_bShowFPS; }
             set { m_bShowFPS = value; }
         }
-        private static double _fps_profile_start = double.MinValue;
-        private static bool _runningFPSProfile = false;
+        // MW0LGE(ai) Collect timings only for an explicit FPS profile.
         public static bool RunningFPSProfile
         {
-            get { return _runningFPSProfile; }
-            set 
-            {
-                if (value)
-                {
-                    _runningFPSProfile = false;
-                    _fps_profile_data.Clear();
-                    _fps_profile_start = m_dElapsedFrameStart;
-                    _runningFPSProfile = value;
-                }
-                else
-                {
-                    _runningFPSProfile = false;
-                    _fps_profile_start = double.MinValue;
-                    _fps_profile_data.Clear();
-                }
-            }
+            get { return Profile != null; }
+            set { Profile = value ? new FrameProfile() : null; }
         }
         private static bool m_bShowVisualNotch = false;
         public static bool ShowVisualNotch
@@ -3251,6 +3235,7 @@ namespace Thetis
                     santaCleanUp();
 #endif
 
+                    foreach (WaterfallBuffer buffer in _waterfall_buffers) buffer.Clear(); // MW0LGE(ai)
                     Utilities.Dispose(ref _waterfall_bmp_dx2d);
                     Utilities.Dispose(ref _waterfall_bmp2_dx2d);
 
@@ -3677,6 +3662,8 @@ namespace Thetis
                         return false;
                     }
 
+                    foreach (WaterfallBuffer buffer in _waterfall_buffers) buffer.Clear(); // MW0LGE(ai)
+                    clearGrids();
                     Utilities.Dispose(ref _d2dRenderTarget);
                     Utilities.Dispose(ref _surface);
 
@@ -3877,9 +3864,8 @@ namespace Thetis
         }
 
         private static bool _valid_fps_profile = false;
-        private static double _last_valid_check = double.MinValue;
         private static int _dx_fail_retry = 0;
-        public static void RenderDX2D()
+        public static void RenderDX2D(FrameProfile profile = null)
         {
             try
             {
@@ -3887,6 +3873,8 @@ namespace Thetis
                 {
                     if (!_bDX2Setup) return; // moved inside the lock so that a change in state by shutdown becomes thread safe
 
+                    _render_profile = profile; // MW0LGE(ai) Use the same counters throughout this frame.
+                    long render_start = profile == null ? 0 : Stopwatch.GetTimestamp();
                     m_dElapsedFrameStart = _high_perf_timer.ElapsedMsec;
                     calcFps();
 
@@ -4213,7 +4201,7 @@ namespace Thetis
                     //calcFps();
                     if (m_bShowFPS)
                     {
-                        if (_runningFPSProfile) showFPSProfile();
+                        if (profile != null) showFPSProfile(profile);
                         _d2dRenderTarget.DrawText(m_nFps.ToString(), fontDX2d_callout, new RectangleF(10, 0, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_m_bTextCallOutActive, DrawTextOptions.None);
                     }
 
@@ -4246,6 +4234,7 @@ namespace Thetis
                     _d2dRenderTarget.Transform = Matrix3x2.Identity;
 
                 jump:
+                    long draw_end = profile == null ? 0 : Stopwatch.GetTimestamp(); // MW0LGE(ai)
                     try
                     {
                         _d2dRenderTarget.EndDraw();
@@ -4266,7 +4255,9 @@ namespace Thetis
                     // however the gpu will error if it is busy doing something and the data can not be queued
                     // It will error and just ignore everything, we try present and ignore the 0x887A000A (was still drawing) error
                     PresentFlags pf = m_nVBlanks == 0 ? _NoVSYNCpresentFlag : PresentFlags.None;
+                    long present_start = profile == null ? 0 : Stopwatch.GetTimestamp();
                     Result r = _swapChain1.TryPresent(m_nVBlanks, pf);
+                    profile?.Presented(render_start, draw_end, present_start, r);
 
                     if (r != Result.Ok && !(
                         r == SharpDX.DXGI.ResultCode.WasStillDrawing/*0x887A000A*/ ||
@@ -4303,46 +4294,46 @@ namespace Thetis
                 MessageBox.Show("Problem in DirectX Renderer !" + System.Environment.NewLine + System.Environment.NewLine + "[ " + e.ToString() + " ]", "Thetis DirectX", MessageBoxButtons.OK, MessageBoxIcon.Exclamation, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
             }
         }
-        private static readonly List<int> _fps_profile_data = new List<int>();
-        private static void showFPSProfile()
+        // MW0LGE(ai) Distinguish attempted frames, accepted presents and new spectrum data.
+        private static void showFPSProfile(FrameProfile profile)
         {
-            if (_high_perf_timer.ElapsedMsec - _last_valid_check >= 5000)
+            if (m_dElapsedFrameStart - profile.LastValidCheck >= 5000)
             {
                 //recheck every 5 seconds
                 _valid_fps_profile = !console.IsSetupFormNull ? console.SetupForm.ValidFpsProfile() : false;
-                _last_valid_check = _high_perf_timer.ElapsedMsec;
+                profile.LastValidCheck = m_dElapsedFrameStart;
             }
 
             RoundedRectangle rr = new RoundedRectangle();
-            RectangleF r = new RectangleF(20, 20, 300, _valid_fps_profile ? 170 : 184);
+            RectangleF r = new RectangleF(20, 20, 394, _valid_fps_profile ? 254 : 270);
             rr.Rect = r;
             rr.RadiusX = 14f;
             rr.RadiusY = 14f;
-            _d2dRenderTarget.FillRoundedRectangle(rr, m_bDX2_m_bHightlightNumberScale);
+            _d2dRenderTarget.FillRoundedRectangle(rr, getDXBrushForColour(Color.Black, 220));
             _d2dRenderTarget.DrawRoundedRectangle(rr, m_bDX2_Yellow);
 
             r.Inflate(-6, -6);
             SharpDX.RectangleF clipRect = new SharpDX.RectangleF(r.X, r.Y, r.Width, r.Height);
             _d2dRenderTarget.PushAxisAlignedClip(clipRect, AntialiasMode.Aliased);
 
-            if (_valid_fps_profile)
-                _d2dRenderTarget.DrawText($"{m_nFps}", fontDX2d_fps_profile, new RectangleF(50, 20, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
-            else
-                _d2dRenderTarget.DrawText($"{m_nFps}*", fontDX2d_fps_profile, new RectangleF(50, 20, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
-
+            int fps = profile.Rates.Count == 0 ? m_nFps : profile.RenderFps;
+            _d2dRenderTarget.DrawText(fps.ToString() + (_valid_fps_profile ? "" : "*"), fontDX2d_fps_profile,
+                new RectangleF(36, 20, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
+            drawStringDX2D("Render FPS", fontDX2d_callout, m_bDX2_Yellow, 256, 28);
             _d2dRenderTarget.DrawText($"{_cpu}", fontDX2d_callout, new RectangleF(30, 104, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
             _d2dRenderTarget.DrawText($"{_gpu}", fontDX2d_callout, new RectangleF(30, 118, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
             _d2dRenderTarget.DrawText($"Render Target Dimensions : {displayTargetWidth} x {displayTargetHeight}", fontDX2d_callout, new RectangleF(30, 132, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
             _d2dRenderTarget.DrawText($"Available Physical Ram : {_ram}", fontDX2d_callout, new RectangleF(30, 146, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
             _d2dRenderTarget.DrawText($"Installed Ram : {_installed_ram}", fontDX2d_callout, new RectangleF(30, 160, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
-            if(!_valid_fps_profile) _d2dRenderTarget.DrawText("* Settings have deviated from expected !", fontDX2d_callout, new RectangleF(30, 174, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Red, DrawTextOptions.None);
+            _d2dRenderTarget.DrawText(profile.Readings, fontDX2d_callout, new RectangleF(30, 182, 378, 82), m_bDX2_Yellow, DrawTextOptions.None);
+            if (!_valid_fps_profile) _d2dRenderTarget.DrawText("* Settings differ from the FPS profile", fontDX2d_callout, new RectangleF(30, 266, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Red, DrawTextOptions.None);
 
-            if (_fps_profile_data.Count > 0)
+            if (profile.Rates.Count > 0)
             {
-                bool ok = (m_dElapsedFrameStart - _fps_profile_start) >= 10000;
-                _d2dRenderTarget.DrawText($"10 seconds", fontDX2d_callout, new RectangleF(220, 40, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow : m_bDX2_Gray, DrawTextOptions.None);
-                _d2dRenderTarget.DrawText($"Min : {_fps_profile_data.Min()}", fontDX2d_callout, new RectangleF(220, 58, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow : m_bDX2_Gray, DrawTextOptions.None);
-                _d2dRenderTarget.DrawText($"Max : {_fps_profile_data.Max()}", fontDX2d_callout, new RectangleF(220, 74, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow: m_bDX2_Gray, DrawTextOptions.None);
+                bool ok = profile.Rates.Count == 10;
+                _d2dRenderTarget.DrawText($"10 seconds", fontDX2d_callout, new RectangleF(256, 45, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow : m_bDX2_Gray, DrawTextOptions.None);
+                _d2dRenderTarget.DrawText($"Min : {profile.Rates.Min()}", fontDX2d_callout, new RectangleF(256, 63, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow : m_bDX2_Gray, DrawTextOptions.None);
+                _d2dRenderTarget.DrawText($"Max : {profile.Rates.Max()}", fontDX2d_callout, new RectangleF(256, 79, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow: m_bDX2_Gray, DrawTextOptions.None);
             }
 
             _d2dRenderTarget.PopAxisAlignedClip();
@@ -4382,16 +4373,6 @@ namespace Thetis
                 m_nFps = frames;
                 m_nFrameCount = m_nFrameCount - frames;
                 m_fLastTime = m_dElapsedFrameStart - late;
-
-                if (_runningFPSProfile)
-                {
-                    // for fps_profile
-                    _fps_profile_data.Add(m_nFps);
-                    if (_fps_profile_data.Count > 10)
-                    {
-                        _fps_profile_data.RemoveAt(0);
-                    }
-                }
             }
         }
 
@@ -4989,6 +4970,8 @@ namespace Thetis
             //{
                 int centre_x = drawPanadapterAndWaterfallGridDX2D(nVerticalShift, W, H, rx, bottom, out long left_edge, out long right_edge, false);
             //}
+            FrameProfile profile = _render_profile; // MW0LGE(ai) Time the trace separately from the grid.
+            long pan_start = profile == null ? 0 : Stopwatch.GetTimestamp();
 
             float local_max_y = float.MinValue;
             float local_max_x = float.MinValue;
@@ -5234,7 +5217,7 @@ namespace Thetis
 
             Rectangle nf_box = new Rectangle(40, 0, 8, 8);
 
-            List<Maximums> imd_measurements = new List<Maximums>();
+            List<Maximums> imd_measurements = show_imd_measurements ? new List<Maximums>() : null; // MW0LGE(ai)
 
             unchecked // we dont expect any overflows
             {
@@ -5471,17 +5454,14 @@ namespace Thetis
                     Maximums[] maximums;
                     if (show_imd_measurements)
                     {
-                        maximums = imd_measurements
-                            .OrderByDescending(m => m.max_dBm)
-                            .Take(20)
-                            .ToArray();
+                        maximums = imd_measurements.OrderByDescending(m => m.max_dBm).ToArray(); // MW0LGE(ai) Sort once.
                     }
                     else
                     {
                         maximums = rx == 1 ? m_nRX1Maximums : m_nRX2Maximums;
                     }
 
-                    int maxblobs = show_imd_measurements ? maximums.Length : m_nNumberOfMaximums;
+                    int maxblobs = show_imd_measurements ? Math.Min(20, maximums.Length) : m_nNumberOfMaximums;
                     bool blob_drop = m_bBlobPeakHold && m_bBlobPeakHoldDrop;
 
                     for (int n = 0; n < maxblobs; n++)
@@ -5527,9 +5507,7 @@ namespace Thetis
 
                     if (show_imd_measurements)
                     {
-                        Maximums[] sorted = imd_measurements
-                            .OrderByDescending(item => item.max_dBm)
-                            .ToArray();
+                        Maximums[] sorted = maximums;
 
                         if (sorted.Length >= 2)
                         {
@@ -5724,6 +5702,7 @@ namespace Thetis
                 max_x = local_max_x;
             }            
 
+            if (profile != null) profile.PanTicks += Stopwatch.GetTimestamp() - pan_start;
             return imd_box;
         }
 
@@ -6454,6 +6433,8 @@ namespace Thetis
         private static DateTime _rx2_centrefreq_change_time = DateTime.UtcNow;
         unsafe static private bool DrawWaterfallDX2D(int nVerticalShift, int W, int H, int rx, bool bottom)
         {
+            FrameProfile profile = _render_profile; // MW0LGE(ai)
+            long waterfall_start = profile == null ? 0 : Stopwatch.GetTimestamp();
             bool addRow;
 
             // this add row block prevents rows from being added if the centre frequency changes
@@ -6706,13 +6687,15 @@ namespace Thetis
                     int averageCount = 0;
                     float currentAverage = rx == 1 ? m_fFFTBinAverageRX1 + 2 : m_fFFTBinAverageRX2 + 2;
 
+                    // MW0LGE(ai) Panafall has already accumulated the noise floor in the panadapter.
+                    bool need_floor = !local_mox && !(rx == 1 ? _bNoiseFloorAlreadyCalculatedRX1 : _bNoiseFloorAlreadyCalculatedRX2);
                     for (int i = 0; i < nDecimatedWidth; i++)
                     {
                         max = data[i] + fOffset;
                         max_copy = dataCopy[i] + fOffset;
 
                         // noise floor
-                        if (!local_mox && (max_copy < currentAverage))
+                        if (need_floor && (max_copy < currentAverage))
                         {
                             //averageSum += (float)Math.Pow(10f, max_copy / 10f);
                             averageSum += fastPow10Raw(max_copy);
@@ -6736,7 +6719,7 @@ namespace Thetis
                         waterfall_data[i] = max;
                     }
 
-                    if (!local_mox)
+                    if (need_floor)
                     {
                         bool bPreviousRX1 = _bNoiseFloorAlreadyCalculatedRX1;
                         bool bPreviousRX2 = _bNoiseFloorAlreadyCalculatedRX2;
@@ -6765,10 +6748,11 @@ namespace Thetis
 
                     byte nbBitmapAlpaha = 255;
                     int pixel_size = 4;
-                    byte[] row = new byte[W * pixel_size];
+                    // MW0LGE(ai) Reuse one row and one scratch bitmap per receiver.
+                    WaterfallBuffer buffer = _waterfall_buffers[rx - 1];
+                    byte[] row = buffer.Row(W * pixel_size);
 
                     SharpDX.Direct2D1.Bitmap waterfallBitmap;
-                    SharpDX.Direct2D1.Bitmap topPixels;
                     int horizontalShiftPixels;
                     bool clearExistingBitmap;
 
@@ -6792,10 +6776,6 @@ namespace Thetis
                     }
 
                     int preservedBitmapHeight = (int)waterfallBitmap.Size.Height - (addRow ? 1 : 0);
-                    topPixels = new SharpDX.Direct2D1.Bitmap(_d2dRenderTarget, new Size2((int)waterfallBitmap.Size.Width, preservedBitmapHeight), new BitmapProperties(new SDXPixelFormat(waterfallBitmap.PixelFormat.Format, ALPHA_MODE)));
-
-                    topPixels.CopyFromBitmap(waterfallBitmap, new SharpDX.Point(0, 0), new SharpDX.Rectangle(0, 0, (int)topPixels.Size.Width, preservedBitmapHeight));
-
                     #region colours
                     switch (cScheme)
                     {
@@ -7696,7 +7676,7 @@ namespace Thetis
                     #endregion
 
                     // fill pixels into decimation spaces so we dont have gaps
-                    for (int i = 0; i < nDecimatedWidth; i++)
+                    for (int i = 0; m_nDecimation > 1 && i < nDecimatedWidth; i++)
                     {
                         for (int j = 1; j < m_nDecimation; j++)
                         {
@@ -7712,6 +7692,10 @@ namespace Thetis
 
                     if (!stopWaterfallOnTx)
                     {
+                        var top_pixels = buffer.Scratch(waterfallBitmap);
+                        if (preservedBitmapHeight > 0)
+                            top_pixels.CopyFromBitmap(waterfallBitmap, new SharpDX.Point(0, 0), new SharpDX.Rectangle(0, 0, W, preservedBitmapHeight));
+
                         if (addRow)
                         {
                             waterfallBitmap.CopyFromMemory(row, W * pixel_size, new SharpDX.Rectangle(0, 0, W, 1));
@@ -7719,11 +7703,11 @@ namespace Thetis
 
                         int copyWidth = W - Math.Abs(horizontalShiftPixels);
                         int shiftedRowTop = addRow ? 1 : 0;
-                        if (copyWidth > 0)
+                        if (copyWidth > 0 && preservedBitmapHeight > 0)
                         {
                             int sourceX = horizontalShiftPixels < 0 ? -horizontalShiftPixels : 0;
                             int destX = horizontalShiftPixels > 0 ? horizontalShiftPixels : 0;
-                            waterfallBitmap.CopyFromBitmap(topPixels, new SharpDX.Point(destX, shiftedRowTop),
+                            waterfallBitmap.CopyFromBitmap(top_pixels, new SharpDX.Point(destX, shiftedRowTop),
                                 new SharpDX.Rectangle(sourceX, 0, copyWidth, preservedBitmapHeight));
                         }
 
@@ -7743,8 +7727,6 @@ namespace Thetis
                         if (addRow) recordWaterfallAdvance(rx, H - 20);
                     }
 
-                    Utilities.Dispose(ref topPixels);
-                    topPixels = null;
 
                     bool bIgnoreAgc = (rx == 1 && _ignore_waterfall_rx1_agc && (_high_perf_timer.ElapsedMsec < _rx1_no_agc_duration)) ||
                                         (rx == 2 && _ignore_waterfall_rx2_agc && (_high_perf_timer.ElapsedMsec < _rx2_no_agc_duration));
@@ -7811,6 +7793,7 @@ namespace Thetis
             // return the transform to what it was
             _d2dRenderTarget.Transform = originalTransform;
 
+            if (profile != null) profile.WaterfallTicks += Stopwatch.GetTimestamp() - waterfall_start;
             // MW0LGE now draw any grid/labels/scales over the top of waterfall
             //if (grid_control_major)  //[2.10.3.9]MW0LGE
             drawPanadapterAndWaterfallGridDX2D(nVerticalShift, W, H, rx, bottom, out long left_edge, out long right_edge, true);            
@@ -8219,6 +8202,7 @@ namespace Thetis
         }
         private static void releaseDX2Resources()
         {
+            clearGrids(); // MW0LGE(ai)
             clearAllDynamicBrushes();
             clearSpotFlagBitmapCache();
 
@@ -8482,6 +8466,7 @@ namespace Thetis
         //--------------------------
         private static void releaseFonts()
         {
+            clearGrids(); // MW0LGE(ai)
             if (fontDX2d_callout != null) Utilities.Dispose(ref fontDX2d_callout);
             if (fontDX2d_font9 != null) Utilities.Dispose(ref fontDX2d_font9);
             if (fontDX2d_font9b != null) Utilities.Dispose(ref fontDX2d_font9b);
@@ -8522,6 +8507,7 @@ namespace Thetis
 
                 fontDX2d_callout = new SharpDX.DirectWrite.TextFormat(fontFactory, m_fntCallOutFont.FontFamily.Name, (m_fntCallOutFont.Size / 72) * _d2dRenderTarget.DotsPerInch.Width);
                 fontDX2d_font9 = new SharpDX.DirectWrite.TextFormat(fontFactory, font9.FontFamily.Name, (font9.Size / 72) * _d2dRenderTarget.DotsPerInch.Width);
+                _grid_label_width = (int)measureStringDX2D("-999", fontDX2d_font9).Width + 12; // MW0LGE(ai)
                 fontDX2d_font9b = new SharpDX.DirectWrite.TextFormat(fontFactory, font9b.FontFamily.Name, SharpDX.DirectWrite.FontWeight.Bold, SharpDX.DirectWrite.FontStyle.Normal, (font9b.Size / 72) * _d2dRenderTarget.DotsPerInch.Width);
                 fontDX2d_font9c = new SharpDX.DirectWrite.TextFormat(fontFactory, font95.FontFamily.Name, (font95.Size / 72) * _d2dRenderTarget.DotsPerInch.Width);
                 fontDX2d_panafont = new SharpDX.DirectWrite.TextFormat(fontFactory, pana_font.FontFamily.Name, (pana_font.Size / 72) * _d2dRenderTarget.DotsPerInch.Width);
@@ -8733,7 +8719,10 @@ namespace Thetis
 
             return nRet;
         }
-        private class clsNotchCoords
+        // MW0LGE(ai) Both callers run synchronously under the renderer lock.
+        private static readonly List<MNotch> _visible_notches = new List<MNotch>();
+        private static readonly List<clsNotchCoords> _notch_coords = new List<clsNotchCoords>();
+        private struct clsNotchCoords
         {
             public int _c_x;
             public int _left_x;
@@ -8766,12 +8755,12 @@ namespace Thetis
             SharpDX.Direct2D1.Brush b;
             SharpDX.Direct2D1.Brush t;
 
-            List<MNotch> notches = MNotchDB.NotchesInBW(rf_freq, Low - console.MaxFilterWidth, High + console.MaxFilterWidth);
-            List<clsNotchCoords> notchData = new List<clsNotchCoords>();
+            MNotchDB.NotchesInBW(rf_freq, Low - console.MaxFilterWidth, High + console.MaxFilterWidth, _visible_notches);
+            _notch_coords.Clear();
 
             double min_notch_wdith = localMox(rx) ? _mnfMinSizeTX : _mnfMinSizeRX[rx-1];
             
-            foreach (MNotch n in notches)
+            foreach (MNotch n in _visible_notches)
             {
                 int notch_centre_x;
                 int notch_left_x;
@@ -8792,8 +8781,8 @@ namespace Thetis
                     notch_right_x = (int)((float)((n.FCenter) - rf_freq + dNewWidth / 2 - Low - localRit) / width * W);
                 }
 
-                clsNotchCoords nc = new clsNotchCoords(notch_centre_x, notch_left_x, notch_right_x, _tnf_active && n.Active, (int)n.FWidth);
-                notchData.Add(nc);
+                if (!bDraw)
+                    _notch_coords.Add(new clsNotchCoords(notch_centre_x, notch_left_x, notch_right_x, _tnf_active && n.Active, (int)n.FWidth));
 
                 if (bDraw)
                 {
@@ -8850,7 +8839,7 @@ namespace Thetis
                 }
             }
 
-            return notchData;
+            return _notch_coords;
         }
         private static bool _joinBandEdges = false;
         public static bool JoinBandEdges
@@ -8919,11 +8908,6 @@ namespace Thetis
             int Low = 0;					// initialize variables
             int High = 0;
             int mid_w = W / 2;
-            int[] step_list = { 10, 20, 25, 50 };
-            int step_power = 1;
-            int step_index = 0;
-            int freq_step_size = 50;
-            int inbetweenies = 5;
             int grid_max = 0;
             int grid_min = 0;
             int grid_step = 0;
@@ -9056,17 +9040,6 @@ namespace Thetis
 
             int width = High - Low;
 
-            // Calculate horizontal step size
-            while (width / freq_step_size > 10)
-            {
-                freq_step_size = step_list[step_index] * (int)Math.Pow(10.0, step_power);
-                step_index = (step_index + 1) % 4;
-                if (step_index == 0) step_power++;
-            }
-
-            //MW0LGE
-            // calculate vertical step size
-            int h_steps = (grid_max - grid_min) / grid_step;
             int top;
 
             if (bIsWaterfall) top = 20; //change top so that the filter gap doesnt change, inore grid spacing
@@ -9467,224 +9440,18 @@ namespace Thetis
 
             vfo += cwSideToneShift;
 
-            long vfo_round = ((long)(vfo / freq_step_size)) * freq_step_size;
-            long vfo_delta = (long)(vfo - vfo_round);
-
-            int f_steps = (width / freq_step_size) + 1;
-
-            // Draw vertical lines - band edge markers and freq text
-            SharpDX.Direct2D1.Brush pnMajorLine;
-            SharpDX.Direct2D1.Brush pnInbetweenLine;
-            SharpDX.Direct2D1.Brush brTextBrush;
-
-            for (int i = -1; i < f_steps + 1; i++) // MW0LGE was from i=0, fixes inbetweenies not drawn if major is < 0
+            // MW0LGE(ai) Rebuild only the changed grid. Keep live filters and overlays separate.
+            long edge_centre = cwSideToneShift + (rx == 1 ? vfoa_hz + (_rx1ClickDisplayCTUN ? 0 : rit_hz) : vfob_hz);
+            GridLayer frequencies = _frequency_grids[(rx - 1) * 2 + (bIsWaterfall ? 1 : 0)];
+            var frequency_key = (W, H, nVerticalShift, top, Low, High, vfo, edge_centre, band_edge_list,
+                local_mox, show_freq_offset, _grid_control_major, _grid_control_minor, _show_frequency_numbers, _joinBandEdges);
+            if (!frequencies.FrequencyKey.Equals(frequency_key))
             {
-                string label;
-                int offsetL;
-                int offsetR;
-                int fgrid = i * freq_step_size + (Low / freq_step_size) * freq_step_size;
-                double actual_fgrid = ((double)(vfo_round + fgrid)) / 1000000;
-                int vgrid = (int)((double)(fgrid - vfo_delta - Low) / width * W);
-
-                if (!show_freq_offset)
-                {
-                    //--------------
-                    //MW0LGE
-                    bool bBandEdge = false;
-
-                    for (int ii = 0; ii < band_edge_list.Length; ii++)
-                    {
-                        if (actual_fgrid == (double)band_edge_list[ii] / 1000000)
-                        {
-                            bBandEdge = true;
-                            break;
-                        }
-                    }
-
-                    if (bBandEdge)
-                    {
-                        if (local_mox)
-                        {
-                            pnMajorLine = m_bDX2_tx_band_edge_pen;
-                            pnInbetweenLine = m_bDX2_tx_vgrid_pen_inb;
-                            brTextBrush = m_bDX2_tx_band_edge_pen;
-                        }
-                        else
-                        {
-                            pnMajorLine = m_bDX2_band_edge_pen;
-                            pnInbetweenLine = m_bDX2_grid_pen_inb;
-                            brTextBrush = m_bDX2_band_edge_pen;
-                        }
-                    }
-                    else
-                    {
-                        if (local_mox)
-                        {
-                            pnMajorLine = m_bDX2_tx_vgrid_pen;
-                            pnInbetweenLine = m_bDX2_tx_vgrid_pen_inb;
-                            brTextBrush = m_bDX2_grid_tx_text_brush;
-                        }
-                        else
-                        {
-                            pnMajorLine = m_bDX2_grid_pen;
-                            pnInbetweenLine = m_bDX2_grid_pen_inb;
-                            brTextBrush = m_bDX2_grid_text_brush;
-                        }
-                    }
-                    //--
-
-                    //draw vertical in between lines
-                    if (_grid_control_major && !bIsWaterfall)
-                    {
-                        drawLineDX2D(pnMajorLine, vgrid, nVerticalShift + top, vgrid, nVerticalShift + H);
-
-                        if (_grid_control_minor)
-                        {
-                            int fgrid_2 = ((i + 1) * freq_step_size) + (int)((Low / freq_step_size) * freq_step_size);
-                            int x_2 = (int)(((float)(fgrid_2 - vfo_delta - Low) / width * W));
-                            float scale = (float)(x_2 - vgrid) / inbetweenies;
-
-                            for (int j = 1; j < inbetweenies; j++)
-                            {
-                                float x3 = (float)vgrid + (j * scale);
-
-                                drawLineDX2D(pnInbetweenLine, x3, nVerticalShift + top, x3, nVerticalShift + H);
-                            }
-                        }
-                    }
-
-                    if (_show_frequency_numbers)
-                    {
-                        if (((double)((int)(actual_fgrid * 1000))) == actual_fgrid * 1000)
-                        {
-                            label = actual_fgrid.ToString("f3");
-                            if (actual_fgrid < 10) offsetL = (int)((label.Length + 1) * 4.1) - 14;
-                            else if (actual_fgrid < 100.0) offsetL = (int)((label.Length + 1) * 4.1) - 11;
-                            else offsetL = (int)((label.Length + 1) * 4.1) - 8;
-                        }
-                        else
-                        {
-                            //display freqencies
-                            int jper;
-                            label = actual_fgrid.ToString("f4");
-                            jper = label.IndexOf('.') + 4;
-                            label = label.Insert(jper, " ");
-
-                            if (actual_fgrid < 10) offsetL = (int)((label.Length) * 4.1) - 14;
-                            else if (actual_fgrid < 100.0) offsetL = (int)((label.Length) * 4.1) - 11;
-                            else offsetL = (int)((label.Length) * 4.1) - 8;
-                        }
-
-                        drawStringDX2D(label, fontDX2d_font9, brTextBrush, vgrid - offsetL, nVerticalShift + 4);
-                    }
-                    //--------------
-                }
-                else
-                {
-                    vgrid = Convert.ToInt32((double)-(fgrid - Low) / (Low - High) * W);	//wa6ahl
-
-                    if (!bIsWaterfall)
-                    {
-                        SharpDX.Direct2D1.Brush pnPen = local_mox ? m_bDX2_tx_vgrid_pen : m_bDX2_grid_pen;
-
-                        drawLineDX2D(pnPen, vgrid, nVerticalShift + top, vgrid, nVerticalShift + H);
-                    }
-
-                    label = fgrid.ToString();
-                    offsetL = (int)((label.Length + 1) * 4.1);
-                    offsetR = (int)(label.Length * 4.1);
-                    if ((vgrid - offsetL >= 0) && (vgrid + offsetR < W) && (fgrid != 0))
-                    {
-                        SharpDX.Direct2D1.Brush brBrush = local_mox ? m_bDX2_grid_tx_text_brush : m_bDX2_grid_text_brush;
-
-                        drawStringDX2D(label, fontDX2d_font9, brBrush, vgrid - offsetL, nVerticalShift + 4);
-                    }
-                }
+                frequencies.Reset();
+                buildFrequencyGrid(frequencies, W, H, nVerticalShift, top, Low, High, vfo, edge_centre, band_edge_list, local_mox, bIsWaterfall);
+                frequencies.FrequencyKey = frequency_key;
             }
-
-            //
-            if (!bIsWaterfall && _joinBandEdges)
-            { 
-                int local_rit_e = rx == 1 ? (_rx1ClickDisplayCTUN ? 0 : rit_hz) : 0;
-                long vfoLocal = rx == 1 ? vfoa_hz : vfob_hz;
-                SharpDX.Direct2D1.Brush bandEdgeOverheadBrush = local_mox ? m_bDX2_tx_band_edge_pen : m_bDX2_band_edge_pen;
-
-                for (int ii = 0; ii < band_edge_list.Length; ii += 2)
-                {
-                    int low = band_edge_list[ii];
-                    int high = band_edge_list[ii + 1];
-
-                    int lowPixelX = (int)((float)(low - cwSideToneShift - vfoLocal - Low - local_rit_e) / width * W);
-                    int highPixelX = (int)((float)(high - cwSideToneShift - vfoLocal - Low - local_rit_e) / width * W);
-
-                    //check if low or high in view
-                    bool bLowInPB = (lowPixelX >= 0) && (lowPixelX <= W);
-                    bool bHighInPB = (highPixelX >= 0) && (highPixelX <= W);
-
-                    if (bLowInPB)
-                    {
-                        if (bHighInPB)
-                        {
-                            // draw between low and high
-                            drawLineDX2D(bandEdgeOverheadBrush, lowPixelX, nVerticalShift + 2, highPixelX, nVerticalShift + 2, 1);
-                            drawLineDX2D(bandEdgeOverheadBrush, lowPixelX, nVerticalShift + 2, lowPixelX, nVerticalShift + 8, 1);
-                            drawLineDX2D(bandEdgeOverheadBrush, highPixelX, nVerticalShift + 2, highPixelX, nVerticalShift + 8, 1);
-                        }
-                        else
-                        {
-                            // draw between low and right edge
-                            drawLineDX2D(bandEdgeOverheadBrush, lowPixelX, nVerticalShift + 2, W, nVerticalShift + 2, 1);
-                            drawLineDX2D(bandEdgeOverheadBrush, lowPixelX, nVerticalShift + 2, lowPixelX, nVerticalShift + 8, 1);
-                        }
-                    }
-                    else if (bHighInPB)
-                    {
-                        // draw between left edge and high
-                        drawLineDX2D(bandEdgeOverheadBrush, 0, nVerticalShift + 2, highPixelX, nVerticalShift + 2, 1);
-                        drawLineDX2D(bandEdgeOverheadBrush, highPixelX, nVerticalShift + 2, highPixelX, nVerticalShift + 8, 1);
-                    }
-                    else
-                    {
-                        if (lowPixelX < 0 && highPixelX > W)
-                        {
-                            // draw between Low and High
-                            drawLineDX2D(bandEdgeOverheadBrush, 0, nVerticalShift + 2, W, nVerticalShift + 2, 1);
-                        }
-                    }
-                }
-            }
-            //
-
-            if (!bIsWaterfall)
-            {
-                // This block of code draws any band edge lines that might not be shown
-                // because of the stepped nature of the code above
-
-                //--------------
-                //MW0LGE
-
-                if (local_mox)
-                {
-                    pnMajorLine = m_bDX2_tx_band_edge_pen;
-                }
-                else
-                {
-                    pnMajorLine = m_bDX2_band_edge_pen;
-                }
-                //--
-
-                for (int i = 0; i < band_edge_list.Length; i++)
-                {
-                    double band_edge_offset = band_edge_list[i] - vfo;
-                    if (band_edge_offset >= Low && band_edge_offset <= High)
-                    {
-                        int temp_vline = (int)((double)(band_edge_offset - Low) / width * W);//wa6ahl
-
-                        //MW0LGE
-                        drawLineDX2D(pnMajorLine, temp_vline, nVerticalShift + top, temp_vline, nVerticalShift + H);
-                    }
-                }
-            }
+            frequencies.Draw();
             //--
 
             if (!bIsWaterfall)
@@ -9720,7 +9487,7 @@ namespace Thetis
                 // Draw horizontal lines
                 int nLeft = 0;
                 int nRight = 0;
-                int nW = (int)measureStringDX2D("-999", fontDX2d_font9).Width + 12;
+                int nW = _grid_label_width; // MW0LGE(ai)
 
                 switch (label_align)
                 {
@@ -9759,61 +9526,17 @@ namespace Thetis
                         break;
                 }
 
-                for (int i = 1; i < h_steps; i++)
+                GridLayer levels = _level_grids[rx - 1];
+                var level_key = (W, H, nVerticalShift, grid_max, y_range, grid_step, center_line_x,
+                    label_align, rx == 1 ? rx1_dsp_mode : rx2_dsp_mode, local_mox, _grid_control_minor, brTextLabel);
+                if (!levels.LevelKey.Equals(level_key))
                 {
-                    int xOffset = 0;
-                    int num = grid_max - i * grid_step;
-                    int y = (int)((double)(grid_max - num) * H / y_range);
-
-                    if (_grid_control_minor)
-                    {
-                        // MW0LGE
-                        drawLineDX2D(local_mox ? m_bDX2_tx_hgrid_pen : m_bDX2_hgrid_pen, 0, nVerticalShift + y, W, nVerticalShift + y);
-                    }
-
-                    // Draw horizontal line labels
-                    if (i != 1) // avoid intersecting vertical and horizontal labels
-                    {
-                        num = grid_max - i * grid_step;
-                        string label = num.ToString();
-                        if (label.Length == 3)
-                            xOffset = (int)measureStringDX2D("0", fontDX2d_font9).Width;// use 0 here instead of a - sign
-                        SizeF size = measureStringDX2D(label, fontDX2d_font9);
-
-                        int x = 0;
-                        switch (label_align)
-                        {
-                            case DisplayLabelAlignment.LEFT:
-                                x = xOffset + 3;
-                                break;
-                            case DisplayLabelAlignment.CENTER:
-                                if (rx == 1 && (rx1_dsp_mode == DSPMode.USB || rx1_dsp_mode == DSPMode.DIGU || rx1_dsp_mode == DSPMode.CWU))
-                                {
-                                    x = center_line_x - xOffset - (int)size.Width;
-                                }
-                                else if (rx == 2 && (rx2_dsp_mode == DSPMode.USB || rx2_dsp_mode == DSPMode.DIGU || rx2_dsp_mode == DSPMode.CWU))
-                                {
-                                    x = center_line_x - xOffset - (int)size.Width;
-                                }
-                                else x = center_line_x + xOffset;
-                                break;
-                            case DisplayLabelAlignment.RIGHT:
-                                x = (int)(W - size.Width - 3);
-                                break;
-                            case DisplayLabelAlignment.AUTO:
-                                x = xOffset + 3;
-                                break;
-                            case DisplayLabelAlignment.OFF:
-                                x = W;
-                                break;
-                        }
-                        y -= 8;
-                        if (y + 9 < H)
-                        {
-                            drawStringDX2D(label, fontDX2d_font9, brTextLabel, x, nVerticalShift + y);
-                        }
-                    }
+                    levels.Reset();
+                    buildLevelGrid(levels, W, H, nVerticalShift, grid_max, y_range, grid_step, center_line_x,
+                        label_align, rx, local_mox, brTextLabel);
+                    levels.LevelKey = level_key;
                 }
+                levels.Draw();
 
                 // assign back to console so that it knows where we need to be mouse over
                 if (rx == 1)
@@ -9976,32 +9699,22 @@ namespace Thetis
                                     (rx1_preamp_offset - alex_preamp_offset) - rx1_fft_size_offset);
                                 break;
                         }
-                        // get AGC-T level
-                        // get Hang Threshold level
-                        double rx1_thresh = 0.0;
-                        float rx1_agcknee_y_value = 0.0f;
-                        double rx1_hang = 0.0;
-                        float rx1_agc_hang_y = 0.0f;
-
-                        unsafe
-                        {
-                            double size = (double)console.specRX.GetSpecRX(0).FFTSize;//MW0LGE_21k7
-                            WDSP.GetRXAAGCThresh(WDSP.id(0, 0), &rx1_thresh, size/*4096.0*/, sample_rate);
-                            WDSP.GetRXAAGCHangLevel(WDSP.id(0, 0), &rx1_hang);
-                        }
-                        rx1_thresh = Math.Round(rx1_thresh);
-                        int rx1_agc_fixed_gain = console.SetupForm.AGCFixedGain;
+                        // MW0LGE(ai) Avoid taking the audio lock for hidden or unchanged AGC markers.
+                        AgcReadings agc = _agc_readings[0];
+                        agc.Update(rx, sample_rate, filter_low, filter_high, console.RX1AGCMode, show_agc, display_agc_hang_line);
+                        float rx1_agcknee_y_value;
+                        float rx1_agc_hang_y;
                         string rx1_agc = "";
                         switch (console.RX1AGCMode)
                         {
                             case AGCMode.FIXD:
-                                rx1_agcknee_y_value = dBToPixel(-(float)rx1_agc_fixed_gain + rx1_cal_offset, H);
+                                rx1_agcknee_y_value = dBToPixel(-(float)(show_agc ? console.SetupForm.AGCFixedGain : 0) + rx1_cal_offset, H);
                                 // Debug.WriteLine("agcknee_y_D:" + agcknee_y_value);
                                 rx1_agc = m_bAutoAGCRX1 ? "-Fa" : "-F";
                                 break;
                             default:
-                                rx1_agcknee_y_value = dBToPixel((float)rx1_thresh + rx1_cal_offset, H);
-                                rx1_agc_hang_y = dBToPixel((float)rx1_hang + rx1_cal_offset, H);
+                                rx1_agcknee_y_value = dBToPixel((float)agc.Threshold + rx1_cal_offset, H);
+                                rx1_agc_hang_y = dBToPixel((float)agc.Hang + rx1_cal_offset, H);
 
                                 //if (console.RX2Enabled && CurrentDisplayMode == DisplayMode.PANAFALL)
                                 //    rx1_agc_hang_y = rx1_agc_hang_y / 4;
@@ -10038,12 +9751,9 @@ namespace Thetis
                     else// rx == 2
                     {
                         float rx2_cal_offset = 0.0f;
-                        double rx2_thresh = 0.0;
-                        float rx2_agcknee_y_value = 0.0f;
-                        double rx2_hang = 0.0;
-                        float rx2_agc_hang_y = 0.0f;
+                        float rx2_agcknee_y_value;
+                        float rx2_agc_hang_y;
                         string rx2_agc = "";
-                        int rx2_agc_fixed_gain = 0;
 
                         switch (console.RX2AGCMode)
                         {
@@ -10055,25 +9765,18 @@ namespace Thetis
                                       rx2_preamp_offset) - rx2_fft_size_offset;
                                 break;
                         }
-                        unsafe
-                        {
-                            double size = (double)console.specRX.GetSpecRX(1).FFTSize;//MW0LGE_21k7
-                            // get AGC-T level
-                            WDSP.GetRXAAGCThresh(WDSP.id(2, 0), &rx2_thresh, size/*4096.0*/, sample_rate);
-                            rx2_thresh = Math.Round(rx2_thresh);
-                            WDSP.GetRXAAGCHangLevel(WDSP.id(2, 0), &rx2_hang);
-                            rx2_agc_fixed_gain = console.SetupForm.AGCRX2FixedGain;
-                        }
+                        AgcReadings agc = _agc_readings[1]; // MW0LGE(ai)
+                        agc.Update(rx, sample_rate, filter_low, filter_high, console.RX2AGCMode, display_rx2_gain_line, display_rx2_hang_line);
                         switch (console.RX2AGCMode)
                         {
                             case AGCMode.FIXD:
-                                rx2_agcknee_y_value = dBToRX2Pixel(-(float)rx2_agc_fixed_gain + rx2_cal_offset, H);
+                                rx2_agcknee_y_value = dBToRX2Pixel(-(float)(display_rx2_gain_line ? console.SetupForm.AGCRX2FixedGain : 0) + rx2_cal_offset, H);
                                 // Debug.WriteLine("agcknee_y_D:" + agcknee_y_value);
                                 rx2_agc = m_bAutoAGCRX2 ? "-Fa" : "-F";
                                 break;
                             default:
-                                rx2_agcknee_y_value = dBToRX2Pixel((float)rx2_thresh + rx2_cal_offset, H);
-                                rx2_agc_hang_y = dBToRX2Pixel((float)rx2_hang + rx2_cal_offset, H);// + rx2_fft_size_offset);  MW0LGE   NOT IN RX1 WHY?  TODO CHECK
+                                rx2_agcknee_y_value = dBToRX2Pixel((float)agc.Threshold + rx2_cal_offset, H);
+                                rx2_agc_hang_y = dBToRX2Pixel((float)agc.Hang + rx2_cal_offset, H);// + rx2_fft_size_offset);  MW0LGE   NOT IN RX1 WHY?  TODO CHECK
 
                                 rx2_agc_hang_y += nVerticalShift;
 
@@ -10120,11 +9823,311 @@ namespace Thetis
             return center_line_x;
         }
 
+        // MW0LGE(ai) Retain the original pixel rounding and draw order.
+        private static void buildFrequencyGrid(GridLayer grid, int w, int h, int shift, int top, int low_hz, int high_hz,
+            double vfo, long edge_centre, int[] band_edge_list, bool local_mox, bool is_waterfall)
+        {
+            int width = high_hz - low_hz;
+            int step_power = 1;
+            int step_index = 0;
+            int freq_step_size = 50;
+            const int inbetweenies = 5;
+            while (width / freq_step_size > 10)
+            {
+                freq_step_size = _frequency_steps[step_index] * (int)Math.Pow(10.0, step_power);
+                step_index = (step_index + 1) % 4;
+                if (step_index == 0) step_power++;
+            }
+
+            long vfo_round = ((long)(vfo / freq_step_size)) * freq_step_size;
+            long vfo_delta = (long)(vfo - vfo_round);
+
+            int f_steps = (width / freq_step_size) + 1;
+
+            // Draw vertical lines - band edge markers and freq text
+            SharpDX.Direct2D1.Brush pnMajorLine;
+            SharpDX.Direct2D1.Brush pnInbetweenLine;
+            SharpDX.Direct2D1.Brush brTextBrush;
+
+            for (int i = -1; i < f_steps + 1; i++) // MW0LGE was from i=0, fixes inbetweenies not drawn if major is < 0
+            {
+                string label;
+                int offsetL;
+                int offsetR;
+                int fgrid = i * freq_step_size + (low_hz / freq_step_size) * freq_step_size;
+                double actual_fgrid = ((double)(vfo_round + fgrid)) / 1000000;
+                int vgrid = (int)((double)(fgrid - vfo_delta - low_hz) / width * w);
+
+                if (!show_freq_offset)
+                {
+                    //--------------
+                    //MW0LGE
+                    bool bBandEdge = false;
+
+                    for (int ii = 0; ii < band_edge_list.Length; ii++)
+                    {
+                        if (actual_fgrid == (double)band_edge_list[ii] / 1000000)
+                        {
+                            bBandEdge = true;
+                            break;
+                        }
+                    }
+
+                    if (bBandEdge)
+                    {
+                        if (local_mox)
+                        {
+                            pnMajorLine = m_bDX2_tx_band_edge_pen;
+                            pnInbetweenLine = m_bDX2_tx_vgrid_pen_inb;
+                            brTextBrush = m_bDX2_tx_band_edge_pen;
+                        }
+                        else
+                        {
+                            pnMajorLine = m_bDX2_band_edge_pen;
+                            pnInbetweenLine = m_bDX2_grid_pen_inb;
+                            brTextBrush = m_bDX2_band_edge_pen;
+                        }
+                    }
+                    else
+                    {
+                        if (local_mox)
+                        {
+                            pnMajorLine = m_bDX2_tx_vgrid_pen;
+                            pnInbetweenLine = m_bDX2_tx_vgrid_pen_inb;
+                            brTextBrush = m_bDX2_grid_tx_text_brush;
+                        }
+                        else
+                        {
+                            pnMajorLine = m_bDX2_grid_pen;
+                            pnInbetweenLine = m_bDX2_grid_pen_inb;
+                            brTextBrush = m_bDX2_grid_text_brush;
+                        }
+                    }
+                    //--
+
+                    //draw vertical in between lines
+                    if (_grid_control_major && !is_waterfall)
+                    {
+                        grid.Line(pnMajorLine, vgrid, shift + top, vgrid, shift + h);
+
+                        if (_grid_control_minor)
+                        {
+                            int fgrid_2 = ((i + 1) * freq_step_size) + (int)((low_hz / freq_step_size) * freq_step_size);
+                            int x_2 = (int)(((float)(fgrid_2 - vfo_delta - low_hz) / width * w));
+                            float scale = (float)(x_2 - vgrid) / inbetweenies;
+
+                            for (int j = 1; j < inbetweenies; j++)
+                            {
+                                float x3 = (float)vgrid + (j * scale);
+
+                                grid.Line(pnInbetweenLine, x3, shift + top, x3, shift + h);
+                            }
+                        }
+                    }
+
+                    if (_show_frequency_numbers)
+                    {
+                        if (((double)((int)(actual_fgrid * 1000))) == actual_fgrid * 1000)
+                        {
+                            label = actual_fgrid.ToString("f3");
+                            if (actual_fgrid < 10) offsetL = (int)((label.Length + 1) * 4.1) - 14;
+                            else if (actual_fgrid < 100.0) offsetL = (int)((label.Length + 1) * 4.1) - 11;
+                            else offsetL = (int)((label.Length + 1) * 4.1) - 8;
+                        }
+                        else
+                        {
+                            //display freqencies
+                            int jper;
+                            label = actual_fgrid.ToString("f4");
+                            jper = label.IndexOf('.') + 4;
+                            label = label.Insert(jper, " ");
+
+                            if (actual_fgrid < 10) offsetL = (int)((label.Length) * 4.1) - 14;
+                            else if (actual_fgrid < 100.0) offsetL = (int)((label.Length) * 4.1) - 11;
+                            else offsetL = (int)((label.Length) * 4.1) - 8;
+                        }
+
+                        grid.Label(label, brTextBrush, vgrid - offsetL, shift + 4);
+                    }
+                    //--------------
+                }
+                else
+                {
+                    vgrid = Convert.ToInt32((double)-(fgrid - low_hz) / (low_hz - high_hz) * w);	//wa6ahl
+
+                    if (!is_waterfall)
+                    {
+                        SharpDX.Direct2D1.Brush pnPen = local_mox ? m_bDX2_tx_vgrid_pen : m_bDX2_grid_pen;
+
+                        grid.Line(pnPen, vgrid, shift + top, vgrid, shift + h);
+                    }
+
+                    label = fgrid.ToString();
+                    offsetL = (int)((label.Length + 1) * 4.1);
+                    offsetR = (int)(label.Length * 4.1);
+                    if ((vgrid - offsetL >= 0) && (vgrid + offsetR < w) && (fgrid != 0))
+                    {
+                        SharpDX.Direct2D1.Brush brBrush = local_mox ? m_bDX2_grid_tx_text_brush : m_bDX2_grid_text_brush;
+
+                        grid.Label(label, brBrush, vgrid - offsetL, shift + 4);
+                    }
+                }
+            }
+
+            //
+            if (!is_waterfall && _joinBandEdges)
+            {
+                SharpDX.Direct2D1.Brush bandEdgeOverheadBrush = local_mox ? m_bDX2_tx_band_edge_pen : m_bDX2_band_edge_pen;
+
+                for (int ii = 0; ii < band_edge_list.Length; ii += 2)
+                {
+                    int low = band_edge_list[ii];
+                    int high = band_edge_list[ii + 1];
+
+                    int lowPixelX = (int)((float)(low - edge_centre - low_hz) / width * w);
+                    int highPixelX = (int)((float)(high - edge_centre - low_hz) / width * w);
+
+                    //check if low or high in view
+                    bool bLowInPB = (lowPixelX >= 0) && (lowPixelX <= w);
+                    bool bHighInPB = (highPixelX >= 0) && (highPixelX <= w);
+
+                    if (bLowInPB)
+                    {
+                        if (bHighInPB)
+                        {
+                            // draw between low and high
+                            grid.Line(bandEdgeOverheadBrush, lowPixelX, shift + 2, highPixelX, shift + 2);
+                            grid.Line(bandEdgeOverheadBrush, lowPixelX, shift + 2, lowPixelX, shift + 8);
+                            grid.Line(bandEdgeOverheadBrush, highPixelX, shift + 2, highPixelX, shift + 8);
+                        }
+                        else
+                        {
+                            // draw between low and right edge
+                            grid.Line(bandEdgeOverheadBrush, lowPixelX, shift + 2, w, shift + 2);
+                            grid.Line(bandEdgeOverheadBrush, lowPixelX, shift + 2, lowPixelX, shift + 8);
+                        }
+                    }
+                    else if (bHighInPB)
+                    {
+                        // draw between left edge and high
+                        grid.Line(bandEdgeOverheadBrush, 0, shift + 2, highPixelX, shift + 2);
+                        grid.Line(bandEdgeOverheadBrush, highPixelX, shift + 2, highPixelX, shift + 8);
+                    }
+                    else
+                    {
+                        if (lowPixelX < 0 && highPixelX > w)
+                        {
+                            // draw between low_hz and high_hz
+                            grid.Line(bandEdgeOverheadBrush, 0, shift + 2, w, shift + 2);
+                        }
+                    }
+                }
+            }
+            //
+
+            if (!is_waterfall)
+            {
+                // This block of code draws any band edge lines that might not be shown
+                // because of the stepped nature of the code above
+
+                //--------------
+                //MW0LGE
+
+                if (local_mox)
+                {
+                    pnMajorLine = m_bDX2_tx_band_edge_pen;
+                }
+                else
+                {
+                    pnMajorLine = m_bDX2_band_edge_pen;
+                }
+                //--
+
+                for (int i = 0; i < band_edge_list.Length; i++)
+                {
+                    double band_edge_offset = band_edge_list[i] - vfo;
+                    if (band_edge_offset >= low_hz && band_edge_offset <= high_hz)
+                    {
+                        int temp_vline = (int)((double)(band_edge_offset - low_hz) / width * w);//wa6ahl
+
+                        //MW0LGE
+                        grid.Line(pnMajorLine, temp_vline, shift + top, temp_vline, shift + h);
+                    }
+                }
+            }
+        }
+
+        private static void buildLevelGrid(GridLayer grid, int w, int h, int shift, int grid_max, int y_range, int grid_step,
+            int center_line_x, DisplayLabelAlignment label_align, int rx, bool local_mox, SharpDX.Direct2D1.Brush text_brush)
+        {
+            int h_steps = y_range / grid_step;
+            for (int i = 1; i < h_steps; i++)
+            {
+                int xOffset = 0;
+                int num = grid_max - i * grid_step;
+                int y = (int)((double)(grid_max - num) * h / y_range);
+
+                if (_grid_control_minor)
+                {
+                    // MW0LGE
+                    grid.Line(local_mox ? m_bDX2_tx_hgrid_pen : m_bDX2_hgrid_pen, 0, shift + y, w, shift + y);
+                }
+
+                // Draw horizontal line labels
+                if (i != 1) // avoid intersecting vertical and horizontal labels
+                {
+                    num = grid_max - i * grid_step;
+                    string label = num.ToString();
+                    if (label.Length == 3)
+                        xOffset = (int)measureStringDX2D("0", fontDX2d_font9).Width;// use 0 here instead of a - sign
+                    SizeF size = measureStringDX2D(label, fontDX2d_font9);
+
+                    int x = 0;
+                    switch (label_align)
+                    {
+                        case DisplayLabelAlignment.LEFT:
+                            x = xOffset + 3;
+                            break;
+                        case DisplayLabelAlignment.CENTER:
+                            if (rx == 1 && (rx1_dsp_mode == DSPMode.USB || rx1_dsp_mode == DSPMode.DIGU || rx1_dsp_mode == DSPMode.CWU))
+                            {
+                                x = center_line_x - xOffset - (int)size.Width;
+                            }
+                            else if (rx == 2 && (rx2_dsp_mode == DSPMode.USB || rx2_dsp_mode == DSPMode.DIGU || rx2_dsp_mode == DSPMode.CWU))
+                            {
+                                x = center_line_x - xOffset - (int)size.Width;
+                            }
+                            else x = center_line_x + xOffset;
+                            break;
+                        case DisplayLabelAlignment.RIGHT:
+                            x = (int)(w - size.Width - 3);
+                            break;
+                        case DisplayLabelAlignment.AUTO:
+                            x = xOffset + 3;
+                            break;
+                        case DisplayLabelAlignment.OFF:
+                            x = w;
+                            break;
+                    }
+                    y -= 8;
+                    if (y + 9 < h)
+                    {
+                        grid.Label(label, text_brush, x, shift + y);
+                    }
+                }
+            }
+        }
+
         private static void AppendCursorInfoLines(List<string> lines, string text)
         {
             if (string.IsNullOrEmpty(text))
                 return;
 
+            if (text.IndexOf('\n') < 0)
+            {
+                lines.Add(text);
+                return;
+            }
             string[] split = text.Replace("\r\n", "\n").Split('\n');
             for (int i = 0; i < split.Length; i++)
             {
@@ -10178,6 +10181,7 @@ namespace Thetis
             }
         }
 
+        private static readonly List<string> _cursor_lines = new List<string>(4); // MW0LGE(ai)
         private static void DrawCursorInfo(int W)
         {
             if (_spot_highlighted) return; // ignore if highlighting a spot
@@ -10185,7 +10189,8 @@ namespace Thetis
             //MHzCursor Display
             if ((m_bAlwaysShowCursorInfo || Common.ShiftKeyDown) && display_cursor_x != -1)
             {
-                List<string> lines = new List<string>(4);
+                List<string> lines = _cursor_lines;
+                lines.Clear();
                 AppendCursorInfoLines(lines, m_sMHzCursorDisplay);
                 AppendCursorInfoLines(lines, m_sOtherData1CursorDisplay);
                 AppendCursorInfoLines(lines, m_sOtherData2CursorDisplay);

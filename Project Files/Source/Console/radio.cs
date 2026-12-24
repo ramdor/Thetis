@@ -715,6 +715,7 @@ namespace Thetis
 					if(value != rx_agc_mode_dsp || force)
 					{
                         WDSP.SetRXAAGCMode(WDSP.id(thread, subrx), value);
+                        Display.InvalidateAgcReadings(); // MW0LGE(ai)
 						rx_agc_mode_dsp = value;
 					}
 				}
@@ -1005,6 +1006,7 @@ namespace Thetis
 					if(value != rx_agc_max_gain_dsp || force)
 					{
                         WDSP.SetRXAAGCTop(WDSP.id(thread, subrx), value);
+                        Display.InvalidateAgcReadings(); // MW0LGE(ai)
 						rx_agc_max_gain_dsp = value;
 					}
 				}
@@ -1024,6 +1026,7 @@ namespace Thetis
 					if(value != rx_agc_decay_dsp || force)
 					{
                         WDSP.SetRXAAGCDecay(WDSP.id(thread, subrx), value);
+                        Display.InvalidateAgcReadings(); // MW0LGE(ai)
 						rx_agc_decay_dsp = value;
 					}
 				}
@@ -1043,6 +1046,7 @@ namespace Thetis
 					if(value != rx_agc_hang_dsp || force)
 					{
                         WDSP.SetRXAAGCHang(WDSP.id(thread, subrx), value);
+                        Display.InvalidateAgcReadings(); // MW0LGE(ai)
 						rx_agc_hang_dsp = value;
 					}
 				}
@@ -1094,6 +1098,7 @@ namespace Thetis
 					if(value != rx_agc_slope_dsp || force)
 					{
                         WDSP.SetRXAAGCSlope(WDSP.id(thread, subrx), value);
+                        Display.InvalidateAgcReadings(); // MW0LGE(ai)
 						rx_agc_slope_dsp = value;
 					}
 				}
@@ -1113,6 +1118,7 @@ namespace Thetis
 					if(value != rx_agc_hang_threshold_dsp || force)
 					{
                         WDSP.SetRXAAGCHangThreshold(WDSP.id(thread, subrx), value);
+                        Display.InvalidateAgcReadings(); // MW0LGE(ai)
 						rx_agc_hang_threshold_dsp = value;
 					}
 				}
@@ -2223,16 +2229,20 @@ namespace Thetis
             if (update && rx_nr3_run != 0) ApplyNNR();
         }
 
-        // MW0LGE(ai) Report the model selected by the engine, including a fallback.
-        internal string NNRStatus
+        // MW0LGE(ai) WDSP 2.2.0 chooses the position from the loaded model and receive mode.
+        internal string GetNNRStatus(out string position)
         {
-            get
-            {
-                if (rx_nr3_run == 0 || !update) return "NR3 off";
-                int active = WDSP.GetRXANNRModel(WDSP.id(thread, subrx));
-                if (active < 0 || active > 3) return "Model unavailable";
-                return (active >= 2 ? "CW" : "Voice") + ((active & 1) != 0 ? " premium" : " standard");
-            }
+            position = null;
+            if (rx_nr3_run == 0 || !update) return "NR3 off";
+            if (BroadcastRate != 0) return "NR3 bypassed in broadcast FM";
+            int active = WDSP.GetRXANNRModel(WDSP.id(thread, subrx));
+            if (active < 0 || active > 3) return "Model unavailable";
+
+            // Only the supplied CW models use the wider signal path before AGC.
+            bool pre_agc = active >= 2 && (dsp_mode == DSPMode.CWL || dsp_mode == DSPMode.CWU ||
+                dsp_mode == DSPMode.LSB || dsp_mode == DSPMode.USB || dsp_mode == DSPMode.DIGL || dsp_mode == DSPMode.DIGU);
+            position = pre_agc ? "Pre-AGC" : "Post-AGC";
+            return (active >= 2 ? "CW" : "Voice") + ((active & 1) != 0 ? " Premium" : " Standard");
         }
 
         private void ApplyNNR()
@@ -2241,7 +2251,7 @@ namespace Thetis
             int slot = (dsp_mode == DSPMode.CWL || dsp_mode == DSPMode.CWU ? 2 : 0) + (nnrPremium ? 1 : 0);
             int active = WDSP.SetRXANNRModel(channel, slot);
             if (active != slot)
-                Audio.console?.DspWarning($"NNR channel {channel} could not load model {slot}. Active model is {NNRStatus}.", false);
+                Audio.console?.DspWarning($"NNR channel {channel} could not load model {slot}. Active model is {GetNNRStatus(out _)}.", false);
             WDSP.SetRXANNRMaskFloor(channel, nnrFloor);
         }
         #endregion
@@ -4052,21 +4062,28 @@ namespace Thetis
         //notch is included if filter width is enough to be within the BW
         public static List<MNotch> NotchesInBW(double centreBWFreqHz, int lowHz, int highHz)
         {
+            var result = new List<MNotch>();
+            NotchesInBW(centreBWFreqHz, lowHz, highHz, result);
+            return result;
+        }
+
+        // MW0LGE(ai) Allow the renderer to reuse its own list without exposing the database.
+        internal static void NotchesInBW(double centre_hz, int low_hz, int high_hz, List<MNotch> result)
+        {
+            result.Clear();
             lock (_listLock)
             {
-                List<MNotch> l = new List<MNotch>();
-                double min = centreBWFreqHz + lowHz;
-                double max = centreBWFreqHz + highHz;
+                double min = centre_hz + low_hz;
+                double max = centre_hz + high_hz;
 
                 foreach (MNotch n in _lstNotches)
                 {
                     if (((n.FCenter + n.FWidth / 2) >= min) && ((n.FCenter - n.FWidth / 2) <= max))
                     {
-                        l.Add(n);
+                        result.Add(n);
                     }                        
                 }
 
-                return l;
             }
         }
 

@@ -1,5 +1,6 @@
 // MW0LGE(ai) Keep the original VAC tabs and shortcuts. New routing is opt-in.
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -9,6 +10,7 @@ namespace Thetis
     internal sealed class VacPanel : UserControl
     {
         private readonly Setup _setup;
+        private readonly ToolTip _help = new ToolTip { AutoPopDelay = 15000 }; // MW0LGE(ai)
         private readonly DataGridView _grid = grid();
         private readonly ComboBox _tx = combo(215);
         private readonly Button _enable, _remove, _add, _copy, _reset;
@@ -33,22 +35,39 @@ namespace Thetis
             _setup = setup;
             Dock = DockStyle.Fill;
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 35, WrapContents = false };
-            _add = button("Add", () => edit(false, true));
-            _copy = button("Duplicate", () => edit(true, true));
-            _remove = button("Remove", remove);
-            _enable = button("Enable", toggle);
-            _reset = button("Reset to defaults", resetRouting);
-            buttons.Controls.AddRange(new Control[] { _add, button("Edit", () => edit(false, false)),
-                _copy, _remove, _enable, button("Statistics", statistics), _reset });
+            // MW0LGE(ai) Keep the help with the action, including buttons without a field.
+            Button action(string title, Action click, string tip)
+            {
+                var control = button(title, click);
+                _help.SetToolTip(control, tip);
+                return control;
+            }
+            _add = action("Add", () => edit(false, true), "Create a new cable and choose its audio devices and sources.");
+            _copy = action("Duplicate", () => edit(true, true), "Copy this cable into a new, disabled cable. Automatic routes use the current split and monitor settings.");
+            _remove = action("Remove", remove, "Delete this extra cable. Choose another transmit input first if this cable supplies the transmitter.");
+            _enable = action("Enable", toggle, "Turn this cable on or off without losing its settings. A disabled transmit input gives silence.");
+            _reset = action("Reset to defaults", resetRouting, "Restore automatic routing for VAC1 or VAC2 and clear its custom mix. Device and latency settings stay the same.");
+            buttons.Controls.AddRange(new Control[] { _add,
+                action("Edit", () => edit(false, false), "Change the selected cable. You can also double-click its row."),
+                _copy, _remove, _enable,
+                action("Statistics", statistics, "See audio delays and check for gaps or lost audio on this cable."),
+                action("Optimise...", () => _setup.OptimiseVac(selected()), "Choose a clock preset or test the clock and latency separately while receiving."), _reset });
             var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 32, WrapContents = false };
             bottom.Controls.Add(new Label { AutoSize = true, Text = "Transmit input", Margin = new Padding(4, 7, 4, 0) });
             bottom.Controls.Add(_tx);
             bottom.Controls.Add(new Label { AutoSize = true, Text = "TX audio from TCI takes priority.", Margin = new Padding(6, 7, 0, 0) });
+            const string tx_tip = "Choose what feeds the transmitter. Automatic follows the original VAC1 and VAC2 split rules.\nTo use a specific cable, enable its input first. Avoid sending its output back to the same input.";
+            _help.SetToolTip(_tx, tx_tip);
+            _help.SetToolTip(bottom.Controls[0], tx_tip);
+            _help.SetToolTip(bottom.Controls[2], "While a TCI client supplies transmit audio, it takes priority over the input chosen here.");
+            _help.SetToolTip(_hint, "RX and TX show when audio goes out of the cable. Choose the transmit input separately.");
             _grid.ReadOnly = true;
             _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             _grid.MultiSelect = false;
             _grid.Columns.Add("cable", "Cable");
             _grid.Columns.Add("status", "Status");
+            _grid.Columns[0].ToolTipText = "Select a cable or double-click to edit it.";
+            _grid.Columns[1].ToolTipText = "Running means the device is open. Standby means the radio is off. If disconnected, check the device and re-enable the cable.";
             _grid.Columns[0].Width = 128;
             _grid.Columns[1].Width = 83;
             string[] titles = { "RX1", "Sub", "RX2", "MON", "Mic", "TX in", "Spkr", "CW", "IQ" };
@@ -58,7 +77,7 @@ namespace Thetis
                 var col = _grid.Columns[index];
                 col.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
                 col.MinimumWidth = 42;
-                col.ToolTipText = i == 8 ? "Complex receiver samples only" : VacRouter.Sources[i] + "\n" + SourceTips[i];
+                col.ToolTipText = i == 8 ? "Raw receiver samples for another SDR program. IQ uses both channels and replaces the audio mix." : VacRouter.Sources[i] + "\n" + SourceTips[i];
             }
             foreach (DataGridViewColumn col in _grid.Columns) col.SortMode = DataGridViewColumnSortMode.NotSortable;
             Controls.Add(_grid);
@@ -85,6 +104,7 @@ namespace Thetis
             if (disposing)
             {
                 VacRouter.Changed -= reload;
+                _help.Dispose();
                 _timer.Dispose();
             }
             base.Dispose(disposing);
@@ -139,9 +159,17 @@ namespace Thetis
                 if (cable.Direction != VacDirection.Output) _tx.Items.Add(new Choice { Id = i, Text = name });
                 var row = _grid.Rows[_grid.Rows.Add(name, VacRouter.Status(i))];
                 row.Tag = i;
-                row.Cells[0].ToolTipText = i < 2 ? "Device settings are on the VAC" + (i + 1) + " tab." : cable.Host + "  " + cable.Output;
+                // MW0LGE(ai) Include automatic and unused cells, as well as custom routes.
+                foreach (DataGridViewCell cell in row.Cells) cell.ToolTipText = cell.OwningColumn.ToolTipText;
+                row.Cells[0].ToolTipText = i < 2 ? "Device settings are on the VAC" + (i + 1) + " tab." :
+                    cable.Host + (cable.Direction == VacDirection.Output ? "" : "\nFrom " + cable.Input) +
+                    (cable.Direction == VacDirection.Input ? "" : "\nTo " + cable.Output);
                 bool iq = i == 0 ? Audio.VACOutputIQ : i == 1 ? Audio.VAC2OutputIQ : cable.Format != VacFormat.Audio;
-                if (cable.Direction == VacDirection.Input) row.Cells[2].Value = "Input";
+                if (cable.Direction == VacDirection.Input)
+                {
+                    row.Cells[2].Value = "Input";
+                    row.Cells[2].ToolTipText = "This cable only brings audio into Thetis. Choose it under Transmit input to use it.";
+                }
                 else if (iq) row.Cells[10].Value = i == 1 || cable.Format == VacFormat.RX2_IQ ? "RX2" : "RX1";
                 else if (!cable.Matrix)
                 {
@@ -254,54 +282,256 @@ namespace Thetis
         {
             int id = selected();
             using (var form = new Form { Text = "VAC" + (id + 1) + " statistics", StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(660, 328), MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false })
+                ClientSize = new Size(1060, 420), MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false })
+            using (var value_font = new Font(form.Font, FontStyle.Bold))
+            using (var help = new ToolTip { AutoPopDelay = 15000 })
             using (var timer = new Timer { Interval = 500 })
             {
                 var table = grid();
                 table.ReadOnly = true;
                 // MW0LGE(ai) Only output sources have a queue before the WDSP clock matcher.
-                foreach (string title in new[] { "Source", "Underflows", "Overflows", "Queue drops", "Ratio", "Fill", "Capacity" })
+                foreach (string title in new[] { "Source", "Underflows", "Overflows", "Queue drops", "Ratio", "Fill", "Capacity",
+                    "Ring ms", "Queue ms", "Peak ms", "Buffered ms", "Total ms" })
                     table.Columns.Add(title, title);
-                table.Columns["Overflows"].ToolTipText = "On audio sources this counts WDSP buffer overflows only.";
-                table.Columns["Queue drops"].ToolTipText = "Audio blocks lost before WDSP because the output queue was full. Paired sources share this count.";
-                table.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+                // MW0LGE(ai) Explain the units and what to look for on the live readings.
+                table.Columns["Source"].ToolTipText = "Where the reading comes from. A + joins two sources that share one set of readings.";
+                table.Columns["Underflows"].ToolTipText = "How often there was too little audio ready in time. Hover over a number to see where it happened.";
+                table.Columns["Overflows"].ToolTipText = "How often audio could not be accepted in time. Hover over a number to see where it happened.";
+                table.Columns["Queue drops"].ToolTipText = "Blocks of audio lost because the queue was full or skipped to catch up with playback.\nThese are counted separately from overflows.";
+                table.Columns["Ratio"].ToolTipText = "Estimated speed adjustment to keep the two audio clocks in step.\nSmall changes around 1.0000000 are normal. A forced setting can differ from this estimate.";
+                table.Columns["Fill"].ToolTipText = "How many audio frames are in the ring buffer now. Each frame holds one sample per channel.\nThe automatic adjustment aims for about half full.";
+                table.Columns["Capacity"].ToolTipText = "How many audio frames the ring buffer can hold when full. Compare this with Fill.";
+                table.Columns["Ring ms"].ToolTipText = "How many milliseconds of audio are in the ring buffer now. This is Fill shown as time.";
+                table.Columns["Queue ms"].ToolTipText = "Milliseconds of audio waiting to enter the ring buffer.\nA dash can appear briefly while audio is moving.";
+                table.Columns["Peak ms"].ToolTipText = "The most audio that has waited in the queue at once, in milliseconds, since the stream opened or you reset the counters.";
+                table.Columns["Buffered ms"].ToolTipText = "Estimated time in the ring buffer and queue together, in milliseconds.\nThis excludes the driver, radio and filters. A dash means the estimate is unavailable.";
+                table.Columns["Total ms"].ToolTipText = "Estimated delay through this VAC in one direction. Adds the driver delay to Buffered ms.\nExcludes the radio, filters and other programs. A dash means a reading is unavailable.";
+                // MW0LGE(ai) Keep unavailable readings distinct from a measured zero.
+                table.CellFormatting += (s, e) =>
+                {
+                    if (e.Value as string != "-") return;
+                    e.CellStyle.BackColor = SystemColors.Control;
+                    e.CellStyle.ForeColor = SystemColors.GrayText;
+                };
+                // MW0LGE(ai) Keep the source visible and scroll instead of squeezing the readings.
+                table.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
+                int number_width = TextRenderer.MeasureText("0000000000", table.Font).Width + 6;
+                foreach (DataGridViewColumn column in table.Columns)
+                {
+                    column.SortMode = DataGridViewColumnSortMode.NotSortable;
+                    int heading_width = TextRenderer.MeasureText(column.HeaderText, table.Font).Width + 16;
+                    column.MinimumWidth = Math.Max(heading_width, number_width);
+                    if (column.Index != 0) column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+                }
                 table.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+                table.Columns[0].Frozen = true;
+                table.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
                 table.Columns[0].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
                 table.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+                // MW0LGE(ai) Fixed headings and separate values avoid repainting the whole banner.
+                const int fields = 5;
+                string[] titles = { "Driver input", "Driver output", "Callback CPU", "Max gap", "Late",
+                    "Driver underflows", "Driver overflows", "Routing read misses", "Routing write misses", "Stream" };
+                string[] tips = { "Delay reported by the driver for audio coming into Thetis, in milliseconds.\nA dash means this direction is unused or the reading is unavailable.",
+                    "Delay reported by the driver for audio leaving Thetis, in milliseconds.\nA dash means this direction is unused or the reading is unavailable.",
+                    "Percentage of the time available for each audio block that is spent processing it.\nAt 100% there is no time to spare. This is for this VAC only.",
+                    "Longest time between the starts of two audio calls, in milliseconds, since opening or reset.\nSome drivers send blocks in batches, so a long gap alone can be normal.",
+                    "How often processing a block took longer than the audio in it lasts.\nIf this keeps rising, you may hear clicks or gaps.",
+                    "How often the driver reported too little audio on input or output. Zero means none reported.",
+                    "How often the driver reported excess audio on input or output. Zero means none reported.",
+                    "How often Thetis could not read routed audio in time. A dash means this cable has no routing counters.",
+                    "How often Thetis could not write routed audio in time. A dash means this cable has no routing counters.",
+                    "Running means the driver is responding. Stopped means it stopped responding. Closed means no device is open." };
+                var header = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = fields, RowCount = 5,
+                    Height = form.Font.Height * 5 + 32, Padding = new Padding(0, 4, 0, 4) };
+                var values = new Label[titles.Length];
+                int field_width = TextRenderer.MeasureText("9999.99 ms", value_font).Width + 10;
+                int title_width = field_width;
+                for (int i = 0; i < titles.Length; ++i)
+                {
+                    if (i < fields) header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / fields));
+                    title_width = Math.Max(title_width, TextRenderer.MeasureText(titles[i], form.Font).Width + 10);
+                    var title = new Label { Dock = DockStyle.Fill, Text = titles[i], TextAlign = ContentAlignment.MiddleCenter };
+                    values[i] = new Label { Dock = DockStyle.Fill, Font = value_font, TextAlign = ContentAlignment.MiddleCenter };
+                    header.Controls.Add(title, i % fields, 2 * (i / fields));
+                    header.Controls.Add(values[i], i % fields, 2 * (i / fields) + 1);
+                    help.SetToolTip(title, tips[i]);
+                    help.SetToolTip(values[i], tips[i]);
+                }
+                for (int i = 0; i < header.RowCount; ++i) header.RowStyles.Add(new RowStyle(SizeType.Percent, 1));
+                var note = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter };
+                header.Controls.Add(note, 0, 4);
+                header.SetColumnSpan(note, fields);
+                // MW0LGE(ai) Let the longer counter headings wrap at the original narrow window sizes.
+                int normal_height = header.Height;
+                header.Resize += (s, e) =>
+                {
+                    bool wrap = header.ClientSize.Width < title_width * fields;
+                    if (wrap == (header.RowStyles[2].Height > 1)) return;
+                    header.RowStyles[2].Height = wrap ? 2 : 1;
+                    header.Height = normal_height + (wrap ? form.Font.Height + 5 : 0);
+                };
+                form.MinimumSize = new Size(field_width * fields + form.Width - form.ClientSize.Width, normal_height + 180);
+
+                // MW0LGE(ai) Keep the original counters usable with earlier ChannelMaster 1.05 builds.
+                bool timing = VacRouter.HasVacTiming();
+                if (!timing)
+                    for (int i = table.Columns["Ring ms"].Index; i < table.Columns.Count; ++i) table.Columns[i].Visible = false;
+                // MW0LGE(ai) Advise from the readings already fetched for this window, with no extra polling.
+                var advice = new Label { Dock = DockStyle.Bottom, Height = form.Font.Height * 3 + 8,
+                    Padding = new Padding(6, 2, 6, 2), TextAlign = ContentAlignment.MiddleLeft };
+                help.SetToolTip(advice, "Advice follows changes in the counters. Choose Optimise on VAC routing to test this cable.");
+                form.MinimumSize = new Size(form.MinimumSize.Width, form.MinimumSize.Height + advice.Height);
+                VacReading previous = null;
+                int hold = 0;
+                var ms = new double[3];
+                var rows = new List<object[]>();
+                string time(double value) => value >= 0 && !double.IsInfinity(value) ? value.ToString("F2") : "-";
                 Action<bool> update = reset =>
                 {
-                    table.Rows.Clear();
-                    // MW0LGE(ai) PortAudio reports device glitches independently of clock matching.
+                    int clear = reset ? 1 : 0;
+                    rows.Clear();
+                    var reading = new VacReading();
+                    bool running, stopped;
+                    double input_ms = -1, output_ms = -1, load = 0, gap_ms = 0;
+                    int active, missed, dropped, late = 0;
+                    int? missed_reads = null, missed_writes = null;
                     lock (VacRouter.Sync)
                     {
-                        int active = VacRouter.VacDriverStats(id, out int missed, out int dropped, reset ? 1 : 0);
-                        if (active >= 0) table.Rows.Add(active == 1 ? "Driver" : "Stopped", missed, dropped);
+                        active = VacRouter.VacDriverStats(id, out missed, out dropped, clear);
+                        stopped = active == 0;
+                        reading.Driver = missed + dropped;
+                        running = timing
+                            ? VacRouter.VacStreamTiming(id, out input_ms, out output_ms, out load, out gap_ms, out late, clear) != 0
+                            : active >= 0;
+                        // -3 is the original VAC1/2 output, -2 routing misses and -1 the cable input.
+                        for (int j = timing ? -3 : -2; running && j < VacRouter.Sources.Length; ++j)
+                        {
+                            int under, over, ring, fill, drops, partner;
+                            double ratio;
+                            int found = timing
+                                ? VacRouter.VacRouteTiming(id, j, out under, out over, out ratio, out ring, out fill, out drops, out partner, clear, ms)
+                                : VacRouter.VacRouteStatsGroup(id, j, out under, out over, out ratio, out ring, out fill, out drops, out partner, clear);
+                            if (found == 0) continue;
+                            reading.Add(j, under, over, drops, ratio, ring, fill, ms[0]);
+                            if (j == -2)
+                            {
+                                missed_reads = under;
+                                missed_writes = over;
+                                continue;
+                            }
+                            string source = j == -3 ? "Output" : j == -1 ? "Input" : VacRouter.Sources[j];
+                            if (partner >= 0) source += Environment.NewLine + "+ " + VacRouter.Sources[partner];
+                            // MW0LGE(ai) Count the current queue once. Omit incomplete readings and round only for display.
+                            double buffered = !timing || ms[0] < 0 || (j >= 0 && ms[1] < 0) ? -1 : ms[0] + Math.Max(0, ms[1]);
+                            double driver = j == -1 ? input_ms : output_ms;
+                            string total = !stopped && buffered >= 0 && driver >= 0 ? time(buffered + driver) : "-";
+                            rows.Add(new object[] { source, under, over, j < 0 ? "-" : (object)drops, ratio.ToString("F7"), fill, ring,
+                                time(ms[0]), time(ms[1]), time(ms[2]), time(buffered), total });
+                        }
                     }
-                    // MW0LGE(ai) Show missed routing reads and writes separately from device faults.
-                    if (VacRouter.VacRouteStatsGroup(id, -2, out int reads, out int writes, out _, out _, out _, out _, out _, reset ? 1 : 0) != 0)
-                        table.Rows.Add("Routing", reads, writes);
-                    for (int j = -1; j < VacRouter.Sources.Length; ++j)
+
+                    reading.Late = late;
+                    reading.Load = load;
+                    if (!running || stopped)
                     {
-                        // MW0LGE(ai) ChannelMaster skips the second read or reset when both sources share a queue.
-                        if (VacRouter.VacRouteStatsGroup(id, j, out int under, out int over, out double ratio,
-                            out int ring, out int fill, out int drops, out int partner, reset ? 1 : 0) == 0) continue;
-                        string source = j < 0 ? "Input" : VacRouter.Sources[j];
-                        if (partner >= 0) source += Environment.NewLine + "+ " + VacRouter.Sources[partner];
-                        table.Rows.Add(source, under, over, j < 0 ? (int?)null : drops, ratio.ToString("F7"), fill, ring);
+                        advice.Text = stopped ? "The driver has stopped responding. Check the device and re-enable the cable."
+                            : "Enable this VAC and start the radio to see live recommendations.";
+                        previous = null;
+                    }
+                    else
+                    {
+                        if (reset) previous = null;
+                        if (previous == null || previous.Mask != reading.Mask || hold <= 0 ||
+                            reading.Driver > previous.Driver || reading.Routing > previous.Routing || reading.Late > previous.Late ||
+                            reading.Drops > previous.Drops || reading.Under > previous.Under || reading.Over > previous.Over)
+                        {
+                            advice.Text = reading.Advice(previous);
+                            hold = previous == null ? 0 : 12;
+                        }
+                        else --hold;
+                        previous = reading;
+                    }
+
+                    // MW0LGE(ai) Refresh in place outside the audio control lock. Keep selection and scroll position.
+                    // MW0LGE(ai) Cable-wide counters belong above the individual buffers, even with older drivers.
+                    string[] readings = { input_ms < 0 ? "-" : $"{input_ms:F2} ms", output_ms < 0 ? "-" : $"{output_ms:F2} ms",
+                        $"{load:F1}%", $"{gap_ms:F2} ms", late.ToString(),
+                        active < 0 ? "-" : missed.ToString(), active < 0 ? "-" : dropped.ToString(),
+                        missed_reads?.ToString() ?? "-", missed_writes?.ToString() ?? "-",
+                        stopped ? "Stopped" : running ? "Running" : "Closed" };
+                    for (int i = 0; i < values.Length; ++i)
+                    {
+                        string text = i < fields && (!running || !timing || stopped) ? "-" : readings[i];
+                        if (values[i].Text == text) continue;
+                        values[i].Text = text;
+                        values[i].ForeColor = text == "-" ? SystemColors.GrayText : SystemColors.ControlText;
+                    }
+                    string status = stopped ? "The driver stopped responding. Last available counters shown."
+                        : !running ? "No open audio stream." : timing
+                        ? "Total ms includes driver, ring and queue. A + marks shared counters."
+                        : "Timings unavailable. See the VAC1 and VAC2 tabs for standard counters.";
+                    if (note.Text != status)
+                    {
+                        note.Text = status;
+                        help.SetToolTip(note, stopped ? "Check the device connection and re-enable this VAC." : !running ? "Readings appear when this VAC has an open audio stream. Check that the cable is enabled and the radio is on."
+                            : timing ? "Hover over any reading for help. A + means both sources use the same buffer, so count that row only once."
+                            : "This version of ChannelMaster does not report timings. A dash means the reading is unavailable.");
+                    }
+                    while (table.Rows.Count > rows.Count) table.Rows.RemoveAt(table.Rows.Count - 1);
+                    for (int i = 0; i < rows.Count; ++i)
+                    {
+                        // MW0LGE(ai) Only set cell help when the row is new or changes source.
+                        bool new_source = i == table.Rows.Count || !Equals(table.Rows[i].Cells[0].Value, rows[i][0]);
+                        if (i == table.Rows.Count) table.Rows.Add(rows[i]);
+                        else
+                        {
+                            var cells = table.Rows[i].Cells;
+                            for (int j = 0; j < cells.Count; ++j)
+                            {
+                                object value = j < rows[i].Length ? rows[i][j] : null;
+                                if (!Equals(cells[j].Value, value)) cells[j].Value = value;
+                            }
+                        }
+                        if (new_source) setStatisticsTips(table.Rows[i]);
                     }
                 };
-                var label = new Label { Text = "Sources shown together share counters. VAC1 and VAC2 also have diagnostics on their own tabs.",
-                    Dock = DockStyle.Top, Height = 25 };
                 var reset_button = button("Reset counters", () => update(true));
+                help.SetToolTip(reset_button, "Start counting errors and measuring peaks again.\nAudio keeps flowing. Your settings and the audio already buffered stay as they are.");
                 reset_button.Dock = DockStyle.Bottom;
                 form.Controls.Add(table);
-                form.Controls.Add(label);
+                form.Controls.Add(header);
+                form.Controls.Add(advice);
                 form.Controls.Add(reset_button);
+                Common.DoubleBufferAll(form, true);
                 timer.Tick += (s, e) => update(false);
                 update(false);
                 timer.Start();
                 form.ShowDialog(this);
             }
+        }
+
+        // MW0LGE(ai) Only individual buffers appear in the grid.
+        private static void setStatisticsTips(DataGridViewRow row)
+        {
+            var cells = row.Cells;
+            string source = (string)cells["Source"].Value;
+            foreach (DataGridViewCell cell in cells) cell.ToolTipText = cell.OwningColumn.ToolTipText;
+            cells["Underflows"].ToolTipText = "Times the ring buffer had too little audio for the next block. This can cause a gap.";
+            cells["Overflows"].ToolTipText = "Times the ring buffer filled up and lost audio. Queue drops are counted separately.";
+            if (source == "Input" || source == "Output")
+            {
+                cells["Source"].ToolTipText = source == "Input" ? "Audio coming from the VAC device into Thetis for transmission."
+                    : "Audio or IQ data going from Thetis to the VAC device using standard VAC1 or VAC2 settings.";
+                cells["Queue drops"].ToolTipText = cells["Queue ms"].ToolTipText = cells["Peak ms"].ToolTipText =
+                    "This path uses the ring buffer only. It has no separate queue.";
+                cells["Buffered ms"].ToolTipText = "This path has no queue, so the buffered time is the ring time alone, in milliseconds.";
+                cells["Total ms"].ToolTipText = source == "Input" ? "Input driver delay plus the time in the input ring buffer."
+                    : "Output driver delay plus the time in the output ring buffer.";
+            }
+            else
+                cells["Source"].ToolTipText = source.Contains("+") ? "These sources go to the VAC device together. They share one buffer and one set of counters."
+                    : "This source goes from Thetis to the VAC device. The readings show how smoothly it is flowing.";
         }
     }
 
@@ -309,6 +539,7 @@ namespace Thetis
     internal sealed class VacEditor : Form
     {
         private readonly VacCable _cable;
+        private readonly ToolTip _help = new ToolTip { AutoPopDelay = 15000 }; // MW0LGE(ai)
         private readonly int _id;
         private readonly bool _selected_tx;
         private readonly TextBox _name = new TextBox { MaxLength = 48, Width = 200 };
@@ -345,6 +576,15 @@ namespace Thetis
             var ok = VacPanel.button("OK", save);
             footer.Controls.Add(cancel);
             footer.Controls.Add(ok);
+            // MW0LGE(ai) Explain the controls without changing the cable being edited.
+            const string name_tip = "Give this cable a name you recognise. Its VAC number stays the same.";
+            _help.SetToolTip(top.Controls[0], name_tip);
+            _help.SetToolTip(_name, name_tip);
+            _help.SetToolTip(_matrix, "Use the mix on Sources. Untick to follow the original VAC settings again. IQ output overrides the mix.");
+            _help.SetToolTip(_enabled, "Start this cable when the radio is on. Untick to keep its settings without using the device.");
+            _help.SetToolTip(ok, "Save these changes. Changing a device or buffer can briefly interrupt audio.");
+            _help.SetToolTip(cancel, "Close without changing this cable.");
+            _tabs.ShowToolTips = true;
             CancelButton = cancel;
             Controls.Add(_tabs);
             Controls.Add(top);
@@ -352,15 +592,22 @@ namespace Thetis
 
             if (id >= 2)
             {
-                var devices = new TabPage("Devices");
+                var devices = new TabPage("Devices") { ToolTipText = "Choose where this cable gets audio and where it sends it." };
                 _tabs.TabPages.Add(devices);
-                add(devices, "Direction", _direction, 14);
-                add(devices, "Driver", _host, 49);
-                add(devices, "From device (TX)", _input, 84);
-                add(devices, "To device", _output, 119);
-                add(devices, "Output format", _format, 154);
-                add(devices, "Sample rate (Hz)", _rate, 189);
-                add(devices, "Buffer (frames)", _block, 224);
+                add(devices, "Direction", _direction, 14,
+                    "Output sends audio from Thetis. Input brings audio into Thetis. Duplex does both.");
+                add(devices, "Driver", _host, 49,
+                    "Choose the Windows audio system to use. This determines which devices appear below.");
+                add(devices, "From device (TX)", _input, 84,
+                    "Audio enters Thetis from this device. Choose this cable under Transmit input to use it for TX.");
+                add(devices, "To device", _output, 119,
+                    "Thetis sends the mix or IQ samples to this device. Choose the matching recording input in the other program.");
+                add(devices, "Output format", _format, 154,
+                    "Audio uses the mix on Sources. IQ sends raw samples from one receiver instead, using both channels.");
+                add(devices, "Sample rate (Hz)", _rate, 189,
+                    "Number of samples per second. Choose a rate supported by the device and the program at the other end.");
+                add(devices, "Buffer (frames)", _block, 224,
+                    "How much audio the driver handles at a time. Smaller blocks can reduce delay. Try a larger block if you hear clicks.");
                 devices.Controls.Add(new Label { Left = 16, Top = 265, Width = 545, Height = 60,
                     Text = "Output sends audio to a device. Input supplies the transmitter when selected. Duplex does both. IQ uses both channels and cannot be mixed with audio." });
                 _direction.DataSource = Enum.GetValues(typeof(VacDirection));
@@ -371,14 +618,13 @@ namespace Thetis
                 _block.Items.AddRange(VacRouter.Blocks.Cast<object>().ToArray());
                 _rate.SelectedItem = cable.Rate;
                 _block.SelectedItem = cable.Block;
-                _host.Items.AddRange(Audio.GetPAHosts().ToArray());
-                choose(_host, cable.Host);
+                choose(_host, Audio.GetPAHosts().Cast<string>().ToList(), cable.Host, false);
                 devicesForHost();
                 _host.SelectionChangeCommitted += (s, e) => devicesForHost();
                 _direction.SelectedIndexChanged += (s, e) => updateMode();
                 _format.SelectedIndexChanged += (s, e) => updateMode();
             }
-            var routing = new TabPage("Sources");
+            var routing = new TabPage("Sources") { ToolTipText = "Choose what you want to hear during receive and transmit." };
             _tabs.TabPages.Add(routing);
             _paths.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Source", ReadOnly = true,
                 AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells, ToolTipText = "Audio to send out of this cable. Hover over a source for details." });
@@ -405,7 +651,9 @@ namespace Thetis
                 var path = cable.Paths[j];
                 int row = _paths.Rows.Add(VacRouter.Sources[j], path.When, path.Gain.ToString(), path.Pan.ToString(), path.Channels);
                 var cells = _paths.Rows[row].Cells;
-                cells[0].ToolTipText = cells[5].ToolTipText = VacPanel.SourceTips[j];
+                foreach (DataGridViewCell cell in cells) cell.ToolTipText = cell.OwningColumn.ToolTipText;
+                cells[0].ToolTipText = VacPanel.SourceTips[j];
+                cells[5].ToolTipText += "\n" + VacPanel.SourceTips[j];
             }
             // MW0LGE(ai) Keep a saved RX or Both selection valid, including copies of automatic VAC1.
             var monitor = (DataGridViewComboBoxCell)_paths.Rows[3].Cells[1];
@@ -415,7 +663,8 @@ namespace Thetis
             monitor.ToolTipText = "Use TX for processed audio. Older RX and Both routes can also carry the software CW sidetone during receive.";
 
             // MW0LGE(ai) Preview the grid as edited. Neither tab writes to the running mixer.
-            var flow = new TabPage("Signal flow");
+            var flow = new TabPage("Signal flow") { ToolTipText = "Preview the routes before you save them." };
+            _help.SetToolTip(_flow, "Follow the arrows from each source to the cable. Receive is on the left and transmit on the right.\nNOW shows the current radio state. The diagram previews your settings, even if the cable is disabled.");
             _tabs.TabPages.Add(flow);
             flow.Controls.Add(_flow);
             _flow.Paint += drawFlow;
@@ -438,17 +687,27 @@ namespace Thetis
             flow.VisibleChanged += (s, e) => refresh(true);
             _name.TextChanged += (s, e) => _flow.Invalidate();
             _enabled.CheckedChanged += (s, e) => _flow.Invalidate();
-            Disposed += (s, e) => timer.Dispose();
+            Disposed += (s, e) => { timer.Dispose(); _help.Dispose(); };
             routing.Controls.Add(_paths);
             routing.Controls.Add(new Label { Dock = DockStyle.Bottom, Height = 76,
                 Text = (id < 2 ? "Use the original VAC tab for devices, latency, levels and IQ. IQ overrides this matrix.\r\n" : "") +
                     "RX means receiving and TX means transmitting. Availability shows what your radio settings allow when powered on. Hover over a source or heading for help.\r\nMic and TX Input can carry live speech during receive. Avoid routing back into the TX input." });
             if (id >= 2)
             {
-                var advanced = new TabPage("Levels, latency and clocks");
+                var advanced = new TabPage("Levels, latency and clocks") {
+                    ToolTipText = "Adjust the level, delay and clock matching. Select a setting to read its description below." };
                 _tabs.TabPages.Add(advanced);
                 _advanced.SelectedObject = cable;
                 advanced.Controls.Add(_advanced);
+                // MW0LGE(ai) Show the property description on hover as well as on selection.
+                foreach (Control view in _advanced.Controls)
+                    view.MouseMove += (s, e) =>
+                    {
+                        if (e.Button != MouseButtons.None) return;
+                        var point = view.PointToScreen(e.Location);
+                        string tip = view.AccessibilityObject.HitTest(point.X, point.Y)?.Description ?? "";
+                        if (_help.GetToolTip(view) != tip) _help.SetToolTip(view, tip);
+                    };
             }
             _matrix.CheckedChanged += (s, e) => { updateMode(); _flow.Invalidate(); };
             Shown += (s, e) => updateMode();
@@ -683,23 +942,29 @@ namespace Thetis
             _paths.Enabled = _output.Enabled && _format.SelectedItem is VacFormat format && format == VacFormat.Audio;
         }
 
-        private static void add(Control page, string title, Control control, int y)
+        private void add(Control page, string title, Control control, int y, string tip)
         {
-            page.Controls.Add(new Label { Text = title, Left = 16, Top = y + 4, Width = 130 });
+            var label = new Label { Text = title, Left = 16, Top = y + 4, Width = 130 };
+            _help.SetToolTip(label, tip);
+            _help.SetToolTip(control, tip);
+            page.Controls.Add(label);
             control.Location = new Point(155, y);
             page.Controls.Add(control);
         }
 
-        private static void choose(ComboBox box, string current)
+        // MW0LGE(ai) Keep the saved name even when disconnected. Only sort devices, never drivers.
+        private static void choose(ComboBox box, List<string> names, string current, bool sort = true)
         {
-            if (current.Length > 0 && !box.Items.Contains(current)) box.Items.Add(current);
+            if (current.Length > 0 && !names.Contains(current)) names.Add(current);
+            box.Items.Clear();
+            box.Items.AddRange(sort ? names.OrderBy(name => name, PADeviceInfo.NameOrder).ToArray() : names.ToArray());
             box.SelectedItem = current;
         }
 
         private void devicesForHost()
         {
-            _input.Items.Clear();
-            _output.Items.Clear();
+            var inputs = new List<string>();
+            var outputs = new List<string>();
             int index = Audio.GetPAHosts().IndexOf(_host.Text);
             if (index >= 0)
             {
@@ -709,13 +974,13 @@ namespace Thetis
                     int dev = PA19.PA_HostApiDeviceIndexToDeviceIndex(index, i);
                     if (dev < 0) continue;
                     var info = PA19.PA_GetDeviceInfo(dev);
-                    if (info.maxInputChannels > 0) _input.Items.Add(info.name);
-                    if (info.maxOutputChannels >= 2) _output.Items.Add(info.name);
+                    if (info.maxInputChannels > 0) inputs.Add(info.name);
+                    if (info.maxOutputChannels >= 2) outputs.Add(info.name);
                 }
             }
-            if (_host.Text != _cable.Host) return;
-            choose(_input, _cable.Input);
-            choose(_output, _cable.Output);
+            bool same_host = _host.Text == _cable.Host;
+            choose(_input, inputs, same_host ? _cable.Input : "");
+            choose(_output, outputs, same_host ? _cable.Output : "");
         }
 
         private void save()

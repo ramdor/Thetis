@@ -2432,9 +2432,13 @@ namespace Thetis
             get { return _tci_ptt; }
             set
             {
-                bool old_state = _tci_ptt;
-
-                _tci_ptt = value && !_disable_ptt; // only use when we allow ptt control
+                bool old_state;
+                lock (VacOptimiser.TxSync) // MW0LGE(ai) Do not queue a transmit request during a receive-only test.
+                {
+                    if (value && VacOptimiser.Active) return;
+                    old_state = _tci_ptt;
+                    _tci_ptt = value && !_disable_ptt;
+                }
                 if (old_state != _tci_ptt) AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
                                                    // Prevents the issue when ptt control is off,
                                                    // a tcippt request comes in and then sits there
@@ -15370,7 +15374,9 @@ namespace Thetis
         }
 
         // MW0LGE(ai) Use the same restrictions for remote status and VOX requests.
-        internal bool TCIReceiveOnly => RXOnly || TXInhibit || DisablePTT || BroadcastTxBlocked;
+        // MW0LGE(ai) Do not change RX Only, hardware inhibit, or users' PTT preferences during calibration.
+        internal bool CanOptimiseVac => !_cat_ptt && !_tci_ptt && !_mox && !MOX && !Audio.MOX && !_tuning && !TUN && !chk2TONE.Checked && !QSKEnabled;
+        internal bool TCIReceiveOnly => RXOnly || TXInhibit || DisablePTT || BroadcastTxBlocked || VacOptimiser.Active; // MW0LGE(ai)
 
         private bool saved_rx_only = false;
         private bool _rx_only = false;
@@ -18719,8 +18725,11 @@ namespace Thetis
             get { return _cat_ptt; }
             set
             {
-                if (_cat_ptt == value) return;
-                _cat_ptt = value;
+                lock (VacOptimiser.TxSync) // MW0LGE(ai) Releases must still get through.
+                {
+                    if (_cat_ptt == value || (value && VacOptimiser.Active)) return;
+                    _cat_ptt = value;
+                }
                 AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
             }
         }
@@ -24370,12 +24379,11 @@ namespace Thetis
         unsafe private void RunDisplay()
         {            
             m_bDisplayLoopRunning = true;
+            Display.FramePacer pacer = null; // MW0LGE(ai)
 
             try
             {
-                HiPerfTimer objStopWatch = new HiPerfTimer();
-                double fFractionOfMs = 0;
-                double fThreadSleepOverRun = 0;
+                pacer = new Display.FramePacer();
                 bool bOldLocalMox = Display.MOX;
 
                 double pixel_ref = 0.0;
@@ -24444,7 +24452,9 @@ namespace Thetis
                     }
                     #endregion
 
-                    objStopWatch.Reset();
+                    long frame_start = Stopwatch.GetTimestamp(); // MW0LGE(ai)
+                    Display.FrameProfile profile = Display.Profile;
+                    profile?.Begin(frame_start);
 
                     if (m_bResizeDX2Display)
                     {
@@ -24505,6 +24515,7 @@ namespace Thetis
                                 bWaterfallDataReady = false;
                                 bN1mm = false;
 
+                                long pixels_start = profile == null ? 0 : Stopwatch.GetTimestamp(); // MW0LGE(ai)
                                 switch (Display.CurrentDisplayMode)
                                 {
                                     case DisplayMode.WATERFALL:
@@ -24596,6 +24607,7 @@ namespace Thetis
                                         break;
                                 }
 
+                                profile?.Pixels(pixels_start, 1, bDataReady);
                                 bWaterfallDataReady = SpecHPSDRDLL.PublishWaterfall(1, pixel_ref, bWaterfallDataReady);
                                 Display.DataReady = bDataReady;
                                 if (bN1mm && N1MM.IsStarted)
@@ -24618,6 +24630,7 @@ namespace Thetis
                                 bWaterfallDataReady = false;
                                 bN1mm = false;
 
+                                long pixels_start = profile == null ? 0 : Stopwatch.GetTimestamp(); // MW0LGE(ai)
                                 switch (Display.CurrentDisplayModeBottom)
                                 {
                                     case DisplayMode.SPECTRUM:
@@ -24701,6 +24714,7 @@ namespace Thetis
                                         break;
                                 }
 
+                                profile?.Pixels(pixels_start, 2, bDataReady);
                                 bWaterfallDataReady = SpecHPSDRDLL.PublishWaterfall(2, pixel_ref, bWaterfallDataReady);
                                 Display.DataReadyBottom = bDataReady;
                                 if (bN1mm && N1MM.IsStarted)
@@ -24728,60 +24742,18 @@ namespace Thetis
                     Display.GetPixelsIssueRX2 = bGetPixelIssueBottom;
 
                     //render everything
-                    if (!_pause_DisplayThread) Display.RenderDX2D();
+                    if (!_pause_DisplayThread) Display.RenderDX2D(profile);
 
-                    #region FrameTiming
-                    //MW0LGE consider how long all the above took (reset at start of loop), and remove any inaccuarcy from Thread.Sleep
-                    //fThreadSleepOverRun will have some value if the Thread.Sleep(x) took longer than x. If so we need to
-                    //delay slightly less this time
-                    double dly = _display_delay - objStopWatch.ElapsedMsec - fThreadSleepOverRun;
-                    if (dly < 0)
-                    {
-                        if (dly <= -1) Display.FrameRateIssue = true;
-                        dly = 0;
-                        fFractionOfMs = 0;
-                    }
-                    else
-                        Display.FrameRateIssue = false;
-
-                    if (m_bUseAccurateFrameTiming)
-                    {
-                        // wait for the calculated delay
-                        objStopWatch.Reset();
-                        while (objStopWatch.ElapsedMsec <= dly) ;
-                        fThreadSleepOverRun = objStopWatch.ElapsedMsec - dly;
-                    }
-                    else
-                    {
-                        // accumulate the fractional delay
-                        int nIntegerDelay = (int)dly;
-                        fFractionOfMs += dly - nIntegerDelay;
-                        int nIntegerFractions = (int)fFractionOfMs;
-                        fFractionOfMs -= nIntegerFractions;
-
-                        int nWantToWait = nIntegerDelay + nIntegerFractions;
-                        fThreadSleepOverRun = 0;
-
-                        if (nWantToWait > 0)
-                        {
-                            // time how long we actually sleep for, and use this difference to lower dly time next time around
-                            objStopWatch.Reset();
-                            Thread.Sleep(nWantToWait); // not guaranteed to be the delay we want, but it will be AT LEAST what we want
-                            fThreadSleepOverRun = objStopWatch.ElapsedMsec - nWantToWait;
-                        }
-                        else if (fFractionOfMs > 0)
-                        {
-                            objStopWatch.Reset();
-                            while (objStopWatch.ElapsedMsec <= fFractionOfMs) ;
-                            fFractionOfMs = objStopWatch.ElapsedMsec - fFractionOfMs;
-                        }
-                    }
-                    #endregion
+                    pacer.Wait(frame_start, _display_delay, m_bUseAccurateFrameTiming); // MW0LGE(ai)
                 }
             }
             catch (Exception e)
             {
                 Common.LogException(e);
+            }
+            finally
+            {
+                pacer?.Dispose();
             }
 
             m_bDisplayLoopRunning = false;
@@ -25691,7 +25663,7 @@ namespace Thetis
                 int dotdashptt = NetworkIO.nativeGetDotDashPTT();
                 DSPMode tx_mode = chkVFOBTX.Checked && chkRX2.Checked ? _rx2_dsp_mode : _rx1_dsp_mode;
 
-                if (!_manual_mox && !_disable_ptt && !_rx_only && !_tx_inhibit && !QSKEnabled && !_ganymede_pa_issue && (_mox || !BroadcastTxBlocked)) // MW0LGE(ai)
+                if (!_manual_mox && !_disable_ptt && !_rx_only && !_tx_inhibit && !QSKEnabled && !_ganymede_pa_issue && (_mox || (!BroadcastTxBlocked && !VacOptimiser.Active))) // MW0LGE(ai)
                 {
                     bool mic_ptt = (dotdashptt & 0x01) != 0; // PTT from radio
                     bool cw_ptt = CWInput.KeyerPTT && _current_breakin_mode == BreakIn.Semi; // CW serial PTT  //[2.10.3.9]MW0LGE only want to do this on semi breakin
@@ -29654,13 +29626,13 @@ namespace Thetis
         }
         private void chkMOX_CheckedChanged2(object sender, System.EventArgs e)
         {
-            if (chkMOX.Checked && (_ganymede_pa_issue || BroadcastTxBlocked)) // MW0LGE(ai)
+            if (chkMOX.Checked && (_ganymede_pa_issue || BroadcastTxBlocked || VacOptimiser.Active)) // MW0LGE(ai)
             {
                 // abort the change if there is a ganymede pa issue
                 chkMOX.CheckedChanged -= chkMOX_CheckedChanged2;
                 chkMOX.Checked = false;
                 chkMOX.CheckedChanged += chkMOX_CheckedChanged2;
-                if (BroadcastTxBlocked) DspWarning("Broadcast FM is receive only.", false); // MW0LGE(ai)
+                if (BroadcastTxBlocked || VacOptimiser.Active) DspWarning(VacOptimiser.Active ? "VAC optimisation is receive only." : "Broadcast FM is receive only.", false); // MW0LGE(ai)
                 return;
             }
 
@@ -30322,12 +30294,12 @@ namespace Thetis
         }
         private async void chkTUN_CheckedChanged(object sender, System.EventArgs e)
         {
-            if (chkTUN.Checked && BroadcastTxBlocked) // MW0LGE(ai)
+            if (chkTUN.Checked && (BroadcastTxBlocked || VacOptimiser.Active)) // MW0LGE(ai)
             {
                 chkTUN.CheckedChanged -= chkTUN_CheckedChanged;
                 chkTUN.Checked = false;
                 chkTUN.CheckedChanged += chkTUN_CheckedChanged;
-                DspWarning("Broadcast FM is receive only.", false);
+                DspWarning(VacOptimiser.Active ? "VAC optimisation is receive only." : "Broadcast FM is receive only.", false);
                 return;
             }
             bool oldTune = _tuning; //MW0LGE_21k9d
@@ -45103,10 +45075,10 @@ namespace Thetis
         }
         private async void chk2TONE_CheckedChanged(object sender, EventArgs e)
         {
-            if (chk2TONE.Checked && BroadcastTxBlocked) // MW0LGE(ai)
+            if (chk2TONE.Checked && (BroadcastTxBlocked || VacOptimiser.Active)) // MW0LGE(ai)
             {
                 chk2TONE.Checked = false;
-                DspWarning("Broadcast FM is receive only.", false);
+                DspWarning(VacOptimiser.Active ? "VAC optimisation is receive only." : "Broadcast FM is receive only.", false);
                 return;
             }
             if (IsSetupFormNull || SetupForm.TestIMD == chk2TONE.Checked) return; // same state ignore
@@ -45635,7 +45607,10 @@ namespace Thetis
             MessageFloodControl.SendMessage -= on_send_floodcontrol_message;
         }
         //
-        private bool _stop_all_tx = false;
+        private volatile bool _stop_all_tx = false;
+
+        // MW0LGE(ai) Reuse the timeout interlock until hardware PTT, CW and VOX have all released.
+        internal void RequireVacPttRelease() => _stop_all_tx = true;
         public void StopAllTx(string msg = "")
         {
             if (MOX || _manual_mox || chkTUN.Checked || chk2TONE.Checked)
@@ -46368,12 +46343,14 @@ namespace Thetis
             {
                 size = (double)specRX.GetSpecRX(0).FFTSize; // MW0LGE_21k7
                 WDSP.SetRXAAGCThresh(WDSP.id(0, 0), agc_thresh_point, size, sample_rate_rx1);
+                Display.InvalidateAgcReadings(); // MW0LGE(ai)
                 unsafe { WDSP.GetRXAAGCTop(WDSP.id(0, 0), &agc_top); }
             }
             else if (rx == 2)
             {
                 size = (double)specRX.GetSpecRX(1).FFTSize;
                 WDSP.SetRXAAGCThresh(WDSP.id(2, 0), agc_thresh_point, size, sample_rate_rx2);
+                Display.InvalidateAgcReadings(); // MW0LGE(ai)
                 unsafe { WDSP.GetRXAAGCTop(WDSP.id(2, 0), &agc_top); }
             }
 
@@ -50709,6 +50686,7 @@ namespace Thetis
 
                                         double size = (double)specRX.GetSpecRX(1).FFTSize; // MW0LGE_21k7
                                         WDSP.SetRXAAGCThresh(WDSP.id(2, 0), agc_rx2_thresh_point, size/*4096.0*/, sample_rate_rx2); //MW0LGE_21k5 was sample_rate_rx1
+                                        Display.InvalidateAgcReadings(); // MW0LGE(ai)
 
                                         WDSP.GetRXAAGCTop(WDSP.id(2, 0), &agc_rx2_top);
 
@@ -50741,6 +50719,7 @@ namespace Thetis
 
                                         double size = (double)specRX.GetSpecRX(0).FFTSize; // MW0LGE_21k7
                                         WDSP.SetRXAAGCThresh(WDSP.id(0, 0), agc_thresh_point, size, sample_rate_rx1);
+                                        Display.InvalidateAgcReadings(); // MW0LGE(ai)
 
                                         WDSP.GetRXAAGCTop(WDSP.id(0, 0), &agc_top);
                                         agc_top = Math.Round(agc_top);
@@ -50776,6 +50755,7 @@ namespace Thetis
                                         int hang_threshold = 0;
 
                                         WDSP.SetRXAAGCHangLevel(WDSP.id(2, 0), agc_hang_point);
+                                        Display.InvalidateAgcReadings(); // MW0LGE(ai)
 
                                         WDSP.GetRXAAGCHangThreshold(WDSP.id(2, 0), &hang_threshold);
                                         if (hang_threshold > 100)
@@ -50797,6 +50777,7 @@ namespace Thetis
                                         int hang_threshold = 0;
 
                                         WDSP.SetRXAAGCHangLevel(WDSP.id(0, 0), agc_hang_point);
+                                        Display.InvalidateAgcReadings(); // MW0LGE(ai)
 
                                         WDSP.GetRXAAGCHangThreshold(WDSP.id(0, 0), &hang_threshold);
                                         if (hang_threshold > 100)

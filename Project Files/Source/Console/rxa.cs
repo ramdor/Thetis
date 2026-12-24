@@ -92,6 +92,7 @@ namespace Thetis
         private void udRXAAGCGain_ValueChanged(object sender, EventArgs e)
         {
             WDSP.SetRXAAGCTop(chid, (double)udRXAAGCGain.Value);
+            Display.InvalidateAgcReadings(); // MW0LGE(ai)
         }
 
         private void udRXAVolume_ValueChanged(object sender, EventArgs e)

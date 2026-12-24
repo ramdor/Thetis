@@ -50,7 +50,8 @@ with tempfile.TemporaryDirectory(prefix="thetis-vac-tests-") as tmp:
         if separate:
             command.insert(1, "/DVAC_TEST_UNPAIRED")
         else:
-            tests = ["latency", "stress", "tx", "stalls", "contention", "async", "pairing", "transitions", "sustained", "four64", "four256"] + tests
+            # MW0LGE(ai) Include clock acquisition, batched callbacks and recovery from missed periods.
+            tests = ["settling", "batched", "recovery", "latency", "stress", "tx", "stalls", "contention", "async", "pairing", "transitions", "sustained", "four64", "four256"] + tests
         subprocess.run(command, cwd=tmp, check=True)
         print("128 independent matchers" if separate else "Production routing", flush=True)
         for test in tests:

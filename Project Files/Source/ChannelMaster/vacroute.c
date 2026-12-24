@@ -1,6 +1,6 @@
 // MW0LGE(ai) Independent VAC routes. UI configuration is serialized by Thetis.
 // The routed path replaces the old two-input AAMIX ring and worker. The device
-// consumes all already available blocks at the start of its callback. No prefill,
+// consumes available blocks on demand, pacing batched callbacks. No prefill,
 // extra output period, source barrier, allocation or resampling on the DSP threads.
 #include "cmcomm.h"
 #include "vacroute.h"
@@ -16,6 +16,14 @@ typedef struct _vac_path
 	int size;
 	double* blocks;
 	unsigned int mask;
+	// MW0LGE(ai) The producer marks gated blocks. The callback owns the pacing state.
+	unsigned char* muted;
+	unsigned int deferred, overdue; // MW0LGE(ai) Confirm missed playback before retiring stale blocks.
+	volatile unsigned int transferring_to; // MW0LGE(ai) Only the callback moves blocks into WDSP.
+	int regular;
+	LONGLONG phase, block_units, period_units, remainder;
+	unsigned int normal_blocks;
+	volatile LONG peak_blocks;
 	volatile LONG written, consumed, dropped, ready;
 	vac_clock clock; // MW0LGE(ai) Pause reads on a stalled producer.
 } vac_path;
@@ -28,6 +36,7 @@ typedef struct _vac_routes
 	int gate[VAC_SOURCES]; // 1 RX, 2 TX, 3 both
 	double left[VAC_SOURCES], right[VAC_SOURCES];
 	double* scratch;
+	double* silence;
 	double* discard;
 	double tuning[2][8];
 	volatile LONG missed_reads, missed_writes; // MW0LGE(ai) Survive live path replacement.
@@ -102,7 +111,13 @@ static void prepare_path(IVAC a, vac_path* path, int input, int rate, double lat
 		double per_callback = (double)a->vac_size * rate / ((double)a->vac_rate * path->size);
 		while (count < 2 * per_callback + 2) count <<= 1;
 		path->mask = count - 1;
-		path->blocks = malloc0((int)(count * path->size * sizeof(complex)));
+		path->blocks = malloc0((int)(count * path->size * sizeof(complex) + count));
+		path->muted = (unsigned char*)(path->blocks + 2 * count * path->size);
+		// MW0LGE(ai) Use integer time units, including fractional and sub-block periods.
+		path->block_units = (LONGLONG)path->size * a->vac_rate;
+		path->period_units = (LONGLONG)a->vac_size * rate;
+		path->normal_blocks = (unsigned int)(path->period_units / path->block_units);
+		path->remainder = path->period_units % path->block_units;
 		path->match = create_rmatchV(path->size, a->vac_size, rate, a->vac_rate, (int)(2 * a->vac_rate * latency), a->initial_OUTvar);
 	}
 	path->clock.window = tuning[4] > 0 ? (int)tuning[4] : 4096;
@@ -181,18 +196,26 @@ static void send_block(int source, int size, double* data, double* paired)
 			int state = transmitting ? 2 : 1;
 			int pass = (r->gate[source] & state) && (rx2 || (source != VAC_RX2 && source != VAC_IQ2));
 			unsigned int written = path->written;
-			if (written - (unsigned int)path->consumed <= path->mask)
+			unsigned int depth = written - (unsigned int)path->consumed;
+			if (depth <= path->mask)
 			{
-				double* target = path->blocks + (written & path->mask) * 2 * size;
+				unsigned int slot = written & path->mask;
+				double* target = path->blocks + slot * 2 * size;
 				int other = r->group[source];
-				if (other > source)
+				int second = other > source && (r->gate[other] & state) && paired;
+				// MW0LGE(ai) Preserve timing and capture-time gating without writing a silent block.
+				path->muted[slot] = !(pass && data) && !second;
+				if (!path->muted[slot])
 				{
-					memset(target, 0, size * sizeof(complex));
-					if (pass && data) add_source(r, source, size, 1.0, data, target);
-					if ((r->gate[other] & state) && paired) add_source(r, other, size, 1.0, paired, target);
+					if (other > source)
+					{
+						memset(target, 0, size * sizeof(complex));
+						if (pass && data) add_source(r, source, size, 1.0, data, target);
+						if (second) add_source(r, other, size, 1.0, paired, target);
+					}
+					else memcpy(target, data, size * sizeof(complex));
 				}
-				else if (pass && data) memcpy(target, data, size * sizeof(complex));
-				else memset(target, 0, size * sizeof(complex));
+				if ((LONG)depth >= path->peak_blocks) InterlockedExchange(&path->peak_blocks, depth + 1);
 				InterlockedIncrement(&path->written);
 			}
 			else InterlockedIncrement(&path->dropped);
@@ -210,6 +233,59 @@ void vac_pair(int first, int second, int size, double* a, double* b)
 {
 	if (vac_sources[first]) send_block(first, size, a, b);
 	if (vac_sources[second]) send_block(second, size, b, NULL);
+}
+
+// MW0LGE(ai) Some drivers deliver several periods at once. Service one period at
+// a time from the existing queue. A hard block limit would accumulate clock drift.
+static unsigned int blocks_due(vac_path* path, unsigned int queued, int size, unsigned int* skipped)
+{
+	// Carry fractional time across bursts, including callbacks shorter than a DSP block.
+	unsigned int count = path->normal_blocks;
+	path->phase -= path->remainder;
+	if (path->phase < 0)
+	{
+		path->phase += path->block_units;
+		++count;
+	}
+	// Distinguish an occasional extra block on a steady clock from a train of
+	// two-period batches. Both can present two blocks to a 64-frame callback.
+	int single_extra = path->regular && queued == count + 1;
+	path->regular = !path->deferred && queued == count;
+	if (!path->deferred && queued <= path->normal_blocks + (path->remainder != 0)) return queued;
+	unsigned int overdue = path->overdue;
+	// Callbacks shorter than a DSP block can have neither a write nor a block due.
+	if (count || queued != path->deferred) path->overdue = 0;
+	if (queued > count)
+	{
+		int under, over, capacity, fill;
+		double ratio;
+		getRMatchDiags(path->match, &under, &over, &ratio, &capacity, &fill);
+		double frames = (double)size * path->block_units / path->period_units;
+		int arriving = path->deferred && queued > path->deferred;
+		// MW0LGE(ai) A batch drains without fresh input. If two more periods of
+		// new audio arrive without catching up, don't feed missed playback time
+		// into the clock estimator. Keep a single surplus block for real drift.
+		double required = (count + 1) * frames * 1.04;
+		if (arriving && path->deferred > 1 && queued - count >= path->deferred &&
+			fill + required + (path->deferred - 1) * frames > capacity)
+		{
+			if (overdue)
+			{
+				*skipped = min(overdue, path->deferred);
+				queued -= *skipped;
+			}
+			else path->overdue = path->deferred;
+		}
+		else if ((single_extra || arriving) && (fill + required <= capacity ||
+			(arriving && (required > capacity * .5 || path->deferred > path->normal_blocks))))
+			++count;
+		// Never starve a read while there is still audio waiting.
+		while (count < queued && fill + count * frames * .96 < size) ++count;
+	}
+	count = min(count, queued);
+	path->deferred = queued - count;
+	if (!path->deferred) path->overdue = 0;
+	return count;
 }
 
 void vac_callback(int id, double* input, double* output, int size)
@@ -245,10 +321,39 @@ void vac_callback(int id, double* input, double* output, int size)
 			// No prefill or source barrier. Do not consume the initial ring before the first block.
 			if (!path->ready && pos == end) continue;
 			path->ready = 1;
+			unsigned int skipped = 0;
+			unsigned int due = blocks_due(path, end - pos, size, &skipped);
+			end = pos + skipped + due;
+			// MW0LGE(ai) Publish the destination before the first ring write. A
+			// statistics reader can retry without blocking this callback.
+			path->transferring_to = end;
+			if (skipped)
+			{
+				// Crossfade across a lost period, never across a gate or IQ data.
+				unsigned int from = pos & path->mask, to = (pos + skipped) & path->mask;
+				if (due && j < VAC_IQ1 && !path->muted[from] && !path->muted[to])
+				{
+					double* old = path->blocks + from * 2 * path->size;
+					double* next = path->blocks + to * 2 * path->size;
+					double step = 1.0 / (path->size - 1);
+					for (int k = 0; k < path->size; ++k)
+					{
+						double weight = k * step;
+						for (int ch = 2*k; ch < 2*k+2; ++ch)
+							next[ch] = (1.0 - weight) * old[ch] + weight * next[ch];
+					}
+				}
+				pos += skipped;
+				InterlockedExchangeAdd(&path->dropped, (LONG)skipped);
+				InterlockedExchangeAdd(&path->consumed, (LONG)skipped);
+			}
 			if (pos != end) path->clock.written_at = path->clock.reads;
+			int muted = 1;
 			while (pos != end)
 			{
-				xrmatchIN(path->match, path->blocks + (pos & path->mask) * 2 * path->size);
+				unsigned int slot = pos & path->mask;
+				if (!path->muted[slot]) muted = 0;
+				xrmatchIN(path->match, path->muted[slot] ? r->silence : path->blocks + slot * 2 * path->size);
 				++pos;
 				InterlockedIncrement(&path->consumed);
 			}
@@ -259,6 +364,8 @@ void vac_callback(int id, double* input, double* output, int size)
 				continue;
 			}
 			xrmatchOUT(path->match, r->scratch);
+			// MW0LGE(ai) Keep filter history, clock correction and buffered PTT tails intact.
+			if (muted && !memcmp(r->scratch, r->silence, size * sizeof(complex))) continue;
 			// The block was gated when captured. A new PTT edge must not truncate its tail.
 			if (!rx2 && (j == VAC_RX2 || j == VAC_IQ2)) continue;
 			double gain = j >= VAC_IQ1 ? 1.0 : a->vac_rx_scale;
@@ -318,8 +425,9 @@ void vac_detach(int id)
 	for (int j = 0; j < VAC_SOURCES; ++j) release_path(&r->out[j]);
 	release_path(&r->in);
 	_aligned_free(r->scratch);
+	_aligned_free(r->silence);
 	_aligned_free(r->discard);
-	r->scratch = r->discard = NULL;
+	r->scratch = r->silence = r->discard = NULL;
 	if (id >= 2)
 	{
 		free(pvac[id]);
@@ -419,9 +527,64 @@ int vac_diagnostics(int id, int* under, int* over, double* var, int* ring, int* 
 	return found;
 }
 
-// MW0LGE(ai) Report a shared queue only once when the caller requests its partner.
-PORT int VacRouteStatsGroup(int id, int source, int* under, int* over, double* var, int* ring, int* fill, int* drops, int* partner, int reset)
+// MW0LGE(ai) Read queue and ring from the same live path. Paired sources share a row.
+// MW0LGE(ai) Read the existing clock markers, including silent blocks. No extra callback work.
+// The estimator takes one observation per input or output block.
+PORT int VacRouteProgress(int id, int source, unsigned int* reads, unsigned int* written_at, double* events, double* period)
 {
+	if (id < 0 || id >= MAX_EXT_VACS || source < -3 || source == -2 || source >= VAC_SOURCES) return 0;
+	IVAC a = pvac[id];
+	if (!a || !a->Stream || !a->run) return 0;
+	double blocks;
+	if (id < 2 && (source == -1 || source == -3))
+	{
+		EnterCriticalSection(&a->cs_ivac);
+		vac_clock* clock = source == -1 ? &a->in_clock : &a->out_clock;
+		*reads = clock->reads;
+		*written_at = clock->written_at;
+		blocks = source == -1 ? (double)a->mic_rate / a->mic_size :
+			(a->iq_type ? (double)a->iq_rate / a->iq_size : (double)a->audio_rate / a->audio_size);
+		LeaveCriticalSection(&a->cs_ivac);
+	}
+	else
+	{
+		if (source == -3) return 0;
+		vac_routes* r = routes + id;
+		SRWLOCK* lock = source < 0 ? &r->input_lock : &r->lock;
+		AcquireSRWLockShared(lock);
+		vac_path* path = source < 0 ? &r->in : &r->out[min(source, r->group[source])];
+		*reads = path->clock.reads;
+		*written_at = path->clock.written_at;
+		blocks = path->match ? (double)path->rate / path->size : 0;
+		ReleaseSRWLockShared(lock);
+	}
+	double callbacks = (double)a->vac_rate / a->vac_size;
+	*events = blocks + callbacks;
+	*period = blocks > 0 ? 1.0 / min(blocks, callbacks) : 0;
+	return blocks > 0 && callbacks > 0;
+}
+
+PORT int VacRouteTiming(int id, int source, int* under, int* over, double* var, int* ring, int* fill, int* drops, int* partner, int reset, double* ms)
+{
+	if (ms)
+	{
+		ms[0] = ms[1] = ms[2] = -1.0;
+		// VAC1/2 keep their original input even when routing the output.
+		if (id >= 0 && id < 2 && (source == -1 || (source == -3 && !(vac_matrix & (1 << id)))))
+		{
+			IVAC a = pvac[id];
+			if (!a || !a->Stream) return 0;
+			EnterCriticalSection(&a->cs_ivac);
+			void* match = source == -1 ? a->rmatchIN : a->rmatchOUT;
+			if (reset) resetRMatchDiags(match);
+			getRMatchDiags(match, under, over, var, ring, fill);
+			ms[0] = 1000.0 * *fill / (source == -1 ? a->mic_rate : a->vac_rate);
+			LeaveCriticalSection(&a->cs_ivac);
+			*drops = 0;
+			*partner = -1;
+			return 1;
+		}
+	}
 	if (partner) *partner = -1;
 	if (drops) *drops = 0;
 	if (id < 0 || id >= MAX_EXT_VACS || source < -2 || source >= VAC_SOURCES) return 0;
@@ -459,7 +622,31 @@ PORT int VacRouteStatsGroup(int id, int source, int* under, int* over, double* v
 	if (match)
 	{
 		if (reset) resetRMatchDiags(match);
-		getRMatchDiags(match, under, over, var, ring, fill);
+		if (ms && source >= 0)
+		{
+			// MW0LGE(ai) Never add a ring reading to a queue from a different
+			// transfer. If all three attempts overlap, omit this queue estimate.
+			vac_path* path = &r->out[source];
+			double block_ms = 1000.0 * path->size / path->rate;
+			for (int attempt = 0; attempt < 3; ++attempt)
+			{
+				unsigned int consumed = path->consumed;
+				unsigned int written = path->written;
+				getRMatchDiags(match, under, over, var, ring, fill);
+				if (path->transferring_to == consumed && (unsigned int)path->written == written)
+				{
+					ms[1] = (written - consumed) * block_ms;
+					break;
+				}
+			}
+			unsigned int consumed = path->consumed;
+			unsigned int queued = (unsigned int)path->written - consumed;
+			if (queued > path->mask + 1) queued = path->mask + 1;
+			if (reset) InterlockedExchange(&path->peak_blocks, (LONG)queued);
+			ms[2] = max(queued, (unsigned int)path->peak_blocks) * block_ms;
+		}
+		else getRMatchDiags(match, under, over, var, ring, fill);
+		if (ms) ms[0] = 1000.0 * *fill / (source < 0 ? r->in.rate : pvac[id]->vac_rate);
 		if (source >= 0)
 		{
 			if (reset) InterlockedExchange(&r->out[source].dropped, 0);
@@ -471,7 +658,12 @@ PORT int VacRouteStatsGroup(int id, int source, int* under, int* over, double* v
 	return match != NULL;
 }
 
-// MW0LGE(ai) Existing callers can still query either source independently.
+// MW0LGE(ai) Preserve all three existing native statistics interfaces.
+PORT int VacRouteStatsGroup(int id, int source, int* under, int* over, double* var, int* ring, int* fill, int* drops, int* partner, int reset)
+{
+	return VacRouteTiming(id, source, under, over, var, ring, fill, drops, partner, reset, NULL);
+}
+
 PORT int VacRouteStatsEx(int id, int source, int* under, int* over, double* var, int* ring, int* fill, int* drops, int reset)
 {
 	return VacRouteStatsGroup(id, source, under, over, var, ring, fill, drops, NULL, reset);
@@ -505,6 +697,7 @@ static void configure(int id, int opening, int input, int output, int flags, dou
 		InterlockedExchange(&r->missed_reads, 0);
 		InterlockedExchange(&r->missed_writes, 0);
 		r->scratch = malloc0(a->vac_size * sizeof(complex));
+		if (output) r->silence = malloc0(max(a->vac_size, getbuffsize(pcm->cmMAXInRate)) * sizeof(complex));
 		if (input) r->discard = malloc0(getbuffsize(pcm->cmMAXInRate) * sizeof(complex));
 		if (id < 2 && a->OUTforce) tuning[0][7] = a->OUTfvar;
 	}

@@ -107,13 +107,7 @@ namespace Thetis
             LogTool.AddLogEntry("      Setup init components...", "INITCOMPSETUP");
             InitializeComponent();
             InitWDSPOptions(); // MW0LGE(ai)
-            this.tpDSPNR.Controls.Add(CreateNNRGroup(1, out chkNNRPremium1, out udNNRFloor1));
-            this.tpDSPNR.Controls.Add(CreateNNRGroup(2, out chkNNRPremium2, out udNNRFloor2));
-            tpDSPNR.Controls.Add(new LabelTS
-            {
-                Name = "lblNNRCW", Left = 495, Top = 327, Width = 218, Height = 65,
-                Text = "CW NNR bypasses EQ, fixed notches, SNB and pre-AGC ANF. Your settings are retained."
-            });
+            initNoiseReductionPage(); // MW0LGE(ai)
 
             _original_pnlP1_adcs_location = pnlP1_adcs.Location;
 
@@ -130,6 +124,9 @@ namespace Thetis
             var vac_page = new TabPage("VAC routing") { Name = "tpVacRouting" };
             vac_page.Controls.Add(new VacPanel(this));
             tcAudio.TabPages.Add(vac_page);
+            // MW0LGE(ai) The same optimiser is available from the two original Advanced groups.
+            addVacOptimiser(grpVAC1ResamplerAdvanced, 0);
+            addVacOptimiser(grpVAC2ResamplerAdvanced, 1);
             this.Owner = c;
             initWebClient(); // MW0LGE(ai)
 
@@ -287,6 +284,15 @@ namespace Thetis
             "restart Thetis for it to take effect." + System.Environment.NewLine +
             "Default is normally ch1+2 for In/Out";
             toolTip1.SetToolTip(pbCMasio_InOut_Info, sTip);
+
+            // MW0LGE(ai) cmASIO mic source and level example
+            sTip =
+            "If your mic feeds only one channel, select that channel (Left or Right)." + System.Environment.NewLine +
+            "Choose Both to add the two channels together." + System.Environment.NewLine + System.Environment.NewLine +
+            "For example, suppose the MIC meter reads 0 dB on Left." + System.Environment.NewLine +
+            "Switching to Both keeps the reading at 0 dB if Right carries" + System.Environment.NewLine +
+            "the same signal. If Right is silent, the reading drops to -6 dB.";
+            toolTip1.SetToolTip(pbCMasio_Mic_Info, sTip);
 
             InitAdvancedAudioTab(null);
 
@@ -1243,32 +1249,42 @@ namespace Thetis
             }
         }
 
-        private void GetDevices2()
+        // MW0LGE(ai) CAT numbers are positions in the original direction-specific list.
+        // Keep those and the PortAudio indices independent of the displayed order.
+        private static void fillVacDevices(ComboBoxTS box, ArrayList devices)
         {
-            comboAudioInput2.Items.Clear();
-            comboAudioOutput2.Items.Clear();
-            int host = ((PADeviceInfo)comboAudioDriver2.SelectedItem).Index;
-            ArrayList a = Audio.GetPAInputDevices(host);
-            foreach (PADeviceInfo p in a)
-                comboAudioInput2.Items.Add(p);
-
-            a = Audio.GetPAOutputDevices(host);
-            foreach (PADeviceInfo p in a)
-                comboAudioOutput2.Items.Add(p);
+            box.Items.Clear();
+            for (int i = 0; i < devices.Count; ++i)
+                ((PADeviceInfo)devices[i]).CableIndex = i;
+            box.Items.AddRange(devices.Cast<PADeviceInfo>().OrderBy(d => d.ToString(), PADeviceInfo.NameOrder).ToArray());
         }
 
-        private void GetDevices3()
+        // MW0LGE(ai) CAT can query or select a device from a worker thread.
+        private static int vacDeviceIndex(ComboBoxTS box)
         {
-            comboAudioInput3.Items.Clear();
-            comboAudioOutput3.Items.Clear();
-            int host = ((PADeviceInfo)comboAudioDriver3.SelectedItem).Index;
-            ArrayList a = Audio.GetPAInputDevices(host);
-            foreach (PADeviceInfo p in a)
-                comboAudioInput3.Items.Add(p);
+            if (box.InvokeRequired)
+                return (int)box.Invoke(new Func<ComboBoxTS, int>(vacDeviceIndex), box);
+            return (box.SelectedItem as PADeviceInfo)?.CableIndex ?? -1;
+        }
 
-            a = Audio.GetPAOutputDevices(host);
-            foreach (PADeviceInfo p in a)
-                comboAudioOutput3.Items.Add(p);
+        private static void selectVacDevice(ComboBoxTS box, int cable_index)
+        {
+            if (box.InvokeRequired)
+            {
+                box.Invoke(new Action<ComboBoxTS, int>(selectVacDevice), box, cable_index);
+                return;
+            }
+            if (cable_index < -1 || cable_index >= box.Items.Count) return;
+            box.SelectedItem = box.Items.Cast<PADeviceInfo>().FirstOrDefault(d => d.CableIndex == cable_index);
+        }
+
+        private static void loadVacDevices(int host, ComboBoxTS input, ComboBoxTS output)
+        {
+            fillVacDevices(input, Audio.GetPAInputDevices(host));
+            fillVacDevices(output, Audio.GetPAOutputDevices(host));
+            // MW0LGE(ai) Keep the original first devices as the driver defaults.
+            selectVacDevice(input, 0);
+            selectVacDevice(output, 0);
         }
 
         private void getControlList(Control c, ref Dictionary<string, Control> a)
@@ -4100,64 +4116,29 @@ namespace Thetis
             }
         }
 
+        // MW0LGE(ai) Preserve the original ZZVI, ZZVR, ZZVO and ZZVT numbering.
         public int VACInputCable
         {
-            get
-            {
-                return comboAudioInput2.SelectedIndex;
-            }
-            set
-            {
-                if ((comboAudioInput2.Items.Count - 1) > value)
-                {
-                    comboAudioInput2.SelectedIndex = value;
-                }
-            }
+            get { return vacDeviceIndex(comboAudioInput2); }
+            set { selectVacDevice(comboAudioInput2, value); }
         }
 
         public int VAC2InputCable
         {
-            get
-            {
-                return comboAudioInput3.SelectedIndex;
-            }
-            set
-            {
-                if ((comboAudioInput3.Items.Count - 1) > value)
-                {
-                    comboAudioInput3.SelectedIndex = value;
-                }
-            }
+            get { return vacDeviceIndex(comboAudioInput3); }
+            set { selectVacDevice(comboAudioInput3, value); }
         }
 
         public int VACOutputCable
         {
-            get
-            {
-                return comboAudioOutput2.SelectedIndex;
-            }
-            set
-            {
-                if ((comboAudioOutput2.Items.Count - 1) > value)
-                {
-                    comboAudioOutput2.SelectedIndex = value;
-                }
-            }
+            get { return vacDeviceIndex(comboAudioOutput2); }
+            set { selectVacDevice(comboAudioOutput2, value); }
         }
 
         public int VAC2OutputCable
         {
-            get
-            {
-                return comboAudioOutput3.SelectedIndex;
-            }
-            set
-            {
-                if ((comboAudioOutput3.Items.Count - 1) > value)
-                {
-                    comboAudioOutput3.SelectedIndex = value;
-                }
-            }
+            get { return vacDeviceIndex(comboAudioOutput3); }
+            set { selectVacDevice(comboAudioOutput3, value); }
         }
 
         public bool VACUseRX2
@@ -6911,11 +6892,7 @@ namespace Thetis
 
             console.AudioDriverIndex2 = new_driver;
             Audio.Host2 = new_driver;
-            GetDevices2();
-            if (comboAudioInput2.Items.Count != 0)
-                comboAudioInput2.SelectedIndex = 0;
-            if (comboAudioOutput2.Items.Count != 0)
-                comboAudioOutput2.SelectedIndex = 0;
+            loadVacDevices(new_driver, comboAudioInput2, comboAudioOutput2);
             if (power && chkAudioEnableVAC.Checked && old_driver != new_driver)
             {
                 Audio.EnableVAC1(false);
@@ -6962,11 +6939,7 @@ namespace Thetis
 
             console.AudioDriverIndex3 = new_driver;
             Audio.Host3 = new_driver;
-            GetDevices3();
-            if (comboAudioInput3.Items.Count != 0)
-                comboAudioInput3.SelectedIndex = 0;
-            if (comboAudioOutput3.Items.Count != 0)
-                comboAudioOutput3.SelectedIndex = 0;
+            loadVacDevices(new_driver, comboAudioInput3, comboAudioOutput3);
 
             if (power && chkVAC2Enable.Checked && old_driver != new_driver)
             {
@@ -11286,7 +11259,7 @@ namespace Thetis
         private bool _old_two_tone_state = false;
         private async void chkTestIMD_CheckedChanged(object sender, System.EventArgs e)
         {
-            if (chkTestIMD.Checked && console.BroadcastTxBlocked) // MW0LGE(ai)
+            if (chkTestIMD.Checked && (console.BroadcastTxBlocked || VacOptimiser.Active)) // MW0LGE(ai)
             {
                 chkTestIMD.CheckedChanged -= chkTestIMD_CheckedChanged;
                 chkTestIMD.Checked = false;
@@ -19011,7 +18984,7 @@ namespace Thetis
                     }
                     try
                     {
-                        if (Audio.VAC1ControlFlagOut)
+                        if (!VacOptimiser.Active && Audio.VAC1ControlFlagOut) // MW0LGE(ai) Never learn Old VAR from a trial.
                             txtVAC1OldVarOut.Text = var.ToString("F6");
                     }
                     catch { }
@@ -19062,7 +19035,7 @@ namespace Thetis
                     }
                     try
                     {
-                        if (Audio.VAC1ControlFlagIn)
+                        if (!VacOptimiser.Active && Audio.VAC1ControlFlagIn) // MW0LGE(ai) Never learn Old VAR from a trial.
                             txtVAC1OldVarIn.Text = var.ToString("F6");
                     }
                     catch { }
@@ -19113,7 +19086,7 @@ namespace Thetis
                     }
                     try
                     {
-                        if (Audio.VAC2ControlFlagOut)
+                        if (!VacOptimiser.Active && Audio.VAC2ControlFlagOut) // MW0LGE(ai) Never learn Old VAR from a trial.
                             txtVAC2OldVarOut.Text = var.ToString("F6");
                     }
                     catch { }
@@ -19163,7 +19136,7 @@ namespace Thetis
                     }
                     try
                     {
-                        if (Audio.VAC2ControlFlagIn)
+                        if (!VacOptimiser.Active && Audio.VAC2ControlFlagIn) // MW0LGE(ai) Never learn Old VAR from a trial.
                             txtVAC2OldVarIn.Text = var.ToString("F6");
                     }
                     catch { }
@@ -34365,6 +34338,19 @@ namespace Thetis
             updateMeterType();
         }
 
+        // MW0LGE(ai) Compare equal analyser workloads, then put both receivers back as they were.
+        private const int _profile_fft_step = 2; // 16384
+        private const int _profile_waterfall_period = 2;
+        private void setProfileAnalysers(int fft1, int fft2, decimal period1, decimal period2)
+        {
+            tbDisplayFFTSize.Value = fft1;
+            tbRX2DisplayFFTSize.Value = fft2;
+            tbDisplayFFTSize_Scroll(tbDisplayFFTSize, EventArgs.Empty);
+            tbRX2DisplayFFTSize_Scroll(tbRX2DisplayFFTSize, EventArgs.Empty);
+            udDisplayWaterfallUpdatePeriod.Value = period1;
+            udRX2DisplayWaterfallUpdatePeriod.Value = period2;
+        }
+
         private Dictionary<string, object> _fps_profile_settings = null;
         private void btnFPSProfile_Click(object sender, EventArgs e)
         {
@@ -34384,6 +34370,8 @@ namespace Thetis
                 comboGeneralProcessPriority.Text = (string)_fps_profile_settings["comboGeneralProcessPriority"];
                 comboAudioSampleRate1.Text = (string)_fps_profile_settings["comboAudioSampleRate1"];
                 comboAudioSampleRateRX2.Text = (string)_fps_profile_settings["comboAudioSampleRateRX2"];
+                setProfileAnalysers((int)_fps_profile_settings["tbDisplayFFTSize"], (int)_fps_profile_settings["tbRX2DisplayFFTSize"],
+                    (decimal)_fps_profile_settings["udDisplayWaterfallUpdatePeriod"], (decimal)_fps_profile_settings["udRX2DisplayWaterfallUpdatePeriod"]);
                 comboDispWinType.Text = (string)_fps_profile_settings["comboDispWinType"];
                 comboRX2DispWinType.Text = (string)_fps_profile_settings["comboRX2DispWinType"];
                 chkActivePeakHoldRX1.Checked = (bool)_fps_profile_settings["chkActivePeakHoldRX1"];
@@ -34512,6 +34500,10 @@ namespace Thetis
                 { "comboGeneralProcessPriority", comboGeneralProcessPriority.Text },
                 { "comboAudioSampleRate1", comboAudioSampleRate1.Text },
                 { "comboAudioSampleRateRX2", comboAudioSampleRateRX2.Text },
+                { "tbDisplayFFTSize", tbDisplayFFTSize.Value },
+                { "tbRX2DisplayFFTSize", tbRX2DisplayFFTSize.Value },
+                { "udDisplayWaterfallUpdatePeriod", udDisplayWaterfallUpdatePeriod.Value },
+                { "udRX2DisplayWaterfallUpdatePeriod", udRX2DisplayWaterfallUpdatePeriod.Value },
                 { "comboDispWinType", comboDispWinType.Text },
                 { "comboRX2DispWinType", comboRX2DispWinType.Text },
                 { "chkActivePeakHoldRX1", chkActivePeakHoldRX1.Checked },
@@ -34592,6 +34584,7 @@ namespace Thetis
             comboGeneralProcessPriority.Text = "Normal";
             comboAudioSampleRate1.Text = "192000";
             comboAudioSampleRateRX2.Text = "192000";
+            setProfileAnalysers(_profile_fft_step, _profile_fft_step, _profile_waterfall_period, _profile_waterfall_period);
             comboDispWinType.Text = "Hann";
             comboRX2DispWinType.Text = "Hann";
             chkActivePeakHoldRX1.Checked = true;
@@ -34665,6 +34658,11 @@ namespace Thetis
         }
         public bool ValidFpsProfile()
         {
+            const int profile_fft_size = 4096 << _profile_fft_step; // MW0LGE(ai) Validate the actual analysers.
+            if (console.specRX.GetSpecRX(0).FFTSize != profile_fft_size || console.specRX.GetSpecRX(1).FFTSize != profile_fft_size ||
+                Display.WaterfallUpdatePeriod != _profile_waterfall_period || Display.RX2WaterfallUpdatePeriod != _profile_waterfall_period)
+                return false;
+
             StringBuilder sb = new StringBuilder();
 
             sb.Append(udDisplayFPS.Value).Append("|");
@@ -34998,13 +34996,73 @@ namespace Thetis
         private CheckBoxTS chkNNRPremium1, chkNNRPremium2;
         private readonly LabelTS[] nnrStatus = new LabelTS[2];
 
+        private NumericUpDownTS udNNRFloor1, udNNRFloor2;
+
+        // MW0LGE(ai) Share the same help across both receivers.
+        private void setNRToolTip(string text, params Control[] controls)
+        {
+            foreach (Control control in controls) toolTip1.SetToolTip(control, text);
+        }
+
+        private void initNoiseReductionPage()
+        {
+            tpDSPNR.Controls.Add(CreateNNRGroup(1, out chkNNRPremium1, out udNNRFloor1));
+            tpDSPNR.Controls.Add(CreateNNRGroup(2, out chkNNRPremium2, out udNNRFloor2));
+            var cw_note = new LabelTS
+            {
+                Name = "lblNNRCW", Left = 495, Top = 327, Width = 218, Height = 65,
+                Text = "CW NR3 bypasses EQ, fixed notches, SNB and pre-AGC ANF. Your settings are retained."
+            };
+            tpDSPNR.Controls.Add(cw_note);
+            setNRToolTip("CW NR3 needs a wider signal. These filters work again when you switch CW NR3 off.", cw_note);
+            setNRToolTip("Set up noise reduction and automatic notch filtering for each receiver.", tpDSPNR);
+            setNRToolTip("Choose when NR1, NR2 and ANF run. NR3 chooses its own position automatically.", groupBoxTS4, groupBoxTS5);
+            setNRToolTip("Run NR1, NR2 and ANF before automatic gain control adjusts the signal level.", radANFPreAGC, radANF2PreAGC);
+            setNRToolTip("Run NR1, NR2 and ANF after automatic gain control adjusts the signal level.", radANFPostAGC, radANFPostAGC2);
+
+            setNRToolTip("NR1 compares the signal with earlier audio to reduce background noise.", grpDSPLMSNR, grpDSPLMSNR2);
+            setNRToolTip("The automatic notch filter (ANF) finds and reduces steady whistles.", grpDSPLMSANF, grpDSPLMSANF2);
+            setNRToolTip("How many audio samples the filter uses. More samples need more processing power.",
+                lblLMSNRtaps, udLMSNRtaps, lblLMSNR2taps, udLMSNR2taps, lblLMSANFTaps, udLMSANFtaps, lblLMSANF2Taps, udLMSANF2taps);
+            setNRToolTip("How far back the filter looks to compare the current sound with earlier audio.",
+                lblLMSNRdelay, udLMSNRdelay, lblLMSNR2delay, udLMSNR2delay, lblLMSANFdelay, udLMSANFdelay, lblLMSANF2delay, udLMSANF2delay);
+            setNRToolTip("How quickly the filter adapts to changes. Too high a setting can distort the audio.",
+                lblLMSNRgain, udLMSNRgain, lblLMSNR2gain, udLMSNR2gain, lblLMSANFgain, udLMSANFgain, lblLMSANF2gain, udLMSANF2gain);
+            setNRToolTip("How quickly the filter forgets what it has learned. Higher values make it forget faster.",
+                lblLMSNRLeak, udLMSNRLeak, lblLMSNR2Leak, udLMSNR2Leak, lblLMSANFLeak, udLMSANFLeak, lblLMSANF2Leak, udLMSANF2Leak);
+
+            setNRToolTip("NR2 reduces noise separately at each audio frequency.", grpDSPNR2, grpDSPNR2RX2);
+            setNRToolTip("Choose how NR2 decides how much sound to keep at each frequency.", grpDSPGainMethod, grpDSPGainMethodRX2);
+            setNRToolTip("Use the signal level directly to decide how much sound to keep.", radDSPNR2Linear, radDSPNR2LinearRX2);
+            setNRToolTip("Use a scale that puts more emphasis on differences between quiet sounds.", radDSPNR2Log, radDSPNR2LogRX2);
+            setNRToolTip("Use the typical pattern of loud and quiet sounds in speech to help separate it from noise.", radDSPNR2Gamma, radDSPNR2GammaRX2);
+            setNRToolTip("Use a method trained on examples of speech and noise. Adjust it with T1 and T2.", radDSPNR2TRND, radDSPNR2TRNDRX2);
+            setNRToolTip("Raise T1 to reduce more noise with the Trained method.", labelTS277, udDSPNR2trainThresh, labelTS266, udDSPNR2trainThreshRX2);
+            setNRToolTip("Lower T2 to let more of a weak signal through with the Trained method.", labelTS268, udDSPNR2trainT2, labelTS267, udDSPNR2trainT2RX2);
+            setNRToolTip("Choose how NR2 works out the background noise level.", grpDSPNR2NPEMethod, grpDSPNR2NPEMethodRX2);
+            setNRToolTip("Estimate background noise by tracking the quietest parts of the signal.", radDSPNR2OSMS, radDSPNR2OSMSRX2);
+            setNRToolTip("Estimate the noise level by weighing how likely it is that speech is present.", radDSPNR2MMSE, radDSPNR2MMSERX2);
+            setNRToolTip("Try this when the background noise changes quickly.", radDSPNR2NSTAT, radDSPNR2NSTATRX2);
+            setNRToolTip("Reduce the watery or musical sounds that NR2 can leave behind.", chkDSPNR2AE, chkDSPNR2AERX2);
+            setNRToolTip("Mix a little background noise back in to make the audio sound more natural.", chkNR2PostProc_enable_rx1, chkNR2PostProc_enable_rx2);
+            setNRToolTip("How much background sound to mix back in. Zero adds none.", labelTS477, nudNR2PostProc_level_rx1, labelTS479, nudNR2PostProc_level_rx2);
+            setNRToolTip("Choose the mix. Zero uses what NR2 removed. At 100 you get only white noise in the mix.",
+                labelTS476, nudNR2PostProc_factor_rx1, labelTS478, nudNR2PostProc_factor_rx2);
+            setNRToolTip("How quickly the added white noise fades. Higher values give a slower fade.", labelTS475, nudNR2PostProc_rate_rx1, labelTS481, nudNR2PostProc_rate_rx2);
+            setNRToolTip("Set the upper limit of the audio frequencies you hear. Higher values let more treble through.",
+                labelTS474, nudNR2PostProc_taper_rx1, labelTS480, nudNR2PostProc_taper_rx2);
+        }
+
         internal void UpdateNNRStatus()
         {
             for (int rx = 0; rx < nnrStatus.Length; rx++)
-                if (nnrStatus[rx] != null)
-                    nnrStatus[rx].Text = "Active model - " + console.radio.GetDSPRX(rx, 0).NNRStatus;
+            {
+                if (nnrStatus[rx] == null) continue;
+                string model = console.radio.GetDSPRX(rx, 0).GetNNRStatus(out string position);
+                nnrStatus[rx].Text = position == null ? model :
+                    $"Active model - {model}\r\nPosition - {position} (Automatic)";
+            }
         }
-        private NumericUpDownTS udNNRFloor1, udNNRFloor2;
 
         private GroupBoxTS CreateNNRGroup(int rx, out CheckBoxTS premium, out NumericUpDownTS floor)
         {
@@ -35014,10 +35072,19 @@ namespace Thetis
             floor = new NumericUpDownTS { Name = "udNNRFloor" + rx, Minimum = -50, Maximum = -10, Value = -25, Left = 145, Top = 53, Width = 70 };
             group.Controls.Add(premium);
             group.Controls.Add(floor);
-            group.Controls.Add(new LabelTS { AutoSize = true, Text = "Mask floor (dB)", Left = 12, Top = 56 });
-            group.Controls.Add(new LabelTS { AutoSize = true, Text = "CW in CWL/CWU, voice otherwise.\nPosition is automatic.", Left = 12, Top = 84 });
-            nnrStatus[rx - 1] = new LabelTS { AutoSize = true, Left = 12, Top = 121 };
+            var mask_label = new LabelTS { AutoSize = true, Text = "Mask floor (dB)", Left = 12, Top = 56 };
+            var hint = new LabelTS { AutoSize = true, Text = "CW in CWL/CWU, voice otherwise.", Left = 12, Top = 82 };
+            nnrStatus[rx - 1] = new LabelTS { AutoSize = true, Left = 12, Top = 105 };
+            group.Controls.Add(mask_label);
+            group.Controls.Add(hint);
             group.Controls.Add(nnrStatus[rx - 1]);
+
+            // MW0LGE(ai) NR3 position is automatic, independent of the NR1/NR2/ANF controls.
+            setNRToolTip("NR3 uses a neural network to reduce background noise. It picks a model for your receive mode.", group, hint);
+            setNRToolTip("Tick for Premium or leave unticked for Standard. Premium uses more processing power.", premium);
+            setNRToolTip("How much background noise you hear. Move towards -50 dB for less noise or -10 dB for more.", mask_label, floor);
+            setNRToolTip("Shows the model actually in use. NR3 chooses its position automatically.\r\n" +
+                "Voice uses the level set by automatic gain control (AGC).\r\nCW needs a wider signal, so it runs before AGC.", nnrStatus[rx - 1]);
             premium.CheckedChanged += (sender, e) => { if (!initializing) ApplyNNRSettings(); };
             floor.ValueChanged += (sender, e) => { if (!initializing) ApplyNNRSettings(); };
             return group;
@@ -35843,6 +35910,11 @@ namespace Thetis
                 _frmBandwidth.Close();
                 _frmBandwidth = null;
             }
+        }
+
+        private void pbCMasio_Mic_Info_Click(object sender, EventArgs e)
+        {
+            toolTip1.Show(toolTip1.GetToolTip(pbCMasio_Mic_Info), pbCMasio_Mic_Info, 12 * 1000);
         }
 
         private void pbCMasio_InOut_Info_Click(object sender, EventArgs e)
@@ -37792,6 +37864,12 @@ namespace Thetis
 
     public class PADeviceInfo
     {
+        // MW0LGE(ai) Use Explorer's natural comparison with stable OrderBy for equal labels.
+        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern int StrCmpLogicalW(string left, string right);
+        internal static readonly IComparer<string> NameOrder = Comparer<string>.Create(StrCmpLogicalW);
+        internal int CableIndex { get; set; }
+
         private string _Name;
         private int _Index;
 
