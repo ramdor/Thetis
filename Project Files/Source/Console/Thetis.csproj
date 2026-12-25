@@ -694,7 +694,23 @@
     <Compile Include="database.cs">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="DisplayPerformance.cs" /> <!-- MW0LGE(ai) -->
+    <Compile Include="DisplayRates.cs" />
+    <!-- MW0LGE(ai) -->
+    <Compile Include="DisplayPerformance.cs" />
+    <!-- MW0LGE(ai) -->
+    <!-- MW0LGE(ai) Shaders are precompiled. Rebuild with Shaders\compile.cmd in a VS developer prompt. -->
+    <Compile Include="DisplayD3D.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="DisplayD3DSpectrum.cs" />
+    <Compile Include="DisplayD3DWaterfall.cs" />
+    <Compile Include="DisplayD3DTiming.cs" />
+    <None Include="Shaders\Spectrum.hlsl" />
+    <None Include="Shaders\Waterfall.hlsl" />
+    <None Include="Shaders\compile.cmd" />
+    <EmbeddedResource Include="Shaders\*.cso">
+      <LogicalName>Thetis.Shaders.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
     <Compile Include="display.cs">
       <SubType>Code</SubType>
     </Compile>
@@ -763,11 +779,46 @@
     <Compile Include="ivac.cs" />
     <!-- MW0LGE(ai) VAC routing -->
     <Compile Include="VacRouter.cs" />
+    <!-- MW0LGE(ai) Designer-editable forms and controls -->
+    <Compile Include="SetupVac.cs">
+      <DependentUpon>setup.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="VacOptimiser.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="VacOptimiser.Designer.cs">
+      <DependentUpon>VacOptimiser.cs</DependentUpon>
+    </Compile>
     <Compile Include="VacPanel.cs">
       <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="VacPanel.Designer.cs">
+      <DependentUpon>VacPanel.cs</DependentUpon>
+    </Compile>
+    <Compile Include="VacEditor.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="VacEditor.Designer.cs">
+      <DependentUpon>VacEditor.cs</DependentUpon>
+    </Compile>
+    <Compile Include="VacStatistics.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="VacStatistics.Designer.cs">
+      <DependentUpon>VacStatistics.cs</DependentUpon>
+    </Compile>
+    <Compile Include="WebClientSettings.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="WebClientSettings.Designer.cs">
+      <DependentUpon>WebClientSettings.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DiversityDetails.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="DiversityDetails.Designer.cs">
+      <DependentUpon>DiversityDetails.cs</DependentUpon>
     </Compile>
     <Compile Include="keyboard.cs" />
     <Compile Include="Memory\DXMemList.cs" />
@@ -1225,6 +1276,24 @@
     </EmbeddedResource>
     <EmbeddedResource Include="rxa.resx">
       <DependentUpon>rxa.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="VacOptimiser.resx">
+      <DependentUpon>VacOptimiser.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="VacPanel.resx">
+      <DependentUpon>VacPanel.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="VacEditor.resx">
+      <DependentUpon>VacEditor.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="VacStatistics.resx">
+      <DependentUpon>VacStatistics.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="WebClientSettings.resx">
+      <DependentUpon>WebClientSettings.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="DiversityDetails.resx">
+      <DependentUpon>DiversityDetails.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="setup.resx">
       <DependentUpon>setup.cs</DependentUpon>

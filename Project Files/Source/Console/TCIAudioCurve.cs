@@ -56,7 +56,7 @@ namespace Thetis
 
         public override string ToString()
         {
-            var fields = new string[3 + 3 * Gain.Length];
+            string[] fields = new string[3 + 3 * Gain.Length];
             fields[0] = _mode;
             fields[1] = Hold ? "true" : "false";
             fields[2] = number(Global, 1);

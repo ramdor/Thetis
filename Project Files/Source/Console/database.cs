@@ -4304,11 +4304,32 @@ namespace Thetis
             ensureTXOption(table, "EQUseLegacy", true);
             ensureTXOption(table, "RXParaEQData", "");
             ensureTXOption(table, "TXParaEQData", "");
+            // MW0LGE(ai) Retain the old global choice only for profiles that actually had a graph.
+            if (!getLegacyCFCDefault(table))
+            {
+                if (!table.Columns.Contains("CFCUseLegacy")) table.Columns.Add("CFCUseLegacy", typeof(bool));
+                foreach (DataRow row in table.Rows)
+                    if (row.IsNull("CFCUseLegacy") && !string.IsNullOrWhiteSpace(row["CFCParaEQData"] as string))
+                        row["CFCUseLegacy"] = false;
+            }
             ensureTXOption(table, "CFCUseLegacy", true);
             ensureTXOption(table, "CFCParaEQData", "");
             ensureTXOption(table, VacRouter.Column, "");
             ensureTXOption(table, "CFCPhaseRotatorAuto", false);
             ensureTXOption(table, "ALCTruePeak", false);
+        }
+
+        // MW0LGE(ai) Before CFC mode was per profile, the imported database held one Setup checkbox.
+        private static bool getLegacyCFCDefault(DataTable table)
+        {
+            if (table.TableName != "TXProfile" || !table.Columns.Contains("CFCParaEQData")) return true;
+            DataTable options = table.DataSet?.Tables["Options"];
+            if (options == null || !options.Columns.Contains("Key") || !options.Columns.Contains("Value")) return true;
+
+            foreach (DataRow option in options.Rows)
+                if (option["Key"] as string == "chkCFC_legacy" && bool.TryParse(option["Value"].ToString(), out bool legacy))
+                    return legacy;
+            return true;
         }
 
         private static void ensureTXOption(DataTable table, string name, object value)
@@ -9609,7 +9630,7 @@ namespace Thetis
                 if (table == null) continue; // Form tables are created on first use.
                 if (table.Columns["Key"]?.Ordinal != 0 || table.Columns["Value"]?.Ordinal != 1)
                     throw new InvalidDataException($"Invalid Key or Value column in table {name}.");
-                var keys = new HashSet<string>(StringComparer.Ordinal);
+                HashSet<string> keys = new HashSet<string>(StringComparer.Ordinal);
                 foreach (DataRow row in table.Rows)
                     if (row.IsNull("Key") || !keys.Add((string)row["Key"]))
                         throw new InvalidDataException($"Missing or duplicate Key in table {name}.");
@@ -11362,10 +11383,14 @@ namespace Thetis
             DataTable expanded = defaults.Clone();
             expanded.TableName = "TXProfile";
             DataRow template = defaults.Select("Name = 'Default'")[0];
+            bool legacy_cfc = getLegacyCFCDefault(old_table); // MW0LGE(ai)
             foreach (DataRow source in old_table.Rows)
             {
                 DataRow row = expanded.NewRow();
                 row.ItemArray = template.ItemArray;
+                // MW0LGE(ai) Keep slider-only profiles. Explicit per-profile choices below take precedence.
+                if (!legacy_cfc && !string.IsNullOrWhiteSpace(source["CFCParaEQData"] as string))
+                    row["CFCUseLegacy"] = false;
                 row["Name"] = source["Name"];
                 foreach (DataColumn column in old_table.Columns)
                 {

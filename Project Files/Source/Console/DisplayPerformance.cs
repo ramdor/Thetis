@@ -79,15 +79,29 @@ namespace Thetis
             private int _frames, _count, _accepted, _busy, _occluded, _rx1, _rx2;
             private long _pixels, _render, _end_draw, _present;
             internal long PanTicks, WaterfallTicks;
-            internal readonly List<int> Rates = new List<int>(11);
-            internal int RenderFps;
+            internal readonly List<double> Rates = new List<double>(11); // MW0LGE(ai)
+            internal double RenderFps;
             internal double LastValidCheck = double.MinValue;
             internal string Readings = "Measuring...";
+
+            // MW0LGE(ai) Discard the transition frame and old rolling samples, including on fallback.
+            private bool _shaders_active;
+            internal void SelectRenderer(bool shaders)
+            {
+                if (_shaders_active == shaders) return;
+                _shaders_active = shaders;
+                Rates.Clear();
+                LastValidCheck = double.MinValue;
+                Readings = "Measuring...";
+                RenderFps = 0;
+                _start = 0;
+            }
 
             internal void Begin(long now)
             {
                 if (_start == 0)
                 {
+                    resetCounters();
                     _start = _previous = now;
                     _bytes = GC.GetAllocatedBytesForCurrentThread();
                     return;
@@ -103,7 +117,7 @@ namespace Thetis
                 Array.Sort(_intervals, 0, _count);
                 double p95 = ms * _intervals[(_count * 95 - 1) / 100];
                 double p99 = ms * _intervals[(_count * 99 - 1) / 100];
-                RenderFps = (int)Math.Round(_frames / seconds);
+                RenderFps = _frames / seconds;
                 Rates.Add(RenderFps);
                 if (Rates.Count > 10) Rates.RemoveAt(0);
                 Readings = $"Present/s  OK {_accepted / seconds:F1}   Busy {_busy / seconds:F1}   Occluded {_occluded / seconds:F1}\n" +
@@ -113,6 +127,11 @@ namespace Thetis
                     $"Frame interval  P95 {p95:F2} ms   P99 {p99:F2} ms";
                 _start = now;
                 _bytes = bytes;
+                resetCounters();
+            }
+
+            private void resetCounters()
+            {
                 _frames = _count = _accepted = _busy = _occluded = _rx1 = _rx2 = 0;
                 _pixels = _render = _end_draw = _present = PanTicks = WaterfallTicks = 0;
             }
@@ -161,7 +180,8 @@ namespace Thetis
                     return;
                 }
                 int fft = console.specRX.GetSpecRX(rx - 1).FFTSize;
-                var key = (Volatile.Read(ref _agc_revision), fft, rate, low, high, mode, gain, hang);
+                (int, int fft, int rate, int low, int high, AGCMode mode, bool gain, bool hang) key =
+                    (Volatile.Read(ref _agc_revision), fft, rate, low, high, mode, gain, hang);
                 if (m_dElapsedFrameStart < _next && key.Equals(_key)) return;
 
                 int channel = WDSP.id(rx == 1 ? 0u : 2u, 0);
@@ -173,6 +193,52 @@ namespace Thetis
                 _key = key;
                 _next = m_dElapsedFrameStart + 50;
             }
+        }
+
+        // MW0LGE(ai) Use the delay shown in Setup, independent of how quickly either engine draws.
+        private static readonly WaterfallClock[] _waterfall_clocks = new WaterfallClock[2];
+
+        private struct WaterfallClock
+        {
+            private double _next, _interval, _last;
+            private bool _pending, _tx;
+
+            internal bool Due(double now, double interval, bool fresh, bool tx)
+            {
+                if (_interval != interval || _tx != tx || now < _last || now - _last > Math.Max(1000, interval * 2))
+                {
+                    _interval = interval;
+                    _next = now;
+                    _tx = tx;
+                    _pending = false;
+                }
+                _last = now;
+                _pending |= fresh;
+                if (!_pending || now + 0.000001 < _next) return false;
+
+                // Keep fractional deadlines, skip missed slots and never repeat an old FFT.
+                _pending = false;
+                _next = now - _next >= interval ? now + interval : _next + interval;
+                return true;
+            }
+        }
+
+        private static double waterfallInterval(int rx)
+        {
+            int period = rx == 1 ? waterfall_update_period : rx2_waterfall_update_period;
+            double fps = console?.DisplayFPS ?? 0;
+            return 1000.0 * Math.Max(1, period) / (fps > 0 ? fps : Math.Max(1, m_nFps));
+        }
+
+        // MW0LGE(ai) One timestamp per receiver. A stopped display must not replay the pause on resume.
+        private static readonly double[] _last_peak_frame = new double[2];
+
+        private static double peakFrameMs(int rx, double now)
+        {
+            double last = _last_peak_frame[rx - 1];
+            _last_peak_frame[rx - 1] = now;
+            double elapsed = now - last;
+            return last > 0 && elapsed > 0 && elapsed <= Math.Max(250, 2000 / Math.Max(1, console.DisplayFPS)) ? elapsed : 0;
         }
 
         private static readonly WaterfallBuffer[] _waterfall_buffers = { new WaterfallBuffer(), new WaterfallBuffer() };

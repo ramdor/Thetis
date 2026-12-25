@@ -18,7 +18,7 @@ internal static class VacChecks
     private static object get(object obj, string name) { return obj.GetType().GetProperty(name, flags).GetValue(obj, null); }
     private static void set(object obj, string name, object value)
     {
-        var prop = obj.GetType().GetProperty(name, flags);
+        PropertyInfo prop = obj.GetType().GetProperty(name, flags);
         if (prop.PropertyType.IsEnum) value = Enum.ToObject(prop.PropertyType, value);
         prop.SetValue(obj, value, null);
     }
@@ -30,8 +30,8 @@ internal static class VacChecks
 
     private static DataSet database(string layout)
     {
-        var data = new DataSet("Data");
-        var table = data.Tables.Add(layout == null ? "Other" : "VacRouting");
+        DataSet data = new DataSet("Data");
+        DataTable table = data.Tables.Add(layout == null ? "Other" : "VacRouting");
         table.Columns.Add("Key");
         table.Columns.Add("Value");
         table.Rows.Add("Layout", layout ?? "");
@@ -40,14 +40,14 @@ internal static class VacChecks
 
     private static void imports()
     {
-        var db = type("DB");
-        var ds = db.GetField("ds", flags);
-        foreach (var incoming in new[] { "imported", "", null })
+        Type db = type("DB");
+        FieldInfo ds = db.GetField("ds", flags);
+        foreach (string incoming in new[] { "imported", "", null })
         {
             ds.SetValue(null, database("local"));
             database(incoming).WriteXml("input.xml", XmlWriteMode.WriteSchema);
             check((bool)call(db, "ImportAndMergeDatabase", "input.xml", null, true), "DB import");
-            var result = ((DataSet)ds.GetValue(null)).Tables["VacRouting"];
+            DataTable result = ((DataSet)ds.GetValue(null)).Tables["VacRouting"];
             check(result.Rows.Count == 1 && (string)result.Rows[0]["Value"] == (incoming ?? "local"), "DB layout");
         }
     }
@@ -55,14 +55,14 @@ internal static class VacChecks
     // MW0LGE(ai) Migrate customised, sparse profiles without sharing values or altering the factory preset.
     private static void profileMigration()
     {
-        var db = type("DB");
-        var ds = db.GetField("ds", flags);
-        var data = new DataSet("Data");
+        Type db = type("DB");
+        FieldInfo ds = db.GetField("ds", flags);
+        DataSet data = new DataSet("Data");
         ds.SetValue(null, data);
         call(db, "AddTXProfileTable", "TXProfile", false);
         call(db, "AddTXProfileTable", "TXProfileDef", true);
-        var old = new DataSet("Data");
-        var table = old.Tables.Add("TXProfile");
+        DataSet old = new DataSet("Data");
+        DataTable table = old.Tables.Add("TXProfile");
         table.Columns.Add("Name");
         table.Columns.Add("MicGain", typeof(int));
         table.Columns.Add("FMMicGain", typeof(int));
@@ -74,9 +74,9 @@ internal static class VacChecks
         old.WriteXml("profiles.xml", XmlWriteMode.WriteSchema);
         check((bool)call(db, "ImportAndMergeDatabase", "profiles.xml", null, true), "profile migration");
         data = (DataSet)ds.GetValue(null);
-        var first = data.Tables["TXProfile"].Select("Name = 'Default'")[0];
-        var next = data.Tables["TXProfile"].Select("Name = 'Bob''s SSB'")[0];
-        var preset = data.Tables["TXProfileDef"].Select("Name = 'Default'")[0];
+        DataRow first = data.Tables["TXProfile"].Select("Name = 'Default'")[0];
+        DataRow next = data.Tables["TXProfile"].Select("Name = 'Bob''s SSB'")[0];
+        DataRow preset = data.Tables["TXProfileDef"].Select("Name = 'Default'")[0];
         check((int)first["MicGain"] == 7 && (int)first["FMMicGain"] == 9, "custom Default");
         check((string)first["VAC_Routing"] == "layout" && (string)first["TXParaEQData"] == "eq" &&
               (string)first["CFCParaEQData"] == "cfc", "profile routing and curves");
@@ -90,7 +90,7 @@ internal static class VacChecks
 
     private static void routing()
     {
-        var router = type("VacRouter");
+        Type router = type("VacRouter");
         string[] status = (string[])router.GetField("_status", flags).GetValue(null);
         for (int id = 0; id < 2; ++id)
         {
@@ -110,7 +110,7 @@ internal static class VacChecks
             {
                 set(source, "Matrix", custom);
                 object copy = call(source, "Duplicate", id, 3, 50);
-                var paths = (Array)get(copy, "Paths");
+                Array paths = (Array)get(copy, "Paths");
                 check(!(bool)get(copy, "Enabled") && (bool)get(copy, "Matrix"), "duplicate state");
                 check((int)get(paths.GetValue(4), "When") == (custom ? 3 : 0), "dormant microphone");
                 check((int)get(paths.GetValue(id == 0 ? 0 : 2), "When") != 0, "receiver retained");
@@ -120,10 +120,10 @@ internal static class VacChecks
 
     private static void profiles()
     {
-        var audio = type("Audio");
-        var router = type("VacRouter");
-        var table = new DataTable();
-        var row = table.Rows.Add();
+        Type audio = type("Audio");
+        Type router = type("VacRouter");
+        DataTable table = new DataTable();
+        DataRow row = table.Rows.Add();
         check(!(bool)call(router, "ChangesRouting", row), "pre-routing profile");
         table.Columns.Add("VAC_Routing");
         check(!(bool)call(router, "ChangesRouting", row), "empty routing");
@@ -142,7 +142,7 @@ internal static class VacChecks
             for (int id = 0; id < 2; ++id)
             {
                 object copy = call(call(type("VacCable"), "Create", id), "Duplicate", id, 3, tx_af);
-                var paths = (Array)get(copy, "Paths");
+                Array paths = (Array)get(copy, "Paths");
                 int expected = split == (id == 1) ? 1 : 3;
                 check((int)get(paths.GetValue(id == 0 ? 0 : 2), "When") == expected, "split RX");
                 if (id == 0) check((int)get(paths.GetValue(1), "When") == expected, "split sub");
@@ -163,7 +163,7 @@ internal static class VacChecks
     private static void profileControls()
     {
         Type setup = type("Setup"), db = type("DB");
-        var form = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(setup);
+        object form = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(setup);
         GC.SuppressFinalize(form);
         const string controls =
             "chkVAC1_Force2 chkVAC1_Force chkVAC2_Force2 chkVAC2_Force chkSwapIQVac1 chkSwapIQVac2 " +
@@ -179,13 +179,13 @@ internal static class VacChecks
             "comboAudioDriver3 comboAudioInput3 comboAudioOutput3 chkVAC2ExclusiveIn chkVAC2ExclusiveOut";
         foreach (string name in controls.Split(' '))
         {
-            var field = setup.GetField(name, flags);
+            FieldInfo field = setup.GetField(name, flags);
             field.SetValue(form, Activator.CreateInstance(field.FieldType));
         }
-        var data = new DataSet();
+        DataSet data = new DataSet();
         db.GetField("ds", flags).SetValue(null, data);
         call(db, "AddTXProfileTable", "TXProfile", false);
-        var row = data.Tables["TXProfile"].NewRow();
+        DataRow row = data.Tables["TXProfile"].NewRow();
         foreach (DataColumn column in row.Table.Columns)
         {
             if (column.DataType == typeof(string)) row[column] = "";
@@ -215,24 +215,24 @@ internal static class VacChecks
     // MW0LGE(ai) Use the real CAT handlers with sparse PortAudio IDs and duplicate display names.
     private static void deviceLists(object form, DataRow row)
     {
-        var console = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type("Console"));
+        object console = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type("Console"));
         GC.SuppressFinalize(console);
         type("Console").GetField("m_objSetupFormLocker", flags).SetValue(console, new object());
         type("Console").GetField("m_frmSetupForm", flags).SetValue(console, form);
-        var parser = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type("CATParser"));
+        object parser = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type("CATParser"));
         type("CATParser").GetField("nSet", flags).SetValue(parser, 2);
         type("CATParser").GetField("nAns", flags).SetValue(parser, 2);
-        var commands = Activator.CreateInstance(type("CATCommands"));
+        object commands = Activator.CreateInstance(type("CATCommands"));
         type("CATCommands").GetField("console", flags).SetValue(commands, console);
         type("CATCommands").GetField("parser", flags).SetValue(commands, parser);
 
         // MW0LGE(ai) Exercise real CAT and TCI properties without powering a radio.
-        var optimiser = type("VacOptimiser");
-        var radio = type("Audio").GetField("console", flags);
+        Type optimiser = type("VacOptimiser");
+        FieldInfo radio = type("Audio").GetField("console", flags);
         object saved = radio.GetValue(null);
         foreach (string key in new[] { "chkMOX", "chkTUN", "chk2TONE" })
         {
-            var field = type("Console").GetField(key, flags);
+            FieldInfo field = type("Console").GetField(key, flags);
             field.SetValue(console, Activator.CreateInstance(field.FieldType));
         }
         int notifications = 0;
@@ -258,17 +258,17 @@ internal static class VacChecks
         }
         finally { radio.SetValue(null, saved); }
 
-        var names = new[] { "Line 12", "Line 2", "Line 1", "Line 2", "Line 10" };
+        string[] names = new[] { "Line 12", "Line 2", "Line 1", "Line 2", "Line 10" };
         int[] order = { 2, 1, 3, 4, 0 };
         string[] codes = { "ZZVI", "ZZVO", "ZZVR", "ZZVT" };
         for (int i = 0; i < codes.Length; ++i)
         {
             string direction = i % 2 == 0 ? "Input" : "Output";
             string column = "VAC" + (1 + i / 2) + "_Audio" + direction;
-            var box = (ComboBox)type("Setup").GetField("comboAudio" + direction + (2 + i / 2), flags).GetValue(form);
+            ComboBox box = (ComboBox)type("Setup").GetField("comboAudio" + direction + (2 + i / 2), flags).GetValue(form);
             box.DropDownStyle = ComboBoxStyle.DropDownList;
             if (direction == "Output") box.DisplayMember = "sdfg";
-            var items = new System.Collections.ArrayList();
+            System.Collections.ArrayList items = new System.Collections.ArrayList();
             call(type("Setup"), "fillVacDevices", box, items);
             call(type("Setup"), "selectVacDevice", box, 0);
             check(box.SelectedIndex == -1, "empty device list");
@@ -293,16 +293,16 @@ internal static class VacChecks
         }
         check(!(bool)call(form, "vacProfileChanged", row), "saved device names unchanged");
         // MW0LGE(ai) Exercise CAT on a worker with an actual control handle, without showing Setup.
-        using (var host = new Form())
+        using (Form host = new Form())
         {
-            var input = (ComboBox)type("Setup").GetField("comboAudioInput2", flags).GetValue(form);
+            ComboBox input = (ComboBox)type("Setup").GetField("comboAudioInput2", flags).GetValue(form);
             host.Controls.Add(input);
             check(input.Handle != IntPtr.Zero, "VAC device handle");
             bool previous = Control.CheckForIllegalCrossThreadCalls;
             Control.CheckForIllegalCrossThreadCalls = true;
             try
             {
-                var worker = System.Threading.Tasks.Task.Factory.StartNew(() =>
+                System.Threading.Tasks.Task worker = System.Threading.Tasks.Task.Factory.StartNew(() =>
                 {
                     call(commands, "ZZVI", "03");
                     check((string)call(commands, "ZZVI", "") == "03", "CAT device on worker");
@@ -315,9 +315,9 @@ internal static class VacChecks
                 host.Controls.Remove(input);
             }
         }
-        using (var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList })
+        using (ComboBox box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList })
         {
-            var list = new System.Collections.Generic.List<string>(names);
+            System.Collections.Generic.List<string> list = new System.Collections.Generic.List<string>(names);
             call(type("VacEditor"), "choose", box, list, "Line 12", false);
             check(box.SelectedIndex == 0 && (string)box.Items[2] == "Line 1", "driver order");
             call(type("VacEditor"), "choose", box, list, "Line 10", true);
@@ -332,7 +332,7 @@ internal static class VacChecks
 
     private static void clocks()
     {
-        var router = type("VacRouter");
+        Type router = type("VacRouter");
         object cable = call(type("VacCable"), "Create", 2);
         set(cable, "Direction", 2);
         foreach (int rate in (int[])router.GetField("Rates", flags).GetValue(null))
@@ -362,13 +362,13 @@ internal static class VacChecks
     // MW0LGE(ai) Exercise the real dropdown commit and formatting path without showing the dialog.
     private static void sourceEditor()
     {
-        var editor = type("VacEditor");
+        Type editor = type("VacEditor");
         object cable = call(type("VacCable"), "Create", 2);
-        using (var host = new Panel())
-        using (var form = (Form)Activator.CreateInstance(editor, flags, null, new object[] { 2, cable, false }, null))
+        using (Panel host = new Panel())
+        using (Form form = (Form)Activator.CreateInstance(editor, flags, null, new object[] { 2, cable, false }, null))
         {
-            var grid = (DataGridView)editor.GetField("_paths", flags).GetValue(form);
-            var tabs = (TabControl)editor.GetField("_tabs", flags).GetValue(form);
+            DataGridView grid = (DataGridView)editor.GetField("_paths", flags).GetValue(form);
+            TabControl tabs = (TabControl)editor.GetField("_tabs", flags).GetValue(form);
             grid.DataError += (sender, e) => { e.ThrowException = true; };
             tabs.SelectedIndex = 1;
             form.TopLevel = false;
@@ -377,13 +377,13 @@ internal static class VacChecks
             form.Visible = true;
             foreach (int col in new[] { 1, 4 })
             {
-                var values = Enum.GetValues(type(col == 1 ? "VacGate" : "VacChannels"));
+                Array values = Enum.GetValues(type(col == 1 ? "VacGate" : "VacChannels"));
                 for (int i = 1; i <= values.Length; ++i)
                 {
-                    var cell = grid.Rows[2].Cells[col];
+                    DataGridViewCell cell = grid.Rows[2].Cells[col];
                     grid.CurrentCell = cell;
                     check(grid.IsCurrentCellInEditMode || grid.BeginEdit(true), "start RX2 edit");
-                    var combo = (ComboBox)grid.EditingControl;
+                    ComboBox combo = (ComboBox)grid.EditingControl;
                     object choice = values.GetValue(i % values.Length);
                     combo.SelectedItem = choice;
                     grid.NotifyCurrentCellDirty(true);
@@ -413,13 +413,13 @@ internal static class VacChecks
     // MW0LGE(ai) Round-trip old RX and Both monitor routes through the real editor without a live radio.
     private static void sourceSettings()
     {
-        var router = type("VacRouter");
-        var editor = type("VacEditor");
+        Type router = type("VacRouter");
+        Type editor = type("VacEditor");
         foreach (int id in new[] { 0, 1, 2 })
         foreach (object gate in Enum.GetValues(type("VacGate")))
         {
             object cable = call(type("VacCable"), "Create", id);
-            var paths = (Array)get(cable, "Paths");
+            Array paths = (Array)get(cable, "Paths");
             object monitor = paths.GetValue(3);
             set(monitor, "When", (int)gate);
             set(monitor, "Gain", -7);
@@ -427,16 +427,16 @@ internal static class VacChecks
             set(monitor, "Channels", 4);
             if (id == 1) set(cable, "Matrix", true);
             string before = (string)call(router, "encode", cable);
-            using (var form = (Form)Activator.CreateInstance(editor, flags, null, new object[] { id, cable, false }, null))
+            using (Form form = (Form)Activator.CreateInstance(editor, flags, null, new object[] { id, cable, false }, null))
             {
-                var grid = (DataGridView)editor.GetField("_paths", flags).GetValue(form);
+                DataGridView grid = (DataGridView)editor.GetField("_paths", flags).GetValue(form);
                 grid.DataError += (sender, e) => { e.ThrowException = true; };
                 ((TabControl)editor.GetField("_tabs", flags).GetValue(form)).SelectedIndex = id < 2 ? 0 : 1;
                 grid.CreateControl();
                 check(grid.Columns[1].HeaderText == "Active during" && grid.Columns[5].ReadOnly, "routing headings");
                 foreach (DataGridViewRow row in grid.Rows)
                 {
-                    var cell = (DataGridViewComboBoxCell)row.Cells[1];
+                    DataGridViewComboBoxCell cell = (DataGridViewComboBoxCell)row.Cells[1];
                     check(row.Cells[0].ToolTipText.Length > 0, "source help " + row.Index);
                     foreach (object choice in Enum.GetValues(type("VacGate")))
                     {
@@ -444,7 +444,7 @@ internal static class VacChecks
                         check((Array.IndexOf((Array)cell.DataSource, choice) >= 0) == allowed, "source choices " + row.Index + " " + choice);
                     }
                 }
-                var saved = grid.Rows[3].Cells[1];
+                DataGridViewCell saved = grid.Rows[3].Cells[1];
                 check((string)saved.FormattedValue == gate.ToString(), "saved monitor choice");
                 if (id != 0)
                 {
@@ -453,7 +453,7 @@ internal static class VacChecks
                     check(gate.Equals(((ComboBox)grid.EditingControl).SelectedItem), "monitor dropdown " + gate);
                     foreach (int value in new[] { 2, 0, (int)gate })
                     {
-                        var choice = Enum.ToObject(type("VacGate"), value);
+                        object choice = Enum.ToObject(type("VacGate"), value);
                         ((ComboBox)grid.EditingControl).SelectedItem = choice;
                         grid.NotifyCurrentCellDirty(true);
                         check(grid.CommitEdit(DataGridViewDataErrorContexts.Commit) && choice.Equals(saved.Value), "monitor " + choice);
@@ -471,8 +471,8 @@ internal static class VacChecks
     // MW0LGE(ai) Verify detached candidates for every slot. No audio devices or saved profiles are touched.
     private static void optimisation()
     {
-        var optimiser = type("VacOptimiser");
-        var router = type("VacRouter");
+        Type optimiser = type("VacOptimiser");
+        Type router = type("VacRouter");
         foreach (bool input in new[] { false, true })
         for (int id = 0; id < (int)router.GetField("Count", flags).GetRawConstantValue(); ++id)
         {
@@ -508,20 +508,20 @@ internal static class VacChecks
         check(((int[])call(optimiser, "Requests", 0, 5.0, 240)).Length == 0, "already minimum latency");
         foreach (int request in (int[])call(optimiser, "Requests", 240, 240.0, 240))
             check(request >= 0 && request < 240, "legacy latency range");
-        var readings = type("VacReading");
-        var trial_type = type("VacTrial");
-        var first = Activator.CreateInstance(readings, true);
+        Type readings = type("VacReading");
+        Type trial_type = type("VacTrial");
+        object first = Activator.CreateInstance(readings, true);
         call(first, "Add", 0, 10, 20, 5, 1.0, 960, 480, 10.0);
-        var stable = Activator.CreateInstance(trial_type, flags, null, new object[] { null, "stable", first }, null);
+        object stable = Activator.CreateInstance(trial_type, flags, null, new object[] { null, "stable", first }, null);
         call(stable, "Add", first);
         check((int)get(stable, "Errors") == 0, "counted historical errors");
         foreach (string counter in new[] { "Driver", "Routing", "Under", "Over", "Drops", "Late" })
         {
-            var next = Activator.CreateInstance(readings, true);
+            object next = Activator.CreateInstance(readings, true);
             call(next, "Add", 0, 10, 20, 5, 1.00002, 960, 470, 9.79);
             FieldInfo value = readings.GetField(counter, flags);
             value.SetValue(next, (int)value.GetValue(next) + 1);
-            var failed = Activator.CreateInstance(trial_type, flags, null, new object[] { null, "failed", first }, null);
+            object failed = Activator.CreateInstance(trial_type, flags, null, new object[] { null, "failed", first }, null);
             call(failed, "Add", next);
             check((int)get(failed, "Errors") == 1 && (double)get(failed, "Swing") > 0, "diagnostics " + counter);
             check(!(bool)call(failed, "Better", stable, true, false), "unsafe clock recommendation");
@@ -531,23 +531,23 @@ internal static class VacChecks
         // MW0LGE(ai) Reject a win on paper that adds real buffering or breaks duplex audio.
         Func<double, double, double, int, object> measure = (driver, ring, queue, opposite) =>
         {
-            var sample = Activator.CreateInstance(readings, true);
+            object sample = Activator.CreateInstance(readings, true);
             call(sample, "Add", 0, 0, 0, 0, 1.0, 960, 480, ring);
             call(sample, "Buffer", true, 0, ring, queue);
             readings.GetField("Delay", flags).SetValue(sample, driver);
             readings.GetField("OppositeMask", flags).SetValue(sample, 4);
-            var trial = Activator.CreateInstance(trial_type, flags, null, new object[] { null, "test", sample }, null);
-            var result = Activator.CreateInstance(readings, true);
-            foreach (var f in readings.GetFields(flags))
+            object trial = Activator.CreateInstance(trial_type, flags, null, new object[] { null, "test", sample }, null);
+            object result = Activator.CreateInstance(readings, true);
+            foreach (FieldInfo f in readings.GetFields(flags))
                 if (!f.IsInitOnly && !f.IsStatic) f.SetValue(result, f.GetValue(sample));
             readings.GetField("Opposite", flags).SetValue(result, opposite);
             call(trial, "Add", result);
             return trial;
         };
-        var baseline = measure(5, 5, 1, 0);
-        var good = measure(4, 5, 1, 0);
+        object baseline = measure(5, 5, 1, 0);
+        object good = measure(4, 5, 1, 0);
         check((bool)call(good, "Better", baseline, false, true), "missed real driver improvement");
-        foreach (var problem in new[] { measure(4, 7.5, 1, 0), measure(4, 5, 2, 0), measure(4, 5, -1, 0), measure(4, 5, 1, 1) })
+        foreach (object problem in new[] { measure(4, 7.5, 1, 0), measure(4, 5, 2, 0), measure(4, 5, -1, 0), measure(4, 5, 1, 1) })
             check(!(bool)call(problem, "Better", baseline, false, true), "accepted slower, incomplete or faulty duplex path");
         set(good, "Startup", 1);
         check(!(bool)call(good, "Better", baseline, false, true), "ignored startup errors");
@@ -556,14 +556,14 @@ internal static class VacChecks
         call(first, "Buffer", true, 0, 8.0, 1.0);
         call(first, "Buffer", true, 1, 2.0, 5.0);
         check((double)readings.GetField("Buffered", flags).GetValue(first) == 9, "mixed unrelated ring and queue maxima");
-        var moving = Activator.CreateInstance(readings, true);
+        object moving = Activator.CreateInstance(readings, true);
         readings.GetField("Mask", flags).SetValue(moving, 8);
         ((uint[])readings.GetField("Reads", flags).GetValue(moving))[3] = 4;
         try { call(moving, "CheckProgress", first); throw new Exception("accepted stalled writer"); }
         catch (TargetInvocationException ex) { check(ex.InnerException is InvalidOperationException, "wrong stall error"); }
         ((uint[])readings.GetField("Writes", flags).GetValue(moving))[3] = 3;
         call(moving, "CheckProgress", first);
-        var custom = Activator.CreateInstance(type("VacClock"), true);
+        object custom = Activator.CreateInstance(type("VacClock"), true);
         check((int)call(optimiser, "LongSeconds", custom, null, 1500.0, true) == 300, "short long test");
         set(custom, "FFMax", 1048576);
         check((int)call(optimiser, "LongSeconds", custom, null, 750.0, true) >= 1402, "truncated clock window");

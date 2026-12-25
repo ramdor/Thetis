@@ -485,7 +485,7 @@ namespace Thetis
             // MW0LGE(ai) Build and validate a separate database before changing this instance's active GUID.
             string original_file = DB.FileName;
             string original_version = DB.VersionString;
-            var original_data = DB.ds;
+            System.Data.DataSet original_data = DB.ds;
             string folder = createNewDBFolder(out Guid guid);
             if (string.IsNullOrEmpty(folder)) throw new IOException("Could not create the database folder.");
 
@@ -497,7 +497,7 @@ namespace Thetis
                     throw new InvalidDataException("The database could not be merged. " + log);
 
                 DB.SaveAndVerifyUpgrade();
-                var info = new DatabaseInfo
+                DatabaseInfo info = new DatabaseInfo
                 {
                     GUID = guid, FullPath = folder, VersionNumber = DB.VersionNumber, VersionString = DB.VersionString,
                     Description = (source?.Description ?? "Default") + " (" + DB.VersionNumber + ")",
@@ -505,7 +505,7 @@ namespace Thetis
                     Model = source?.Model ?? HPSDRModel.HERMES
                 };
                 File.WriteAllText(Path.Combine(folder, "dbman.json"), JsonConvert.SerializeObject(info, Newtonsoft.Json.Formatting.Indented));
-                var settings = new DBSettings { ActiveDB_GUID = guid, ActiveDB_File = guid + "\\database.xml" };
+                DBSettings settings = new DBSettings { ActiveDB_GUID = guid, ActiveDB_File = guid + "\\database.xml" };
                 if (!makeDBActive(guid)) throw new IOException("Could not switch to the updated database.");
                 _dbman_settings = settings;
                 DatabaseName = info.Description;
@@ -735,7 +735,7 @@ namespace Thetis
             string pending = path + "." + Guid.NewGuid() + ".tmp";
             try
             {
-                var settings = new DBSettings { ActiveDB_GUID = guid, ActiveDB_File = guid + "\\database.xml" };
+                DBSettings settings = new DBSettings { ActiveDB_GUID = guid, ActiveDB_File = guid + "\\database.xml" };
                 if (!File.Exists(_db_data_path + settings.ActiveDB_File)) return false;
                 File.WriteAllText(pending, JsonConvert.SerializeObject(settings, Newtonsoft.Json.Formatting.Indented));
                 if (File.Exists(path)) File.Replace(pending, path, null);

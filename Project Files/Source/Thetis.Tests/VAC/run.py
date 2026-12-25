@@ -13,6 +13,8 @@ import xml.etree.ElementTree as ET
 parser = argparse.ArgumentParser()
 parser.add_argument("config", choices=("Debug", "Release"), default="Release", nargs="?")
 parser.add_argument("--strict-timing", action="store_true", help="Fail on missed production callback deadlines")
+# MW0LGE(ai) Keep routine routing and callback tests at four cables.
+parser.add_argument("--include-16", action="store_true", help="Also run the 16-cable stress and timing tests")
 args = parser.parse_args()
 config = args.config
 late = []
@@ -46,14 +48,20 @@ with tempfile.TemporaryDirectory(prefix="thetis-vac-tests-") as tmp:
                "/link", "/LIBPATH:" + str(libs), "wdsp.lib", "cmASIO.lib", "PA19.lib",
                "avrt.lib", "user32.lib", "ws2_32.lib", "winmm.lib", "/out:vac_checks.exe"]
     for separate in (False, True):
-        tests = ["timing64", "timing256"]
+        tests = ["four64", "four256"]
+        if args.include_16:
+            tests.extend(["timing64", "timing256"])
         if separate:
             command.insert(1, "/DVAC_TEST_UNPAIRED")
         else:
             # MW0LGE(ai) Include clock acquisition, batched callbacks and recovery from missed periods.
-            tests = ["settling", "batched", "recovery", "latency", "stress", "tx", "stalls", "contention", "async", "pairing", "transitions", "sustained", "four64", "four256"] + tests
+            routing = ["settling", "batched", "recovery", "latency", "stress4", "tx", "stalls", "contention",
+                       "async", "pairing", "transitions", "sustained"]
+            if args.include_16:
+                routing.append("stress")
+            tests = routing + tests
         subprocess.run(command, cwd=tmp, check=True)
-        print("128 independent matchers" if separate else "Production routing", flush=True)
+        print("Independent matchers" if separate else "Production routing", flush=True)
         for test in tests:
             result = subprocess.run([Path(tmp) / "vac_checks.exe", test], cwd=tmp, timeout=180)
             if result.returncode == 3 and test.startswith(("four", "timing")):

@@ -181,7 +181,7 @@ namespace Thetis
         {
             set
             {
-                var radio = Audio.console?.radio;
+                Radio radio = Audio.console?.radio;
                 for (int rx = 0; rx < 2; rx++)
                     for (int sub = 0; sub < 2; sub++)
                     {
@@ -4062,7 +4062,7 @@ namespace Thetis
         //notch is included if filter width is enough to be within the BW
         public static List<MNotch> NotchesInBW(double centreBWFreqHz, int lowHz, int highHz)
         {
-            var result = new List<MNotch>();
+            List<MNotch> result = new List<MNotch>();
             NotchesInBW(centreBWFreqHz, lowHz, highHz, result);
             return result;
         }

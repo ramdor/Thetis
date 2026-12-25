@@ -107,7 +107,7 @@ namespace Thetis
 
         internal static VacCable Create(int id)
         {
-            var cable = new VacCable { Name = "VAC" + (id + 1), Matrix = id >= 2,
+            VacCable cable = new VacCable { Name = "VAC" + (id + 1), Matrix = id >= 2,
                 Direction = id < 2 ? VacDirection.Duplex : VacDirection.Output };
             cable.Paths[id == 1 ? 2 : 0].When = VacGate.RX;
             if (id == 0) cable.Paths[1].When = VacGate.RX;
@@ -118,7 +118,7 @@ namespace Thetis
         internal VacCable Duplicate(int source, int id, int tx_af)
         {
             bool automatic = source < 2 && !Matrix;
-            var cable = automatic ? Create(source) : VacRouter.Copy(this);
+            VacCable cable = automatic ? Create(source) : VacRouter.Copy(this);
             cable.Name = "VAC" + (id + 1);
             cable.Enabled = false;
             cable.Matrix = true;
@@ -126,7 +126,7 @@ namespace Thetis
             {
                 // A custom cable snapshots the current split and monitor settings.
                 if ((Audio.RX2Enabled && Audio.VFOBTX) != (source == 1))
-                    foreach (var path in cable.Paths)
+                    foreach (VacPath path in cable.Paths)
                         if (path.When == VacGate.RX) path.When = VacGate.Both;
                 // MW0LGE(ai) In receive the master AF slider shows RX volume. Use the saved TX level.
                 if (source == 0 && Audio.MON && tx_af > 0)
@@ -288,7 +288,7 @@ namespace Thetis
 
         internal static bool NeedsTransmitPermission(int id)
         {
-            var cable = _layout.Cables[id];
+            VacCable cable = _layout.Cables[id];
             return cable != null && (id == _layout.TX || (id >= 2 && cable.Direction != VacDirection.Output) ||
                 (cable.Matrix && cable.Paths.Skip(3).Any(p => p.When != VacGate.Off)));
         }
@@ -441,7 +441,7 @@ namespace Thetis
                 // MW0LGE(ai) Keep old profiles usable if they contain a window that is too short.
                 for (int i = 2; i < Count; ++i) next.Cables[i]?.CheckClocks(true);
                 string json = encode(next);
-                var old = _layout;
+                VacLayout old = _layout;
                 _layout = next;
                 _saved = json == _default ? "" : json;
                 if (save)
@@ -452,12 +452,12 @@ namespace Thetis
                 if (_powered)
                 {
                     // Release all changing endpoints before acquiring any, including exclusive device swaps.
-                    var reopen = new bool[Count];
-                    var update = new bool[Count];
+                    bool[] reopen = new bool[Count];
+                    bool[] update = new bool[Count];
                     for (int i = 0; i < Count; ++i)
                     {
-                        var before = old.Cables[i];
-                        var after = next.Cables[i];
+                        VacCable before = old.Cables[i];
+                        VacCable after = next.Cables[i];
                         if (encode(before) == encode(after)) continue;
                         if (i < 2)
                         {
@@ -530,7 +530,7 @@ namespace Thetis
                     }
                     return true;
                 }
-                var next = Copy(_layout);
+                VacLayout next = Copy(_layout);
                 next.Cables[id].Enabled = enabled;
                 Apply(next);
                 return true;
@@ -552,7 +552,7 @@ namespace Thetis
             {
                 int index = PA19.PA_HostApiDeviceIndexToDeviceIndex(host, i);
                 if (index < 0) continue;
-                var dev = PA19.PA_GetDeviceInfo(index);
+                PA19.PaDeviceInfo dev = PA19.PA_GetDeviceInfo(index);
                 if (dev.name != name || (input ? dev.maxInputChannels < 1 : dev.maxOutputChannels < 2)) continue;
                 if (found >= 0) throw new InvalidOperationException("Duplicate device name");
                 found = i;
@@ -568,7 +568,7 @@ namespace Thetis
         // MW0LGE(ai) Commit just the verified extra cable. Reopening it here could fail or change its timing.
         internal static void AcceptPreview(int id, VacCable cable)
         {
-            var next = Copy(_layout);
+            VacLayout next = Copy(_layout);
             next.Cables[id] = cable;
             if (!next.Valid()) throw new InvalidOperationException("Check the VAC settings.");
             string json = encode(next);
@@ -605,7 +605,7 @@ namespace Thetis
 
         private static void start(int id, bool update = false, VacCable trial = null)
         {
-            var cable = trial ?? _layout.Cables[id];
+            VacCable cable = trial ?? _layout.Cables[id];
             try
             {
                 // MW0LGE(ai) Live level and routing changes keep the device and its original defaults.
@@ -620,7 +620,7 @@ namespace Thetis
                     if (cable.Direction != VacDirection.Input) output = device(host, cable.Output, false, out _default_out[id]);
                 }
                 double input_latency = _default_in[id], output_latency = _default_out[id];
-                var settings = new[] { latency(cable.InLatency, input_latency), latency(cable.OutLatency, output_latency),
+                double[] settings = new[] { latency(cable.InLatency, input_latency), latency(cable.OutLatency, output_latency),
                     latency(cable.PAIn, input_latency), latency(cable.PAOut, output_latency), scale(cable.TXGain), scale(cable.RXGain) }
                     .Concat(cable.OutClock.Values()).Concat(cable.InClock.Values()).ToArray();
                 int flags = (cable.ExclusiveIn ? 1 : 0) | (cable.ExclusiveOut ? 2 : 0) | (cable.Combine ? 4 : 0);
@@ -641,7 +641,7 @@ namespace Thetis
             int result = 1;
             if (_layout.Cables[id].Matrix && !iq)
             {
-                var settings = new double[22];
+                double[] settings = new double[22];
                 Array.Copy(tuning, 0, settings, 6, tuning.Length);
                 result = open(id, 0, 0, 0, 48000, 256, 0, settings);
             }
@@ -654,14 +654,14 @@ namespace Thetis
 
         private static int open(int id, int host, int input, int output, int rate, int size, int flags, double[] settings, bool update = false)
         {
-            var cable = _layout.Cables[id];
+            VacCable cable = _layout.Cables[id];
             int[] gates = new int[Sources.Length];
-            var gains = new double[Sources.Length * 2];
+            double[] gains = new double[Sources.Length * 2];
             if (cable.Format == VacFormat.Audio)
             {
                 for (int j = 0; j < cable.Paths.Length; ++j)
                 {
-                    var p = cable.Paths[j];
+                    VacPath p = cable.Paths[j];
                     gates[j] = (int)p.When | ((int)p.Channels << 8);
                     double gain = scale(p.Gain);
                     gains[2*j] = gain * Math.Min(1, 1 - p.Pan / 100.0);

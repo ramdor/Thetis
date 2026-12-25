@@ -91,6 +91,22 @@ namespace Thetis
         private System.Windows.Forms.NumericUpDownTS udAngle;
         private System.Windows.Forms.CheckBox chkEnable;
         private Panel panelDivControls; // MW0LGE(ai)
+        private System.Windows.Forms.Panel modePanel;
+        private System.Windows.Forms.Panel manualPanel;
+        private System.Windows.Forms.CheckBoxTS chkShowRadar;
+        private System.Windows.Forms.Label lblMode;
+        private System.Windows.Forms.ComboBoxTS comboAutoNull;
+        private System.Windows.Forms.ButtonTS btnNullDetails;
+        private System.Windows.Forms.Label lblSource;
+        private System.Windows.Forms.ComboBoxTS rxSource;
+        private System.Windows.Forms.Label lblReference;
+        private System.Windows.Forms.ComboBoxTS referenceSource;
+        private System.Windows.Forms.LabelTS lblNullState;
+        private System.Windows.Forms.LabelTS lblNullWeight;
+        private System.Windows.Forms.Button btnListen;
+        private System.Windows.Forms.ButtonTS btnAcquire;
+        private System.Windows.Forms.ButtonTS btnHold;
+        private System.Windows.Forms.ButtonTS btnCopyNull;
         private LabelTS labelTS6;
         private ButtonTS btnShift180;
         private ButtonTS btnShiftUp45;
@@ -211,7 +227,7 @@ namespace Thetis
             Common.RestoreForm(this, "DiversityForm", true);
             if (!chkShowRadar.Checked) // MW0LGE(ai)
             {
-                var settings = DB.GetVarsDictionary("DiversityForm");
+                System.Collections.Generic.Dictionary<string, string> settings = DB.GetVarsDictionary("DiversityForm");
                 if (settings.TryGetValue("RadarWidth", out string width) && settings.TryGetValue("RadarHeight", out string height) &&
                     ushort.TryParse(width, out ushort w) && ushort.TryParse(height, out ushort h) && w > 0 && h > 0)
                     expandedSize = new Size(w, h);
@@ -421,8 +437,26 @@ namespace Thetis
         {
             this.components = new System.ComponentModel.Container();
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(DiversityForm));
+            // MW0LGE(ai)
+            this.modePanel = new System.Windows.Forms.Panel();
+            this.manualPanel = new System.Windows.Forms.Panel();
+            this.chkShowRadar = new System.Windows.Forms.CheckBoxTS();
+            this.lblMode = new System.Windows.Forms.Label();
+            this.comboAutoNull = new System.Windows.Forms.ComboBoxTS();
+            this.btnNullDetails = new System.Windows.Forms.ButtonTS();
+            this.lblSource = new System.Windows.Forms.Label();
+            this.rxSource = new System.Windows.Forms.ComboBoxTS();
+            this.lblReference = new System.Windows.Forms.Label();
+            this.referenceSource = new System.Windows.Forms.ComboBoxTS();
+            this.lblNullState = new System.Windows.Forms.LabelTS();
+            this.lblNullWeight = new System.Windows.Forms.LabelTS();
+            this.btnListen = new System.Windows.Forms.Button();
+            this.btnAcquire = new System.Windows.Forms.ButtonTS();
+            this.btnHold = new System.Windows.Forms.ButtonTS();
+            this.btnCopyNull = new System.Windows.Forms.ButtonTS();
             this.picRadar = new System.Windows.Forms.PictureBox();
             this.toolTip1 = new System.Windows.Forms.ToolTip(this.components);
+            this.nullTimer = new System.Windows.Forms.Timer(this.components); // MW0LGE(ai)
             this.btnM8 = new System.Windows.Forms.ButtonTS();
             this.btnM7 = new System.Windows.Forms.ButtonTS();
             this.btnM6 = new System.Windows.Forms.ButtonTS();
@@ -496,15 +530,18 @@ namespace Thetis
             ((System.ComponentModel.ISupportInitialize)(this.udFineNull)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.udR2)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.udR1)).BeginInit();
+            this.modePanel.SuspendLayout();
+            this.manualPanel.SuspendLayout();
             this.SuspendLayout();
             // 
             // picRadar
             // 
             // MW0LGE(ai) LayoutDiversity keeps the radar square.
+            this.nullTimer.Interval = 150;
             this.picRadar.BackColor = System.Drawing.SystemColors.Control;
-            this.picRadar.Location = new System.Drawing.Point(4, 376); // MW0LGE(ai)
+            this.picRadar.Location = new System.Drawing.Point(57, 353);
             this.picRadar.Name = "picRadar";
-            this.picRadar.Size = new System.Drawing.Size(305, 305);
+            this.picRadar.Size = new System.Drawing.Size(180, 180);
             this.picRadar.TabIndex = 0;
             this.picRadar.TabStop = false;
             this.picRadar.Paint += new System.Windows.Forms.PaintEventHandler(this.picRadar_Paint);
@@ -517,11 +554,11 @@ namespace Thetis
             // 
             this.btnM8.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnM8.Image = null;
-            this.btnM8.Location = new System.Drawing.Point(51, 198);
+            this.btnM8.Location = new System.Drawing.Point(245, 97);
             this.btnM8.Name = "btnM8";
             this.btnM8.Selectable = true;
-            this.btnM8.Size = new System.Drawing.Size(36, 23);
-            this.btnM8.TabIndex = 112;
+            this.btnM8.Size = new System.Drawing.Size(35, 26);
+            this.btnM8.TabIndex = 22;
             this.btnM8.Text = "M8";
             this.btnM8.UseVisualStyleBackColor = false;
             this.btnM8.Click += new System.EventHandler(this.btnMemory_Click);
@@ -530,11 +567,11 @@ namespace Thetis
             // 
             this.btnM7.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnM7.Image = null;
-            this.btnM7.Location = new System.Drawing.Point(6, 198);
+            this.btnM7.Location = new System.Drawing.Point(210, 97);
             this.btnM7.Name = "btnM7";
             this.btnM7.Selectable = true;
-            this.btnM7.Size = new System.Drawing.Size(36, 23);
-            this.btnM7.TabIndex = 111;
+            this.btnM7.Size = new System.Drawing.Size(35, 26);
+            this.btnM7.TabIndex = 21;
             this.btnM7.Text = "M7";
             this.btnM7.UseVisualStyleBackColor = false;
             this.btnM7.Click += new System.EventHandler(this.btnMemory_Click);
@@ -543,11 +580,11 @@ namespace Thetis
             // 
             this.btnM6.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnM6.Image = null;
-            this.btnM6.Location = new System.Drawing.Point(51, 173);
+            this.btnM6.Location = new System.Drawing.Point(175, 97);
             this.btnM6.Name = "btnM6";
             this.btnM6.Selectable = true;
-            this.btnM6.Size = new System.Drawing.Size(36, 23);
-            this.btnM6.TabIndex = 110;
+            this.btnM6.Size = new System.Drawing.Size(35, 26);
+            this.btnM6.TabIndex = 20;
             this.btnM6.Text = "M6";
             this.btnM6.UseVisualStyleBackColor = false;
             this.btnM6.Click += new System.EventHandler(this.btnMemory_Click);
@@ -556,11 +593,11 @@ namespace Thetis
             // 
             this.btnM5.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnM5.Image = null;
-            this.btnM5.Location = new System.Drawing.Point(6, 173);
+            this.btnM5.Location = new System.Drawing.Point(140, 97);
             this.btnM5.Name = "btnM5";
             this.btnM5.Selectable = true;
-            this.btnM5.Size = new System.Drawing.Size(36, 23);
-            this.btnM5.TabIndex = 109;
+            this.btnM5.Size = new System.Drawing.Size(35, 26);
+            this.btnM5.TabIndex = 19;
             this.btnM5.Text = "M5";
             this.btnM5.UseVisualStyleBackColor = false;
             this.btnM5.Click += new System.EventHandler(this.btnMemory_Click);
@@ -569,11 +606,11 @@ namespace Thetis
             // 
             this.btnM4.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnM4.Image = null;
-            this.btnM4.Location = new System.Drawing.Point(51, 147);
+            this.btnM4.Location = new System.Drawing.Point(105, 97);
             this.btnM4.Name = "btnM4";
             this.btnM4.Selectable = true;
-            this.btnM4.Size = new System.Drawing.Size(36, 23);
-            this.btnM4.TabIndex = 108;
+            this.btnM4.Size = new System.Drawing.Size(35, 26);
+            this.btnM4.TabIndex = 18;
             this.btnM4.Text = "M4";
             this.btnM4.UseVisualStyleBackColor = false;
             this.btnM4.Click += new System.EventHandler(this.btnMemory_Click);
@@ -582,11 +619,11 @@ namespace Thetis
             // 
             this.btnM3.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnM3.Image = null;
-            this.btnM3.Location = new System.Drawing.Point(6, 147);
+            this.btnM3.Location = new System.Drawing.Point(70, 97);
             this.btnM3.Name = "btnM3";
             this.btnM3.Selectable = true;
-            this.btnM3.Size = new System.Drawing.Size(36, 23);
-            this.btnM3.TabIndex = 107;
+            this.btnM3.Size = new System.Drawing.Size(35, 26);
+            this.btnM3.TabIndex = 17;
             this.btnM3.Text = "M3";
             this.btnM3.UseVisualStyleBackColor = false;
             this.btnM3.Click += new System.EventHandler(this.btnMemory_Click);
@@ -595,11 +632,11 @@ namespace Thetis
             // 
             this.btnM2.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnM2.Image = null;
-            this.btnM2.Location = new System.Drawing.Point(51, 122);
+            this.btnM2.Location = new System.Drawing.Point(35, 97);
             this.btnM2.Name = "btnM2";
             this.btnM2.Selectable = true;
-            this.btnM2.Size = new System.Drawing.Size(36, 23);
-            this.btnM2.TabIndex = 106;
+            this.btnM2.Size = new System.Drawing.Size(35, 26);
+            this.btnM2.TabIndex = 16;
             this.btnM2.Text = "M2";
             this.btnM2.UseVisualStyleBackColor = false;
             this.btnM2.Click += new System.EventHandler(this.btnMemory_Click);
@@ -608,11 +645,11 @@ namespace Thetis
             // 
             this.btnM1.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnM1.Image = null;
-            this.btnM1.Location = new System.Drawing.Point(6, 122);
+            this.btnM1.Location = new System.Drawing.Point(0, 97);
             this.btnM1.Name = "btnM1";
             this.btnM1.Selectable = true;
-            this.btnM1.Size = new System.Drawing.Size(36, 23);
-            this.btnM1.TabIndex = 105;
+            this.btnM1.Size = new System.Drawing.Size(35, 26);
+            this.btnM1.TabIndex = 15;
             this.btnM1.Text = "M1";
             this.btnM1.UseVisualStyleBackColor = false;
             this.btnM1.Click += new System.EventHandler(this.btnMemory_Click);
@@ -622,9 +659,9 @@ namespace Thetis
             this.chkVFOSync.Appearance = System.Windows.Forms.Appearance.Button;
             this.chkVFOSync.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.chkVFOSync.Image = null;
-            this.chkVFOSync.Location = new System.Drawing.Point(204, 48);
+            this.chkVFOSync.Location = new System.Drawing.Point(7, 320);
             this.chkVFOSync.Name = "chkVFOSync";
-            this.chkVFOSync.Size = new System.Drawing.Size(94, 23);
+            this.chkVFOSync.Size = new System.Drawing.Size(139, 26);
             this.chkVFOSync.TabIndex = 104;
             this.chkVFOSync.Text = "VFO Sync";
             this.chkVFOSync.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
@@ -633,11 +670,10 @@ namespace Thetis
             // 
             // chkNoAttLink
             // 
-            this.chkNoAttLink.AutoSize = true;
             this.chkNoAttLink.Image = null;
-            this.chkNoAttLink.Location = new System.Drawing.Point(204, 78);
+            this.chkNoAttLink.Location = new System.Drawing.Point(161, 325);
             this.chkNoAttLink.Name = "chkNoAttLink";
-            this.chkNoAttLink.Size = new System.Drawing.Size(83, 17);
+            this.chkNoAttLink.Size = new System.Drawing.Size(126, 18);
             this.chkNoAttLink.TabIndex = 103;
             this.chkNoAttLink.Text = "No ATT link";
             this.chkNoAttLink.UseVisualStyleBackColor = true;
@@ -647,11 +683,11 @@ namespace Thetis
             // 
             this.chkAlwaysOnTop.AutoSize = true;
             this.chkAlwaysOnTop.Image = null;
-            this.chkAlwaysOnTop.Location = new System.Drawing.Point(247, 5);
+            this.chkAlwaysOnTop.Location = new System.Drawing.Point(106, 5);
             this.chkAlwaysOnTop.Name = "chkAlwaysOnTop";
             this.chkAlwaysOnTop.RightToLeft = System.Windows.Forms.RightToLeft.Yes;
-            this.chkAlwaysOnTop.Size = new System.Drawing.Size(62, 17);
-            this.chkAlwaysOnTop.TabIndex = 102;
+            this.chkAlwaysOnTop.Size = new System.Drawing.Size(74, 18);
+            this.chkAlwaysOnTop.TabIndex = 5;
             this.chkAlwaysOnTop.Text = "On Top";
             this.chkAlwaysOnTop.UseVisualStyleBackColor = true;
             this.chkAlwaysOnTop.CheckedChanged += new System.EventHandler(this.chkAlwaysOnTop_CheckedChanged);
@@ -981,32 +1017,17 @@ namespace Thetis
             // 
             this.panelDivControls.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
             this.panelDivControls.Controls.Add(this.label2);
-            this.panelDivControls.Controls.Add(this.btnShiftDown10);
-            this.panelDivControls.Controls.Add(this.btnShift90);
-            this.panelDivControls.Controls.Add(this.btnShiftUp10);
-            this.panelDivControls.Controls.Add(this.label1);
-            this.panelDivControls.Controls.Add(this.btnM8);
-            this.panelDivControls.Controls.Add(this.btnM7);
-            this.panelDivControls.Controls.Add(this.btnM6);
-            this.panelDivControls.Controls.Add(this.btnM5);
-            this.panelDivControls.Controls.Add(this.btnM4);
-            this.panelDivControls.Controls.Add(this.btnM3);
-            this.panelDivControls.Controls.Add(this.btnM2);
-            this.panelDivControls.Controls.Add(this.btnM1);
-            this.panelDivControls.Controls.Add(this.chkVFOSync);
-            this.panelDivControls.Controls.Add(this.chkNoAttLink);
             this.panelDivControls.Controls.Add(this.chkEnableDiversity);
             this.panelDivControls.Controls.Add(this.grpRxSource);
-            this.panelDivControls.Controls.Add(this.btnShiftDwn45);
-            this.panelDivControls.Controls.Add(this.btnShift180);
             this.panelDivControls.Controls.Add(this.labelTS6);
             this.panelDivControls.Controls.Add(this.groupBox_refMerc);
-            this.panelDivControls.Controls.Add(this.btnShiftUp45);
+            this.panelDivControls.Controls.Add(this.chkAlwaysOnTop);
+            this.panelDivControls.Controls.Add(this.chkShowRadar);
             this.panelDivControls.ImeMode = System.Windows.Forms.ImeMode.AlphaFull;
-            this.panelDivControls.Location = new System.Drawing.Point(4, 22);
+            this.panelDivControls.Location = new System.Drawing.Point(7, 7);
             this.panelDivControls.Name = "panelDivControls";
-            this.panelDivControls.Size = new System.Drawing.Size(305, 262);
-            this.panelDivControls.TabIndex = 51;
+            this.panelDivControls.Size = new System.Drawing.Size(280, 26);
+            this.panelDivControls.TabIndex = 0;
             this.panelDivControls.TabStop = false;
             this.panelDivControls.Enter += new System.EventHandler(this.panelDivControls_Enter);
             // 
@@ -1016,6 +1037,7 @@ namespace Thetis
             this.label2.ForeColor = System.Drawing.SystemColors.ControlText;
             this.label2.Location = new System.Drawing.Point(5, 240);
             this.label2.Name = "label2";
+            this.label2.Visible = false;
             this.label2.Size = new System.Drawing.Size(84, 13);
             this.label2.TabIndex = 117;
             this.label2.Text = "ctrl click to clear";
@@ -1024,11 +1046,11 @@ namespace Thetis
             // 
             this.btnShiftDown10.Font = new System.Drawing.Font("Microsoft Sans Serif", 8F, System.Drawing.FontStyle.Bold);
             this.btnShiftDown10.Image = null;
-            this.btnShiftDown10.Location = new System.Drawing.Point(47, 87);
+            this.btnShiftDown10.Location = new System.Drawing.Point(47, 66);
             this.btnShiftDown10.Name = "btnShiftDown10";
             this.btnShiftDown10.Selectable = true;
-            this.btnShiftDown10.Size = new System.Drawing.Size(40, 26);
-            this.btnShiftDown10.TabIndex = 116;
+            this.btnShiftDown10.Size = new System.Drawing.Size(45, 26);
+            this.btnShiftDown10.TabIndex = 10;
             this.btnShiftDown10.Text = "-10";
             this.btnShiftDown10.UseVisualStyleBackColor = false;
             this.btnShiftDown10.Click += new System.EventHandler(this.btnShiftDown10_Click);
@@ -1037,12 +1059,12 @@ namespace Thetis
             // 
             this.btnShift90.Font = new System.Drawing.Font("Microsoft Sans Serif", 8F, System.Drawing.FontStyle.Bold);
             this.btnShift90.Image = null;
-            this.btnShift90.Location = new System.Drawing.Point(47, 57);
+            this.btnShift90.Location = new System.Drawing.Point(188, 66);
             this.btnShift90.Name = "btnShift90";
             this.btnShift90.Selectable = true;
-            this.btnShift90.Size = new System.Drawing.Size(40, 26);
-            this.btnShift90.TabIndex = 114;
-            this.btnShift90.Text = "90";
+            this.btnShift90.Size = new System.Drawing.Size(45, 26);
+            this.btnShift90.TabIndex = 13;
+            this.btnShift90.Text = "+90";
             this.btnShift90.UseVisualStyleBackColor = false;
             this.btnShift90.Click += new System.EventHandler(this.btnShift90_Click);
             // 
@@ -1050,34 +1072,34 @@ namespace Thetis
             // 
             this.btnShiftUp10.Font = new System.Drawing.Font("Microsoft Sans Serif", 8F, System.Drawing.FontStyle.Bold);
             this.btnShiftUp10.Image = null;
-            this.btnShiftUp10.Location = new System.Drawing.Point(47, 27);
+            this.btnShiftUp10.Location = new System.Drawing.Point(94, 66);
             this.btnShiftUp10.Name = "btnShiftUp10";
             this.btnShiftUp10.Selectable = true;
-            this.btnShiftUp10.Size = new System.Drawing.Size(40, 26);
-            this.btnShiftUp10.TabIndex = 115;
+            this.btnShiftUp10.Size = new System.Drawing.Size(45, 26);
+            this.btnShiftUp10.TabIndex = 11;
             this.btnShiftUp10.Text = "+10";
             this.btnShiftUp10.UseVisualStyleBackColor = false;
             this.btnShiftUp10.Click += new System.EventHandler(this.btnShiftUp10_Click);
             // 
             // label1
             // 
-            this.label1.AutoSize = true;
+            this.label1.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             this.label1.ForeColor = System.Drawing.SystemColors.ControlText;
-            this.label1.Location = new System.Drawing.Point(2, 224);
+            this.label1.Location = new System.Drawing.Point(0, 124);
             this.label1.Name = "label1";
-            this.label1.Size = new System.Drawing.Size(89, 13);
-            this.label1.TabIndex = 113;
-            this.label1.Text = "shift click to store";
+            this.label1.Size = new System.Drawing.Size(280, 18);
+            this.label1.TabIndex = 23;
+            this.label1.Text = "Shift+click to store   \u00b7   Ctrl+click to clear";
             // 
             // chkEnableDiversity
             // 
             this.chkEnableDiversity.Appearance = System.Windows.Forms.Appearance.Button;
             this.chkEnableDiversity.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.chkEnableDiversity.Image = null;
-            this.chkEnableDiversity.Location = new System.Drawing.Point(204, 19);
+            this.chkEnableDiversity.Location = new System.Drawing.Point(0, 0);
             this.chkEnableDiversity.Name = "chkEnableDiversity";
-            this.chkEnableDiversity.Size = new System.Drawing.Size(94, 23);
-            this.chkEnableDiversity.TabIndex = 101;
+            this.chkEnableDiversity.Size = new System.Drawing.Size(91, 26);
+            this.chkEnableDiversity.TabIndex = 1;
             this.chkEnableDiversity.Text = "Enabled";
             this.chkEnableDiversity.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             this.chkEnableDiversity.UseVisualStyleBackColor = false;
@@ -1090,6 +1112,7 @@ namespace Thetis
             this.grpRxSource.Controls.Add(this.radRxSource1);
             this.grpRxSource.Location = new System.Drawing.Point(93, 19);
             this.grpRxSource.Name = "grpRxSource";
+            this.grpRxSource.Visible = false;
             this.grpRxSource.Size = new System.Drawing.Size(105, 90);
             this.grpRxSource.TabIndex = 52;
             this.grpRxSource.TabStop = false;
@@ -1137,11 +1160,11 @@ namespace Thetis
             // 
             this.btnShiftDwn45.Font = new System.Drawing.Font("Microsoft Sans Serif", 8F, System.Drawing.FontStyle.Bold);
             this.btnShiftDwn45.Image = null;
-            this.btnShiftDwn45.Location = new System.Drawing.Point(6, 87);
+            this.btnShiftDwn45.Location = new System.Drawing.Point(0, 66);
             this.btnShiftDwn45.Name = "btnShiftDwn45";
             this.btnShiftDwn45.Selectable = true;
-            this.btnShiftDwn45.Size = new System.Drawing.Size(40, 26);
-            this.btnShiftDwn45.TabIndex = 62;
+            this.btnShiftDwn45.Size = new System.Drawing.Size(45, 26);
+            this.btnShiftDwn45.TabIndex = 9;
             this.btnShiftDwn45.Text = "-45";
             this.btnShiftDwn45.UseVisualStyleBackColor = false;
             this.btnShiftDwn45.Click += new System.EventHandler(this.btnShiftDwn45_Click);
@@ -1150,11 +1173,11 @@ namespace Thetis
             // 
             this.btnShift180.Font = new System.Drawing.Font("Microsoft Sans Serif", 8F, System.Drawing.FontStyle.Bold);
             this.btnShift180.Image = null;
-            this.btnShift180.Location = new System.Drawing.Point(6, 57);
+            this.btnShift180.Location = new System.Drawing.Point(235, 66);
             this.btnShift180.Name = "btnShift180";
             this.btnShift180.Selectable = true;
-            this.btnShift180.Size = new System.Drawing.Size(40, 26);
-            this.btnShift180.TabIndex = 57;
+            this.btnShift180.Size = new System.Drawing.Size(45, 26);
+            this.btnShift180.TabIndex = 14;
             this.btnShift180.Text = "180";
             this.btnShift180.UseVisualStyleBackColor = false;
             this.btnShift180.Click += new System.EventHandler(this.btnShift180_Click);
@@ -1165,26 +1188,19 @@ namespace Thetis
             this.labelTS6.Image = null;
             this.labelTS6.Location = new System.Drawing.Point(33, 10);
             this.labelTS6.Name = "labelTS6";
+            this.labelTS6.Visible = false;
             this.labelTS6.Size = new System.Drawing.Size(26, 13);
             this.labelTS6.TabIndex = 54;
             this.labelTS6.Text = "shift";
             // 
             // groupBox_refMerc
             // 
-            this.groupBox_refMerc.Controls.Add(this.labelTS1);
-            this.groupBox_refMerc.Controls.Add(this.udGainMulti);
-            this.groupBox_refMerc.Controls.Add(this.chkLockAngle);
-            this.groupBox_refMerc.Controls.Add(this.chkLockR);
-            this.groupBox_refMerc.Controls.Add(this.labelTS4);
             this.groupBox_refMerc.Controls.Add(this.labelTS33);
-            this.groupBox_refMerc.Controls.Add(this.udFineNull);
-            this.groupBox_refMerc.Controls.Add(this.labelTS3);
-            this.groupBox_refMerc.Controls.Add(this.udR2);
-            this.groupBox_refMerc.Controls.Add(this.udR1);
             this.groupBox_refMerc.Controls.Add(this.radioButtonMerc2);
             this.groupBox_refMerc.Controls.Add(this.radioButtonMerc1);
             this.groupBox_refMerc.Location = new System.Drawing.Point(93, 115);
             this.groupBox_refMerc.Name = "groupBox_refMerc";
+            this.groupBox_refMerc.Visible = false;
             this.groupBox_refMerc.Size = new System.Drawing.Size(205, 140);
             this.groupBox_refMerc.TabIndex = 59;
             this.groupBox_refMerc.TabStop = false;
@@ -1195,11 +1211,11 @@ namespace Thetis
             // 
             this.labelTS1.AutoSize = true;
             this.labelTS1.Image = null;
-            this.labelTS1.Location = new System.Drawing.Point(20, 115);
+            this.labelTS1.Location = new System.Drawing.Point(195, 0);
             this.labelTS1.Name = "labelTS1";
-            this.labelTS1.Size = new System.Drawing.Size(56, 13);
-            this.labelTS1.TabIndex = 106;
-            this.labelTS1.Text = "Gain multi:";
+            this.labelTS1.Size = new System.Drawing.Size(85, 16);
+            this.labelTS1.TabIndex = 5;
+            this.labelTS1.Text = "Gain \u00d7";
             // 
             // udGainMulti
             // 
@@ -1212,7 +1228,7 @@ namespace Thetis
             0,
             0,
             131072});
-            this.udGainMulti.Location = new System.Drawing.Point(82, 111);
+            this.udGainMulti.Location = new System.Drawing.Point(195, 17);
             this.udGainMulti.Maximum = new decimal(new int[] {
             10,
             0,
@@ -1224,8 +1240,8 @@ namespace Thetis
             0,
             0});
             this.udGainMulti.Name = "udGainMulti";
-            this.udGainMulti.Size = new System.Drawing.Size(56, 23);
-            this.udGainMulti.TabIndex = 105;
+            this.udGainMulti.Size = new System.Drawing.Size(85, 23);
+            this.udGainMulti.TabIndex = 6;
             this.udGainMulti.TinyStep = false;
             this.udGainMulti.Value = new decimal(new int[] {
             1,
@@ -1238,10 +1254,10 @@ namespace Thetis
             // 
             this.chkLockAngle.AutoSize = true;
             this.chkLockAngle.Image = null;
-            this.chkLockAngle.Location = new System.Drawing.Point(115, 84);
+            this.chkLockAngle.Location = new System.Drawing.Point(95, 44);
             this.chkLockAngle.Name = "chkLockAngle";
-            this.chkLockAngle.Size = new System.Drawing.Size(83, 17);
-            this.chkLockAngle.TabIndex = 104;
+            this.chkLockAngle.Size = new System.Drawing.Size(110, 18);
+            this.chkLockAngle.TabIndex = 8;
             this.chkLockAngle.Text = "Lock Phase";
             this.chkLockAngle.UseVisualStyleBackColor = true;
             this.chkLockAngle.CheckedChanged += new System.EventHandler(this.chkLockAngle_CheckedChanged);
@@ -1250,10 +1266,10 @@ namespace Thetis
             // 
             this.chkLockR.AutoSize = true;
             this.chkLockR.Image = null;
-            this.chkLockR.Location = new System.Drawing.Point(29, 84);
+            this.chkLockR.Location = new System.Drawing.Point(0, 44);
             this.chkLockR.Name = "chkLockR";
-            this.chkLockR.Size = new System.Drawing.Size(75, 17);
-            this.chkLockR.TabIndex = 103;
+            this.chkLockR.Size = new System.Drawing.Size(92, 18);
+            this.chkLockR.TabIndex = 7;
             this.chkLockR.Text = "Lock Gain";
             this.chkLockR.UseVisualStyleBackColor = true;
             this.chkLockR.CheckedChanged += new System.EventHandler(this.chkLockR_CheckedChanged);
@@ -1262,11 +1278,11 @@ namespace Thetis
             // 
             this.labelTS4.AutoSize = true;
             this.labelTS4.Image = null;
-            this.labelTS4.Location = new System.Drawing.Point(136, 11);
+            this.labelTS4.Location = new System.Drawing.Point(95, 0);
             this.labelTS4.Name = "labelTS4";
-            this.labelTS4.Size = new System.Drawing.Size(37, 13);
-            this.labelTS4.TabIndex = 102;
-            this.labelTS4.Text = "Phase";
+            this.labelTS4.Size = new System.Drawing.Size(94, 16);
+            this.labelTS4.TabIndex = 3;
+            this.labelTS4.Text = "Phase (\u00b0)";
             // 
             // labelTS33
             // 
@@ -1289,7 +1305,7 @@ namespace Thetis
             0,
             0,
             131072});
-            this.udFineNull.Location = new System.Drawing.Point(128, 28);
+            this.udFineNull.Location = new System.Drawing.Point(95, 17);
             this.udFineNull.Maximum = new decimal(new int[] {
             180,
             0,
@@ -1301,8 +1317,8 @@ namespace Thetis
             0,
             -2147483648});
             this.udFineNull.Name = "udFineNull";
-            this.udFineNull.Size = new System.Drawing.Size(67, 23);
-            this.udFineNull.TabIndex = 101;
+            this.udFineNull.Size = new System.Drawing.Size(94, 23);
+            this.udFineNull.TabIndex = 4;
             this.udFineNull.TinyStep = false;
             this.udFineNull.Value = new decimal(new int[] {
             0,
@@ -1315,10 +1331,10 @@ namespace Thetis
             // 
             this.labelTS3.AutoSize = true;
             this.labelTS3.Image = null;
-            this.labelTS3.Location = new System.Drawing.Point(73, 11);
+            this.labelTS3.Location = new System.Drawing.Point(0, 0);
             this.labelTS3.Name = "labelTS3";
-            this.labelTS3.Size = new System.Drawing.Size(29, 13);
-            this.labelTS3.TabIndex = 51;
+            this.labelTS3.Size = new System.Drawing.Size(89, 16);
+            this.labelTS3.TabIndex = 0;
             this.labelTS3.Text = "Gain";
             // 
             // udR2
@@ -1332,7 +1348,7 @@ namespace Thetis
             0,
             0,
             196608});
-            this.udR2.Location = new System.Drawing.Point(65, 53);
+            this.udR2.Location = new System.Drawing.Point(0, 17);
             this.udR2.Maximum = new decimal(new int[] {
             5,
             0,
@@ -1344,8 +1360,8 @@ namespace Thetis
             0,
             0});
             this.udR2.Name = "udR2";
-            this.udR2.Size = new System.Drawing.Size(56, 23);
-            this.udR2.TabIndex = 11;
+            this.udR2.Size = new System.Drawing.Size(89, 23);
+            this.udR2.TabIndex = 2;
             this.udR2.TinyStep = false;
             this.udR2.Value = new decimal(new int[] {
             10,
@@ -1365,7 +1381,7 @@ namespace Thetis
             0,
             0,
             196608});
-            this.udR1.Location = new System.Drawing.Point(66, 28);
+            this.udR1.Location = new System.Drawing.Point(0, 17);
             this.udR1.Maximum = new decimal(new int[] {
             5,
             0,
@@ -1377,8 +1393,8 @@ namespace Thetis
             0,
             0});
             this.udR1.Name = "udR1";
-            this.udR1.Size = new System.Drawing.Size(56, 23);
-            this.udR1.TabIndex = 10;
+            this.udR1.Size = new System.Drawing.Size(89, 23);
+            this.udR1.TabIndex = 1;
             this.udR1.TinyStep = false;
             this.udR1.Value = new decimal(new int[] {
             1,
@@ -1417,25 +1433,214 @@ namespace Thetis
             // 
             this.btnShiftUp45.Font = new System.Drawing.Font("Microsoft Sans Serif", 8F, System.Drawing.FontStyle.Bold);
             this.btnShiftUp45.Image = null;
-            this.btnShiftUp45.Location = new System.Drawing.Point(6, 27);
+            this.btnShiftUp45.Location = new System.Drawing.Point(141, 66);
             this.btnShiftUp45.Name = "btnShiftUp45";
             this.btnShiftUp45.Selectable = true;
-            this.btnShiftUp45.Size = new System.Drawing.Size(40, 26);
-            this.btnShiftUp45.TabIndex = 58;
+            this.btnShiftUp45.Size = new System.Drawing.Size(45, 26);
+            this.btnShiftUp45.TabIndex = 12;
             this.btnShiftUp45.Text = "+45";
             this.btnShiftUp45.UseVisualStyleBackColor = false;
             this.btnShiftUp45.Click += new System.EventHandler(this.btnShiftUp45_Click);
+            // MW0LGE(ai)
+            //
+            // modePanel
+            //
+            this.modePanel.Name = "modePanel";
+            this.modePanel.Location = new System.Drawing.Point(7, 39);
+            this.modePanel.Size = new System.Drawing.Size(280, 130);
+            this.modePanel.TabIndex = 1;
+            this.modePanel.Controls.Add(this.lblMode);
+            this.modePanel.Controls.Add(this.comboAutoNull);
+            this.modePanel.Controls.Add(this.btnNullDetails);
+            this.modePanel.Controls.Add(this.lblSource);
+            this.modePanel.Controls.Add(this.rxSource);
+            this.modePanel.Controls.Add(this.lblReference);
+            this.modePanel.Controls.Add(this.referenceSource);
+            this.modePanel.Controls.Add(this.lblNullState);
+            this.modePanel.Controls.Add(this.lblNullWeight);
+            this.modePanel.Controls.Add(this.btnListen);
+            this.modePanel.Controls.Add(this.btnAcquire);
+            this.modePanel.Controls.Add(this.btnHold);
+            this.modePanel.Controls.Add(this.btnCopyNull);
+            //
+            // manualPanel
+            //
+            this.manualPanel.Name = "manualPanel";
+            this.manualPanel.Location = new System.Drawing.Point(7, 175);
+            this.manualPanel.Size = new System.Drawing.Size(280, 142);
+            this.manualPanel.TabIndex = 2;
+            this.manualPanel.Controls.Add(this.labelTS3);
+            this.manualPanel.Controls.Add(this.udR1);
+            this.manualPanel.Controls.Add(this.udR2);
+            this.manualPanel.Controls.Add(this.labelTS4);
+            this.manualPanel.Controls.Add(this.udFineNull);
+            this.manualPanel.Controls.Add(this.labelTS1);
+            this.manualPanel.Controls.Add(this.udGainMulti);
+            this.manualPanel.Controls.Add(this.chkLockR);
+            this.manualPanel.Controls.Add(this.chkLockAngle);
+            this.manualPanel.Controls.Add(this.btnShiftDwn45);
+            this.manualPanel.Controls.Add(this.btnShiftDown10);
+            this.manualPanel.Controls.Add(this.btnShiftUp10);
+            this.manualPanel.Controls.Add(this.btnShiftUp45);
+            this.manualPanel.Controls.Add(this.btnShift90);
+            this.manualPanel.Controls.Add(this.btnShift180);
+            this.manualPanel.Controls.Add(this.btnM1);
+            this.manualPanel.Controls.Add(this.btnM2);
+            this.manualPanel.Controls.Add(this.btnM3);
+            this.manualPanel.Controls.Add(this.btnM4);
+            this.manualPanel.Controls.Add(this.btnM5);
+            this.manualPanel.Controls.Add(this.btnM6);
+            this.manualPanel.Controls.Add(this.btnM7);
+            this.manualPanel.Controls.Add(this.btnM8);
+            this.manualPanel.Controls.Add(this.label1);
+            //
+            // chkShowRadar
+            //
+            this.chkShowRadar.Name = "chkShowRadar";
+            this.chkShowRadar.Location = new System.Drawing.Point(186, 0);
+            this.chkShowRadar.Size = new System.Drawing.Size(94, 26);
+            this.chkShowRadar.Appearance = System.Windows.Forms.Appearance.Button;
+            this.chkShowRadar.Checked = true;
+            this.chkShowRadar.CheckState = System.Windows.Forms.CheckState.Checked;
+            this.chkShowRadar.Text = "Hide radar";
+            this.chkShowRadar.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this.chkShowRadar.TabIndex = 6;
+            //
+            // lblMode
+            //
+            this.lblMode.Name = "lblMode";
+            this.lblMode.Location = new System.Drawing.Point(0, 0);
+            this.lblMode.Size = new System.Drawing.Size(40, 21);
+            this.lblMode.Text = "Mode";
+            this.lblMode.TabIndex = 0;
+            this.lblMode.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // comboAutoNull
+            //
+            this.comboAutoNull.Name = "comboAutoNull";
+            this.comboAutoNull.Location = new System.Drawing.Point(42, 0);
+            this.comboAutoNull.Size = new System.Drawing.Size(166, 21);
+            this.comboAutoNull.TabIndex = 1;
+            this.comboAutoNull.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboAutoNull.AccessibleName = "Mode";
+            this.comboAutoNull.Items.AddRange(new object[] { "Manual", "Wideband", "Passband", "Passband Auto" });
+            //
+            // btnNullDetails
+            //
+            this.btnNullDetails.Name = "btnNullDetails";
+            this.btnNullDetails.Location = new System.Drawing.Point(213, 0);
+            this.btnNullDetails.Size = new System.Drawing.Size(67, 22);
+            this.btnNullDetails.Text = "Details";
+            this.btnNullDetails.TabIndex = 2;
+            //
+            // lblSource
+            //
+            this.lblSource.Name = "lblSource";
+            this.lblSource.Location = new System.Drawing.Point(0, 27);
+            this.lblSource.Size = new System.Drawing.Size(40, 21);
+            this.lblSource.Text = "RX1";
+            this.lblSource.TabIndex = 3;
+            this.lblSource.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // rxSource
+            //
+            this.rxSource.Name = "rxSource";
+            this.rxSource.Location = new System.Drawing.Point(42, 27);
+            this.rxSource.Size = new System.Drawing.Size(97, 21);
+            this.rxSource.TabIndex = 4;
+            this.rxSource.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.rxSource.AccessibleName = "RX1 source";
+            this.rxSource.Items.AddRange(new object[] { "Sync1+2", "Sync1", "Sync2" });
+            //
+            // lblReference
+            //
+            this.lblReference.Name = "lblReference";
+            this.lblReference.Location = new System.Drawing.Point(154, 27);
+            this.lblReference.Size = new System.Drawing.Size(32, 21);
+            this.lblReference.Text = "Ref";
+            this.lblReference.TabIndex = 5;
+            this.lblReference.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // referenceSource
+            //
+            this.referenceSource.Name = "referenceSource";
+            this.referenceSource.Location = new System.Drawing.Point(186, 27);
+            this.referenceSource.Size = new System.Drawing.Size(94, 21);
+            this.referenceSource.TabIndex = 6;
+            this.referenceSource.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.referenceSource.AccessibleName = "Reference source";
+            this.referenceSource.Items.AddRange(new object[] { "Sync1", "Sync2" });
+            //
+            // lblNullState
+            //
+            this.lblNullState.Name = "lblNullState";
+            this.lblNullState.Location = new System.Drawing.Point(0, 55);
+            this.lblNullState.Size = new System.Drawing.Size(280, 21);
+            this.lblNullState.TabIndex = 7;
+            this.lblNullState.BackColor = System.Drawing.Color.FromArgb(16, 48, 70);
+            this.lblNullState.ForeColor = System.Drawing.Color.White;
+            this.lblNullState.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this.lblNullState.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            //
+            // lblNullWeight
+            //
+            this.lblNullWeight.Name = "lblNullWeight";
+            this.lblNullWeight.Location = new System.Drawing.Point(0, 76);
+            this.lblNullWeight.Size = new System.Drawing.Size(280, 22);
+            this.lblNullWeight.TabIndex = 8;
+            this.lblNullWeight.BackColor = System.Drawing.Color.FromArgb(16, 48, 70);
+            this.lblNullWeight.ForeColor = System.Drawing.Color.White;
+            this.lblNullWeight.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this.lblNullWeight.Visible = false;
+            //
+            // btnListen
+            //
+            this.btnListen.Name = "btnListen";
+            this.btnListen.Location = new System.Drawing.Point(0, 76);
+            this.btnListen.Size = new System.Drawing.Size(280, 22);
+            this.btnListen.Text = "Select Sync1+2 to hear null";
+            this.btnListen.TabIndex = 9;
+            this.btnListen.BackColor = System.Drawing.Color.Gold;
+            this.btnListen.ForeColor = System.Drawing.Color.Black;
+            this.btnListen.Visible = false;
+            //
+            // btnAcquire
+            //
+            this.btnAcquire.Name = "btnAcquire";
+            this.btnAcquire.Location = new System.Drawing.Point(0, 103);
+            this.btnAcquire.Size = new System.Drawing.Size(78, 26);
+            this.btnAcquire.Text = "Acquire";
+            this.btnAcquire.TabIndex = 10;
+            //
+            // btnHold
+            //
+            this.btnHold.Name = "btnHold";
+            this.btnHold.Location = new System.Drawing.Point(83, 103);
+            this.btnHold.Size = new System.Drawing.Size(76, 26);
+            this.btnHold.Text = "Hold";
+            this.btnHold.TabIndex = 11;
+            //
+            // btnCopyNull
+            //
+            this.btnCopyNull.Name = "btnCopyNull";
+            this.btnCopyNull.Location = new System.Drawing.Point(164, 103);
+            this.btnCopyNull.Size = new System.Drawing.Size(116, 26);
+            this.btnCopyNull.Text = "Copy to manual";
+            this.btnCopyNull.TabIndex = 12;
             // 
             // DiversityForm
             // 
-            this.AutoScaleDimensions = new SizeF(96F, 96F); // MW0LGE(ai)
-            this.AutoScaleMode = AutoScaleMode.Dpi;
+            this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F); // MW0LGE(ai)
+            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
             this.BackColor = System.Drawing.SystemColors.Control;
-            this.ClientSize = new Size(294, 540); // MW0LGE(ai)
-            this.Controls.Add(this.chkAlwaysOnTop);
+            this.ClientSize = new System.Drawing.Size(294, 540); // MW0LGE(ai)
             this.Controls.Add(this.groupBoxTS2);
             this.Controls.Add(this.picRadar);
             this.Controls.Add(this.panelDivControls);
+            this.Controls.Add(this.modePanel);
+            this.Controls.Add(this.manualPanel);
+            this.Controls.Add(this.chkVFOSync);
+            this.Controls.Add(this.chkNoAttLink);
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.Name = "DiversityForm";
             this.Opacity = 0D;
@@ -1463,6 +1668,9 @@ namespace Thetis
             ((System.ComponentModel.ISupportInitialize)(this.udFineNull)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.udR2)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.udR1)).EndInit();
+            this.manualPanel.ResumeLayout(false);
+            this.modePanel.ResumeLayout(false);
+            this.manualPanel.PerformLayout();
             this.ResumeLayout(false);
             this.PerformLayout();
 
@@ -1471,13 +1679,8 @@ namespace Thetis
 
         #region MW0LGE(ai) WDSP 2.2.0 diversity auto-null
 
-        private ComboBoxTS comboAutoNull;
-        private ButtonTS btnAcquire, btnHold, btnCopyNull;
-        // MW0LGE(ai) Optional monitor, updated by the existing auto-null timer.
-        private ButtonTS btnNullDetails;
-        private Form nullDetails;
-        private Label detailState, detailNames, detailValues, detailHint;
-        private LabelTS lblNullState, lblNullWeight;
+        private DiversityDetails nullDetails;
+        private int _automatic_mode_width;
         private System.Windows.Forms.Timer nullTimer;
         private readonly double[] nullInfo = new double[16], nullSearch = new double[8];
         private int nullMode = -1, nullRate, nullReference, nullModel;
@@ -1490,11 +1693,6 @@ namespace Thetis
         private double firstFreshFrame, nullRadarScale; // MW0LGE(ai)
 
         // MW0LGE(ai) Keep the saved radio buttons as the source of truth for memories and CAT.
-        private Panel modePanel, manualPanel;
-        private ComboBoxTS rxSource, referenceSource;
-        private CheckBoxTS chkShowRadar;
-        private Label lblMode, lblSource, lblReference;
-        private Button btnListen;
         private bool layingOut, showNullPoint;
         private Size expandedSize;
         private int previousControlsHeight;
@@ -1503,23 +1701,12 @@ namespace Thetis
 
         private void InitAutoNull()
         {
-            comboAutoNull = new ComboBoxTS { Name = "comboAutoNull", AccessibleName = "Mode", DropDownStyle = ComboBoxStyle.DropDownList };
-            comboAutoNull.Items.AddRange(new object[] { "Manual", "Wideband", "Passband", "Passband Auto" });
             comboAutoNull.SelectedIndex = 0;
-            btnNullDetails = new ButtonTS { Text = "Details" }; // MW0LGE(ai)
             btnNullDetails.Click += ShowNullDetails;
             VisibleChanged += (s, e) => { if (!Visible) nullDetails?.Close(); };
-            btnAcquire = new ButtonTS { Text = "Acquire" };
-            btnHold = new ButtonTS { Text = "Hold" };
-            btnCopyNull = new ButtonTS { Text = "Copy to manual" };
-            Color meter = Color.FromArgb(16, 48, 70);
-            lblNullState = new LabelTS { BackColor = meter, ForeColor = Color.White, Font = chkEnableDiversity.Font, TextAlign = ContentAlignment.MiddleCenter };
-            lblNullWeight = new LabelTS { BackColor = meter, ForeColor = Color.White, TextAlign = ContentAlignment.MiddleCenter, Visible = false };
-            btnListen = new Button { Text = "Select Sync1+2 to hear null", BackColor = Color.Gold, ForeColor = Color.Black, Visible = false };
             btnListen.Click += (s, e) => DiversityRXSource = 0;
             InitDiversityLayout();
             InitDiversityToolTips(); // MW0LGE(ai)
-            nullTimer = new System.Windows.Forms.Timer(components) { Interval = 150 };
             nullTimer.Tick += UpdateAutoNull;
             // MW0LGE(ai) Keep browsing separate from a click, Enter or a change with the list closed.
             bool browsing = false;
@@ -1578,7 +1765,7 @@ namespace Thetis
             Tip("Set the highest gain you can use. Increase this if you reach the edge of the circle.", labelTS1, udGainMulti);
             Tip("Keep gain fixed while you adjust phase.", chkLockR);
             Tip("Keep phase fixed while you adjust gain.", chkLockAngle);
-            foreach (var button in new[] { btnShiftDwn45, btnShiftDown10, btnShiftUp10, btnShiftUp45, btnShift90, btnShift180 })
+            foreach (ButtonTS button in new[] { btnShiftDwn45, btnShiftDown10, btnShiftUp10, btnShiftUp45, btnShift90, btnShift180 })
                 Tip("Change the phase by " + button.Text + " degrees.", button);
             Tip("Click a memory to recall it. Shift+click to save your settings. Ctrl+click to clear it.",
                 label1, btnM1, btnM2, btnM3, btnM4, btnM5, btnM6, btnM7, btnM8);
@@ -1592,20 +1779,8 @@ namespace Thetis
         // MW0LGE(ai) Compact diversity controls
         private void InitDiversityLayout()
         {
-            chkShowRadar = new CheckBoxTS { Name = "chkShowRadar", Appearance = Appearance.Button,
-                TextAlign = ContentAlignment.MiddleCenter, Checked = true };
+            _automatic_mode_width = comboAutoNull.Width;
             chkShowRadar.CheckedChanged += ToggleRadar;
-            chkAlwaysOnTop.CheckAlign = ContentAlignment.MiddleLeft;
-            panelDivControls.Controls.AddRange(new Control[] { chkAlwaysOnTop, chkShowRadar });
-            grpRxSource.Visible = groupBox_refMerc.Visible = labelTS6.Visible = label2.Visible = false;
-
-            lblMode = new Label { Text = "Mode", TextAlign = ContentAlignment.MiddleLeft };
-            lblSource = new Label { Text = "RX1", TextAlign = ContentAlignment.MiddleLeft };
-            lblReference = new Label { Text = "Ref", TextAlign = ContentAlignment.MiddleLeft };
-            rxSource = new ComboBoxTS { Name = "rxSource", DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "RX1 source" };
-            referenceSource = new ComboBoxTS { Name = "referenceSource", DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Reference source" };
-            rxSource.Items.AddRange(new object[] { "Sync1+2", "Sync1", "Sync2" });
-            referenceSource.Items.AddRange(new object[] { "Sync1", "Sync2" });
             rxSource.SelectedIndex = DiversityRXSource;
             referenceSource.SelectedIndex = DiversityRXRef ? 0 : 1;
             rxSource.SelectedIndexChanged += (s, e) =>
@@ -1617,27 +1792,8 @@ namespace Thetis
                 if (!_initalising && referenceSource.SelectedIndex >= 0) DiversityRXRef = referenceSource.SelectedIndex == 0;
             };
 
-            modePanel = new Panel();
-            modePanel.Controls.AddRange(new Control[] { lblMode, comboAutoNull, btnNullDetails, lblSource, rxSource, lblReference, // MW0LGE(ai)
-                referenceSource, lblNullState, lblNullWeight, btnListen, btnAcquire, btnHold, btnCopyNull });
-            manualPanel = new Panel();
-            manualPanel.Controls.AddRange(new Control[] { labelTS3, udR1, udR2, labelTS4, udFineNull, labelTS1, udGainMulti,
-                chkLockR, chkLockAngle, btnShiftDwn45, btnShiftDown10, btnShiftUp10, btnShiftUp45, btnShift90, btnShift180,
-                btnM1, btnM2, btnM3, btnM4, btnM5, btnM6, btnM7, btnM8, label1 });
-            labelTS4.Text = "Phase (\u00b0)";
-            labelTS1.Text = "Gain \u00d7";
-            btnShift90.Text = "+90";
-            label1.AutoSize = false;
-            label1.TextAlign = ContentAlignment.MiddleCenter;
-            label1.Text = "Shift+click to store   \u00b7   Ctrl+click to clear";
             udR1.Visible = !DiversityRXRef;
             udR2.Visible = DiversityRXRef;
-            Controls.AddRange(new Control[] { modePanel, manualPanel, chkVFOSync, chkNoAttLink });
-            panelDivControls.TabIndex = 0;
-            modePanel.TabIndex = 1;
-            manualPanel.TabIndex = 2;
-            foreach (Panel panel in new[] { panelDivControls, modePanel, manualPanel })
-                for (int i = 0; i < panel.Controls.Count; i++) panel.Controls[i].TabIndex = i;
             LayoutDiversity();
         }
 
@@ -1707,56 +1863,19 @@ namespace Thetis
                 MinimumSize = SizeFromClientSize(new Size(Pixels(294), height + (radar && !wide ? Pixels(192) : 0)));
                 int x = wide ? gap : (ClientSize.Width - width) / 2;
                 int y = wide ? (ClientSize.Height - height) / 2 : 0;
-                void Place(Control item, int left, int top, int w, int h)
-                {
-                    item.SetBounds(Pixels(left), Pixels(top), Pixels(w), Pixels(h));
-                }
-
-                panelDivControls.SetBounds(x, y + gap, width, Pixels(26));
-                Place(chkEnableDiversity, 0, 0, 91, 26);
-                Place(chkAlwaysOnTop, 106, 5, 74, 18);
-                Place(chkShowRadar, 186, 0, 94, 26);
+                panelDivControls.Location = new Point(x, y + gap);
                 chkShowRadar.Text = radar ? "Hide radar" : "Show radar";
 
                 modePanel.SetBounds(x, y + Pixels(39), width, Pixels(Automatic ? 130 : 49));
-                Place(lblMode, 0, 0, 40, 21);
-                // MW0LGE(ai)
-                Place(comboAutoNull, 42, 0, Automatic ? 166 : 238, 21);
+                // MW0LGE(ai) Manual mode uses the space reserved for Details.
+                comboAutoNull.Width = Automatic ? _automatic_mode_width : modePanel.Width - comboAutoNull.Left;
                 btnNullDetails.Visible = Automatic;
-                Place(btnNullDetails, 213, 0, 67, 22);
-                Place(lblSource, 0, 27, 40, 21);
-                Place(rxSource, 42, 27, 97, 21);
-                Place(lblReference, 154, 27, 32, 21);
-                Place(referenceSource, 186, 27, 94, 21);
                 lblNullState.Visible = btnAcquire.Visible = btnHold.Visible = btnCopyNull.Visible = Automatic;
-                Place(lblNullState, 0, 55, 280, 21);
-                Place(lblNullWeight, 0, 76, 280, 22);
-                Place(btnListen, 0, 76, 280, 22);
-                Place(btnAcquire, 0, 103, 78, 26);
-                Place(btnHold, 83, 103, 76, 26);
-                Place(btnCopyNull, 164, 103, 116, 26);
-
                 manualPanel.Visible = !Automatic;
-                manualPanel.SetBounds(x, y + Pixels(94), width, Pixels(142));
-                Place(labelTS3, 0, 0, 89, 16);
-                Place(udR1, 0, 17, 89, 23);
-                Place(udR2, 0, 17, 89, 23);
-                Place(labelTS4, 95, 0, 94, 16);
-                Place(udFineNull, 95, 17, 94, 23);
-                Place(labelTS1, 195, 0, 85, 16);
-                Place(udGainMulti, 195, 17, 85, 23);
-                Place(chkLockR, 0, 44, 92, 18);
-                Place(chkLockAngle, 95, 44, 110, 18);
-                int i = 0;
-                foreach (var shift in new[] { btnShiftDwn45, btnShiftDown10, btnShiftUp10, btnShiftUp45, btnShift90, btnShift180 })
-                    Place(shift, 47 * i++, 66, 45, 26);
-                i = 0;
-                foreach (var memory in new[] { btnM1, btnM2, btnM3, btnM4, btnM5, btnM6, btnM7, btnM8 })
-                    Place(memory, 35 * i++, 97, 35, 26);
-                Place(label1, 0, 124, 280, 18);
+                manualPanel.Location = new Point(x, y + Pixels(94));
 
-                chkVFOSync.SetBounds(x, y + height - Pixels(33), Pixels(139), Pixels(26));
-                chkNoAttLink.SetBounds(x + Pixels(154), chkVFOSync.Top + Pixels(5), Pixels(126), Pixels(18));
+                chkVFOSync.Location = new Point(x, y + height - Pixels(33));
+                chkNoAttLink.Location = new Point(x + Pixels(154), chkVFOSync.Top + Pixels(5));
                 picRadar.Visible = radar;
                 if (radar)
                 {
@@ -1783,27 +1902,11 @@ namespace Thetis
                 return;
             }
 
-            nullDetails = new Form
-            {
-                Text = "Diversity details", FormBorderStyle = FormBorderStyle.FixedToolWindow,
-                ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Font = Font,
-                ClientSize = new Size(Pixels(278), Pixels(176))
-            };
-            Label Field(int x, int y, int width, int height, ContentAlignment align)
-            {
-                var label = new Label { TextAlign = align, UseMnemonic = false };
-                label.SetBounds(Pixels(x), Pixels(y), Pixels(width), Pixels(height));
-                nullDetails.Controls.Add(label);
-                return label;
-            }
-            detailState = Field(0, 0, 278, 26, ContentAlignment.MiddleCenter);
-            detailState.BackColor = lblNullState.BackColor;
-            detailState.ForeColor = lblNullState.ForeColor;
-            detailNames = Field(10, 34, 160, 96, ContentAlignment.TopLeft);
-            detailValues = Field(170, 34, 98, 96, ContentAlignment.TopRight);
-            detailHint = Field(10, 130, 258, 44, ContentAlignment.TopLeft);
+            nullDetails = new DiversityDetails { Font = Font };
+            nullDetails.detailState.BackColor = lblNullState.BackColor;
+            nullDetails.detailState.ForeColor = lblNullState.ForeColor;
 
-            var area = Screen.FromControl(this).WorkingArea;
+            Rectangle area = Screen.FromControl(this).WorkingArea;
             int xPos = Right + nullDetails.Width <= area.Right ? Right : Left - nullDetails.Width;
             nullDetails.Location = new Point(Math.Max(area.Left, xPos), Math.Max(area.Top, Math.Min(Top, area.Bottom - nullDetails.Height)));
             nullDetails.HandleCreated += (s, args) => ApplyNullDetailsTheme(); // MW0LGE(ai)
@@ -1815,18 +1918,18 @@ namespace Thetis
         private void UpdateNullDetails(bool fresh)
         {
             if (nullDetails == null) return;
-            detailState.Text = lblNullState.Text;
+            nullDetails.detailState.Text = lblNullState.Text;
             if (!fresh || nullMode < 0)
             {
-                detailNames.Text = detailValues.Text = "";
-                detailHint.Text = nullMode < 0 ? "" : "Waiting for fresh readings.";
+                nullDetails.detailNames.Text = nullDetails.detailValues.Text = "";
+                nullDetails.detailHint.Text = nullMode < 0 ? "" : "Waiting for fresh readings.";
                 return;
             }
 
             int state = (int)nullInfo[0];
             bool wide = nullMode == 0;
             bool estimate = state == 2 || state == 3 || state == 4 || state == 6;
-            detailNames.Text = "Coherence\nEstimated null depth\nInterference reduction\n" +
+            nullDetails.detailNames.Text = "Coherence\nEstimated null depth\nInterference reduction\n" +
                 (wide ? "Path delay\nSync jumps" : "Last search match\nUsable frequencies") + "\nSkipped frames";
             string readings = estimate ? $"{nullInfo[1] * 100:F1}%\n{nullInfo[2]:F1} dB\n{nullInfo[3]:F1} dB" : "-\n-\n-";
             string hint = "Coherence shows how closely the noise on the two antennas matches.";
@@ -1850,8 +1953,8 @@ namespace Thetis
                 }
                 else if (state == 5) hint = nullMode == 2 ? "Try Passband without NNR." : "Press Acquire when only the interference is audible.";
             }
-            detailValues.Text = readings + $"\n{nullInfo[8]:F0}";
-            detailHint.Text = _extDivOutput != 2 ? "These estimates apply to Sync1+2. You are listening to one antenna." : hint;
+            nullDetails.detailValues.Text = readings + $"\n{nullInfo[8]:F0}";
+            nullDetails.detailHint.Text = _extDivOutput != 2 ? "These estimates apply to Sync1+2. You are listening to one antenna." : hint;
         }
 
         // MW0LGE(ai) A solo output still tracks the null but cannot play it.
@@ -1948,7 +2051,8 @@ namespace Thetis
             nullAntennaBand = antennaBand;
 
             // MW0LGE(ai) Cancel a queued Acquire on retune, leave established tracking alone.
-            var tuning = (frequency, rx.RXOsc, dsp, rx.RXFilterLow, rx.RXFilterHigh);
+            (double frequency, double RXOsc, DSPMode dsp, int RXFilterLow, int RXFilterHigh) tuning =
+                (frequency, rx.RXOsc, dsp, rx.RXFilterLow, rx.RXFilterHigh);
             bool restart = changed || nullBand != console.RX1Band || nullMode != mode ||
                 nullRate != rate || nullReference != reference || nullModel != model ||
                 (firstFreshFrame > 0 && nullTuning != tuning);
@@ -2169,11 +2273,11 @@ namespace Thetis
             g.TextRenderingHint = TextRenderingHint.AntiAlias;
             // draw the background of the radar
             // MW0LGE(ai) The live radar is redrawn on each auto-null poll.
-            using (var background = new LinearGradientBrush(new Point(size / 2, 0), new Point(size / 2, size - 1), topColor, bottomColor))
+            using (LinearGradientBrush background = new LinearGradientBrush(new Point(size / 2, 0), new Point(size / 2, size - 1), topColor, bottomColor))
                 g.FillEllipse(background, 0, 0, size - 1, size - 1);
 
             int interval = size / 2;
-            using (var pen = new Pen(lineColor))
+            using (Pen pen = new Pen(lineColor))
             {
                 g.DrawEllipse(pen, 0, 0, size - 1, size - 1);
                 g.DrawEllipse(pen, (size - interval) / 2, (size - interval) / 2, interval, interval);

@@ -2,263 +2,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 
 namespace Thetis
 {
-    public partial class Setup
-    {
-        private void addVacOptimiser(Control group, int id)
-        {
-            var button = VacPanel.button("Presets and optimisation...", () => OptimiseVac(id));
-            button.Location = new Point(10, btnVAC1AdvancedDefault.Top + 8);
-            group.Controls.Add(button);
-            toolTip1.SetToolTip(button, "Choose a clock preset or test the clock and latency separately for this cable.");
-        }
-
-        internal void OptimiseVac(int id)
-        {
-            if (id < 0 || id >= VacRouter.Count || VacRouter.Layout.Cables[id] == null || VacOptimiser.Active) return;
-            using (var dialog = new VacOptimiser(this, id)) dialog.ShowDialog(this);
-        }
-
-        // MW0LGE(ai) These legacy options are not part of the routing JSON.
-        internal string VacIdentity(int id)
-        {
-            if (id >= 2) return _current_profile;
-            return _current_profile + "|" + (id == 0 ? chkAudio2Stereo : chkAudioStereo3).Checked +
-                "|" + (id == 0 ? chkVAC1OldVarIn : chkVAC2OldVarIn).Checked +
-                "|" + (id == 0 ? chkVAC1OldVarOut : chkVAC2OldVarOut).Checked;
-        }
-
-        // Use the original controls and their update handlers only when the user accepts a preset.
-        internal void ApplyVacClock(int id, bool input, VacClock clock)
-        {
-            bool first = id == 0;
-            var gain = first ? (input ? udVAC1FeedbackGainIn : udVAC1FeedbackGainOut) : (input ? udVAC2FeedbackGainIn : udVAC2FeedbackGainOut);
-            var prop_min = first ? (input ? udVAC1PropMinIn : udVAC1PropMinOut) : (input ? udVAC2PropMinIn : udVAC2PropMinOut);
-            var prop_max = first ? (input ? udVAC1PropMaxIn : udVAC1PropMaxOut) : (input ? udVAC2PropMaxIn : udVAC2PropMaxOut);
-            var ff_min = first ? (input ? udVAC1FFMinIn : udVAC1FFMinOut) : (input ? udVAC2FFMinIn : udVAC2FFMinOut);
-            var ff_max = first ? (input ? udVAC1FFMaxIn : udVAC1FFMaxOut) : (input ? udVAC2FFMaxIn : udVAC2FFMaxOut);
-            var alpha = first ? (input ? udVAC1FFAlphaIn : udVAC1FFAlphaOut) : (input ? udVAC2FFAlphaIn : udVAC2FFAlphaOut);
-            gain.Value = (decimal)clock.Gain;
-            prop_max.Value = (int)clock.PropMax;
-            prop_min.Value = clock.PropMin;
-            ff_max.Value = (int)clock.FFMax;
-            ff_min.Value = clock.FFMin;
-            alpha.Value = (decimal)clock.Alpha;
-        }
-
-        // MW0LGE(ai) The accepted stream is already open. Mirror only its selected setting, without reopening it.
-        internal void ApplyVacLatency(int id, bool input, bool driver, int ms)
-        {
-            bool first = id == 0;
-            var manual = first
-                ? (driver ? (input ? chkAudioLatencyPAInManual : chkAudioLatencyPAOutManual) : (input ? chkAudioLatencyManual2 : chkAudioLatencyManual2_Out))
-                : (driver ? (input ? chkVAC2LatencyPAInManual : chkVAC2LatencyPAOutManual) : (input ? chkVAC2LatencyManual : chkVAC2LatencyOutManual));
-            var value = first
-                ? (driver ? (input ? udAudioLatencyPAIn : udAudioLatencyPAOut) : (input ? udAudioLatency2 : udAudioLatency2_Out))
-                : (driver ? (input ? udVAC2LatencyPAIn : udVAC2LatencyPAOut) : (input ? udVAC2Latency : udVAC2LatencyOut));
-            bool previous = initializing;
-            try
-            {
-                initializing = true;
-                value.Value = ms;
-                manual.Checked = value.Enabled = true;
-                if (first)
-                {
-                    if (driver && input) { Audio.LatencyPAIn = ms; Audio.VAC1LatencyPAInManual = true; }
-                    else if (driver) { Audio.LatencyPAOut = ms; Audio.VAC1LatencyPAOutManual = true; }
-                    else if (input) { Audio.Latency2 = ms; Audio.VAC1LatencyManual = true; }
-                    else { Audio.Latency2_Out = ms; Audio.VAC1LatencyManualOut = true; }
-                }
-                else
-                {
-                    if (driver && input) { Audio.VAC2LatencyPAIn = ms; Audio.VAC2LatencyPAInManual = true; }
-                    else if (driver) { Audio.VAC2LatencyPAOut = ms; Audio.VAC2LatencyPAOutManual = true; }
-                    else if (input) { Audio.Latency3 = ms; Audio.VAC2LatencyManual = true; }
-                    else { Audio.VAC2LatencyOut = ms; Audio.VAC2LatencyOutManual = true; }
-                }
-            }
-            finally { initializing = previous; }
-        }
-    }
-
-    // MW0LGE(ai) Use the existing diagnostics. Count each shared matcher once, even for paired sources.
-    internal sealed class VacReading
-    {
-        internal int Driver, Routing, Under, Over, Drops, Late, Mask;
-        internal double Load, Delay, Ring, CapacityMs, Pressure;
-        // MW0LGE(ai) Keep each queue with its own ring. A duplex restart can affect either side.
-        internal double Buffered, OppositeBuffered, OppositeDelay, Period;
-        internal double Events = double.MaxValue;
-        internal bool Complete = true;
-        internal int Opposite, OppositeMask;
-        internal readonly uint[] Reads = new uint[VacRouter.Sources.Length + 3], Writes = new uint[VacRouter.Sources.Length + 3];
-        internal readonly double[] Ratios = new double[VacRouter.Sources.Length + 3];
-
-        internal void Add(int source, int under, int over, int drops, double ratio, int capacity, int fill, double ring_ms)
-        {
-            if (source == -2) { Routing = under + over; return; }
-            if (capacity <= 0) return;
-            Mask |= 1 << (source + 3);
-            Under += under;
-            Over += over;
-            Drops += drops;
-            Ratios[source + 3] = ratio;
-            Ring = Math.Max(Ring, ring_ms);
-            if (fill > 0) CapacityMs = Math.Max(CapacityMs, ring_ms * capacity / fill);
-            Pressure = Math.Max(Pressure, Math.Abs(2.0 * fill / capacity - 1));
-        }
-
-        internal void Buffer(bool selected, int source, double ring_ms, double queue_ms)
-        {
-            if (source >= 0 && queue_ms < 0) Complete = false;
-            double ms = ring_ms + Math.Max(0, queue_ms);
-            if (selected) Buffered = Math.Max(Buffered, ms);
-            else OppositeBuffered = Math.Max(OppositeBuffered, ms);
-        }
-
-        internal void CheckProgress(VacReading previous)
-        {
-            for (int i = 0; i < Reads.Length; ++i)
-                if (((Mask | OppositeMask) & (1 << i)) != 0 &&
-                    (Reads[i] == previous.Reads[i] || Writes[i] == previous.Writes[i]))
-                    throw new InvalidOperationException("Audio stopped moving through a buffer. Check the device and active sources.");
-        }
-
-        internal static VacReading Read(int id, bool input)
-        {
-            var reading = new VacReading();
-            var ms = new double[3];
-            lock (VacRouter.Sync)
-            {
-                if (VacRouter.VacDriverStats(id, out int under, out int over, 0) != 1 ||
-                    VacRouter.VacStreamTiming(id, out double from, out double to, out reading.Load, out _, out reading.Late, 0) == 0)
-                    throw new InvalidOperationException("The audio device stopped responding.");
-                reading.Driver = under + over;
-                reading.Delay = input ? from : to;
-                reading.OppositeDelay = input ? to : from;
-                for (int j = -3; j < VacRouter.Sources.Length; ++j)
-                {
-                    if (VacRouter.VacRouteTiming(id, j, out under, out over, out double ratio, out int capacity,
-                        out int fill, out int drops, out _, 0, ms) == 0) continue;
-                    bool selected = input == (j == -1);
-                    if (selected || j == -2) reading.Add(j, under, over, drops, ratio, capacity, fill, ms[0]);
-                    else
-                    {
-                        reading.Opposite += under + over + drops;
-                        reading.OppositeMask |= 1 << (j + 3);
-                    }
-                    if (j == -2) continue;
-                    if (capacity <= 0 || VacRouter.VacRouteProgress(id, j, out reading.Reads[j + 3],
-                        out reading.Writes[j + 3], out double events, out double period) == 0)
-                        throw new InvalidOperationException("The audio path changed during the test.");
-                    reading.Events = Math.Min(reading.Events, events);
-                    reading.Period = Math.Max(reading.Period, period);
-                    reading.Buffer(selected, j, ms[0], ms[1]);
-                }
-            }
-            if (reading.Mask == 0) throw new InvalidOperationException("No active buffer for this direction. Check the sources and try again.");
-            return reading;
-        }
-
-        internal string Advice(VacReading previous)
-        {
-            if (previous == null || previous.Mask != Mask) return "Watching this cable for new problems...";
-            if (Driver > previous.Driver) return "The driver reported a gap or lost audio. Try a larger PortAudio latency or device block size.";
-            if (Late > previous.Late || Load >= 90) return "Audio processing is short of time. Reduce CPU load or try a larger device block size.";
-            if (Drops > previous.Drops) return "Queued audio was lost. Check for long driver gaps or CPU spikes before changing the clock.";
-            if (Routing > previous.Routing) return "A route missed audio. Check that the source is running and the device is still connected.";
-            if (Under > previous.Under || Over > previous.Over) return "A ring buffer ran low or filled up. Try clock optimisation first, then a little more ring latency if needed.";
-            if (Pressure > 0.94 && previous.Pressure > 0.94) return "Buffer fill is near a limit. If errors start rising, test the clock settings for that direction.";
-            if (Mask == 0) return "No individual buffers to assess. Check the active sources or the original VAC tabs.";
-            return "No new errors detected. Keep the current settings if the audio sounds clean.";
-        }
-    }
-
-    // MW0LGE(ai) Compare deltas, never clear the operator's counters to run a test.
-    internal sealed class VacTrial
-    {
-        internal readonly VacCable Cable;
-        internal readonly string Name;
-        private readonly VacReading _first;
-        private VacReading _last;
-        private readonly double[] _low, _high;
-        private int _samples;
-        private double _ring, _pressure, _buffered, _opposite;
-        private int _complete;
-        internal int Startup { get; set; }
-        internal double Total => _complete == 0 || Driver < 0 ? -1 : Driver + _buffered / _complete;
-        private double opposite => _last.OppositeDelay + _opposite / Math.Max(1, _complete);
-        internal double Swing { get; private set; }
-        internal double MinFillMargin { get; private set; } = 1;
-        internal int Under => _last.Under - _first.Under;
-        internal int Over => _last.Over - _first.Over;
-        internal int Other => _last.Driver - _first.Driver + _last.Routing - _first.Routing + _last.Late - _first.Late + _last.Drops - _first.Drops + _last.Opposite - _first.Opposite;
-        internal int Errors => Startup + Under + Over + Other;
-        internal double Ring => _ring / Math.Max(1, _samples);
-        internal double Driver => _last.Delay;
-        internal double HalfRing => _last.CapacityMs / 2;
-        // Prefer steady clocks and room on both sides of the buffer. A 100 ppm swing costs one percentage point.
-        internal double Score => _pressure / Math.Max(1, _samples) + Swing * 100;
-        internal int Samples => _samples;
-        internal VacReading Last => _last;
-        internal double MeanLoad { get; private set; }
-
-        internal VacTrial(VacCable cable, string name, VacReading first)
-        {
-            Cable = cable;
-            Name = name;
-            _last = _first = first;
-            _low = (double[])first.Ratios.Clone();
-            _high = (double[])first.Ratios.Clone();
-        }
-
-        internal void Add(VacReading next)
-        {
-            if (next.Mask != _last.Mask || next.OppositeMask != _last.OppositeMask || next.Opposite < _last.Opposite ||
-                next.Driver < _last.Driver || next.Routing < _last.Routing ||
-                next.Under < _last.Under || next.Over < _last.Over || next.Late < _last.Late || next.Drops < _last.Drops)
-                throw new InvalidOperationException("The stream or its counters changed during the test.");
-            for (int i = 0; i < next.Ratios.Length; ++i)
-            {
-                _low[i] = Math.Min(_low[i], next.Ratios[i]);
-                _high[i] = Math.Max(_high[i], next.Ratios[i]);
-                Swing = Math.Max(Swing, _high[i] - _low[i]);
-            }
-            MinFillMargin = Math.Min(MinFillMargin, 1 - next.Pressure);
-            _pressure += next.Pressure;
-            _ring += next.Ring;
-            if (next.Complete)
-            {
-                ++_complete;
-                _buffered += next.Buffered;
-                _opposite += next.OppositeBuffered;
-            }
-            _last = next;
-            ++_samples;
-            MeanLoad += (next.Load - MeanLoad) / _samples;
-        }
-
-        internal bool Better(VacTrial best, bool clock, bool driver)
-        {
-            if (Errors != 0 || _samples == 0 || MeanLoad >= 90 || _last.Mask != best._last.Mask ||
-                _last.OppositeMask != best._last.OppositeMask) return false;
-            if (clock) return best.Other == 0 && (best.Errors != 0 || Score + 0.01 < best.Score * 0.90);
-
-            // MW0LGE(ai) A faster request must also reduce measured end-to-end buffering.
-            if (MinFillMargin < 0.05 || Total < 0 || best.Total < 0 || Total + 0.1 >= best.Total ||
-                _complete * 2 < _samples || best._complete * 2 < best._samples) return false;
-            if (_last.OppositeMask != 0 && (_last.OppositeDelay < 0 || best._last.OppositeDelay < 0 ||
-                opposite > best.opposite + 0.1)) return false;
-            return driver ? Driver + 0.05 < best.Driver : HalfRing < best.HalfRing && Ring + 0.1 < best.Ring;
-        }
-    }
-
-    internal sealed class VacOptimiser : Form
+    internal sealed partial class VacOptimiser : Form
     {
         internal static readonly object TxSync = new object(); // MW0LGE(ai) Serialise CAT and TCI requests with test boundaries.
         private static volatile bool _active;
@@ -274,14 +23,6 @@ namespace Thetis
         private VacReading _initial, _progress_reading;
         private double _progress_time;
         private int _opening_errors;
-        private readonly ComboBox _direction = VacPanel.combo(180), _mode = VacPanel.combo(180), _preset = VacPanel.combo(180);
-        private readonly CheckBox _extended = new CheckBox { Text = "Long test (5 min or more)", AutoSize = true };
-        private readonly Label _hint = new Label { Dock = DockStyle.Fill }, _status = new Label { Dock = DockStyle.Fill };
-        private readonly DataGridView _comparison = VacPanel.grid(), _results = VacPanel.grid();
-        private readonly ToolTip _help = new ToolTip { AutoPopDelay = 15000 }; // MW0LGE(ai)
-        private readonly ProgressBar _progress = new ProgressBar { Dock = DockStyle.Fill };
-        private readonly Button _start, _apply, _close;
-        private readonly Timer _timer = new Timer { Interval = 250 };
         private readonly Stopwatch _watch = new Stopwatch();
         private readonly Queue<KeyValuePair<string, VacCable>> _pending = new Queue<KeyValuePair<string, VacCable>>();
         private VacCable _proposed, _current;
@@ -302,7 +43,7 @@ namespace Thetis
 
         private static void setActive(bool active)
         {
-            var radio = Audio.console;
+            Console radio = Audio.console;
             lock (TxSync)
             {
                 if (active && (Active || radio == null || !radio.CanOptimiseVac))
@@ -315,7 +56,12 @@ namespace Thetis
             catch (Exception ex) { Debug.WriteLine(ex); }
         }
 
-        internal VacOptimiser(Setup setup, int id)
+        public VacOptimiser()
+        {
+            InitializeComponent();
+        }
+
+        internal VacOptimiser(Setup setup, int id) : this()
         {
             _setup = setup;
             _id = id;
@@ -324,74 +70,24 @@ namespace Thetis
             _identity = setup.VacIdentity(id);
             _profile = VacRouter.ProfileGeneration;
             _generation = VacRouter.StreamGeneration(id);
+            Icon = setup.Icon; // MW0LGE(ai)
             Text = "VAC" + (id + 1) + " presets and optimisation";
-            StartPosition = FormStartPosition.CenterParent;
-            ShowInTaskbar = false;
-            MinimizeBox = false;
-            ClientSize = new Size(730, 555);
             MinimumSize = Size;
-            var page = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(9) };
-            void add(Control control, int height)
-            {
-                page.RowStyles.Add(height == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, height));
-                page.Controls.Add(control, 0, page.RowStyles.Count - 1);
-            }
-            var choices = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2 };
-            void choice(int column, string title, ComboBox box, string tip)
-            {
-                choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 1));
-                var label = new Label { Text = title, AutoSize = true };
-                choices.Controls.Add(label, column, 0);
-                _help.SetToolTip(label, tip);
-                _help.SetToolTip(box, tip);
-                box.Dock = DockStyle.Fill;
-                choices.Controls.Add(box, column, 1);
-            }
-            choice(0, "Direction", _direction, "Input brings audio into Thetis. Output sends it to your device.");
-            choice(1, "Optimise", _mode, "Clock matching keeps the buffer steady. Latency tests try to reduce the delay in Thetis or the driver.");
-            choice(2, "Clock preset", _preset, "Preview a set of clock settings without changing latency. Choose Apply to keep it.");
+            _help.SetToolTip(lblDirection, "Input brings audio into Thetis. Output sends it to your device.");
+            _help.SetToolTip(_direction, "Input brings audio into Thetis. Output sends it to your device.");
+            _help.SetToolTip(lblOptimise, "Clock matching keeps the buffer steady. Latency tests try to reduce the delay in Thetis or the driver.");
+            _help.SetToolTip(_mode, "Clock matching keeps the buffer steady. Latency tests try to reduce the delay in Thetis or the driver.");
+            _help.SetToolTip(lblClockPreset, "Preview a set of clock settings without changing latency. Choose Apply to keep it.");
+            _help.SetToolTip(_preset, "Preview a set of clock settings without changing latency. Choose Apply to keep it.");
             if (_original.Direction != VacDirection.Input) _direction.Items.Add(VacDirection.Output);
             if (_original.Direction != VacDirection.Output) _direction.Items.Add(VacDirection.Input);
             _direction.Format += (s, e) => e.Value = (VacDirection)e.ListItem == VacDirection.Input ? "Input (from VAC)" : "Output (to VAC)";
             _direction.FormattingEnabled = true;
-            _mode.Items.AddRange(new[] { "Clock matching", "Latency - ring buffer", "Latency - PortAudio" });
             _preset.Items.AddRange(_names);
             _direction.SelectedIndex = _mode.SelectedIndex = _preset.SelectedIndex = 0;
-            add(choices, 48);
-            add(_hint, 40);
-            void columns(DataGridView grid, params string[] names)
-            {
-                grid.ReadOnly = true;
-                grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-                grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-                foreach (string name in names)
-                {
-                    int index = grid.Columns.Add(name, name);
-                    grid.Columns[index].SortMode = DataGridViewColumnSortMode.NotSortable;
-                }
-                grid.Columns[0].FillWeight = 150;
-            }
-            columns(_comparison, "Setting", "Current", "Proposed");
-            _comparison.Columns["Setting"].ToolTipText = "Hover over a setting to see what it does.";
-            _comparison.Columns["Current"].ToolTipText = "Your original settings before the test.";
-            _comparison.Columns["Proposed"].ToolTipText = "The preset, test or recommendation being shown. Only Apply saves a change.";
-            columns(_results, "Test", "Start", "Under", "Over", "Other", "Ring ms", "Driver ms", "Total ms", "Swing ppm");
-            _results.Columns["Start"].ToolTipText = "Errors before measuring, including the first 10 seconds. A setting with errors cannot win.";
-            _results.Columns["Under"].ToolTipText = "Ring buffer underflows while measuring.";
-            _results.Columns["Over"].ToolTipText = "Ring buffer overflows while measuring.";
-            _results.Columns["Other"].ToolTipText = "Driver errors, late calls, missed routes, queue drops and errors in the opposite direction.";
-            _results.Columns["Total ms"].ToolTipText = "Driver delay plus the average of the longest ring and queue path in this direction.";
-            _results.Columns["Swing ppm"].ToolTipText = "Range of the estimated clock correction in parts per million. Smaller means steadier.";
-            _results.Columns["Ring ms"].ToolTipText = "Average time in the fullest audio buffer for this direction, excluding driver and routing queues.";
-            _results.Columns["Driver ms"].ToolTipText = "Delay reported by the driver. It can differ from the number you requested.";
-            _results.Columns["Test"].ToolTipText = "Clock preset or requested delay. The Check row repeats the best result before recommending it.";
-            add(_comparison, 190);
-            add(_results, 0);
-            add(_progress, 20);
-            add(_status, 47);
-            _start = VacPanel.button("Auto optimise", () => { if (_temporary && !_testing) finish("Original settings restored."); else start(); });
-            _apply = VacPanel.button("Apply", apply);
-            _close = VacPanel.button("Close", () => { if (_testing) finish("Test cancelled."); else Close(); });
+            _start.Click += (s, e) => { if (_temporary && !_testing) finish("Original settings restored."); else start(); };
+            _apply.Click += (s, e) => apply();
+            _close.Click += (s, e) => { if (_testing) finish("Test cancelled."); else Close(); };
             // MW0LGE(ai) Explain the test and the recovery actions separately.
             _help.SetToolTip(_extended, "Test each setting for at least five minutes. Large clock windows can take longer.");
             _help.SetToolTip(_progress, "Progress for the setting being tested. The bar restarts for each setting.");
@@ -404,12 +100,7 @@ namespace Thetis
             _close.TextChanged += (s, e) => _help.SetToolTip(_close, _testing ? "Stop testing and restore the original settings."
                 : _temporary ? "Stop this cable and close. Your saved settings stay unchanged." : close_tip);
             _help.SetToolTip(_close, close_tip);
-            CancelButton = _close;
-            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-            buttons.Controls.AddRange(new Control[] { _close, _apply, _start, _extended });
-            add(buttons, 36);
-            Controls.Add(page);
-            foreach (var box in new[] { _direction, _mode, _preset }) box.SelectionChangeCommitted += (s, e) => select();
+            foreach (ComboBox box in new[] { _direction, _mode, _preset }) box.SelectionChangeCommitted += (s, e) => select();
             _timer.Tick += (s, e) => tick();
             FormClosing += (s, e) =>
             {
@@ -429,15 +120,14 @@ namespace Thetis
             {
                 if (_testing) finish("Test cancelled.");
                 if (_temporary) stopFailedPreview();
-                _timer.Dispose();
-                _help.Dispose();
+                components?.Dispose();
             }
             base.Dispose(disposing);
         }
 
         private VacCable snapshot()
         {
-            var cable = VacRouter.Copy(_layout.Cables[_id]);
+            VacCable cable = VacRouter.Copy(_layout.Cables[_id]);
             if (_id < 2) _setup.CopyVacDevice(_id, cable);
             return cable;
         }
@@ -447,7 +137,7 @@ namespace Thetis
 
         private void check(bool running)
         {
-            var radio = Audio.console;
+            Console radio = Audio.console;
             if (radio == null || !radio.CanOptimiseVac || _setup.TestIMD)
                 throw new InvalidOperationException("Return to receive and switch off tune, two-tone and QSK first.");
             if (!sameCable || (_id < 2 && Newtonsoft.Json.JsonConvert.SerializeObject(snapshot()) !=
@@ -460,10 +150,10 @@ namespace Thetis
         // MW0LGE(ai) The defaults match WDSP. All presets leave forced ratios, Old VAR and latencies alone.
         internal static VacCable Preset(VacCable original, bool input, int index)
         {
-            var next = VacRouter.Copy(original);
-            var current = input ? next.InClock : next.OutClock;
+            VacCable next = VacRouter.Copy(original);
+            VacClock current = input ? next.InClock : next.OutClock;
             if (index == 0 || current.Ratio != 0) return next;
-            var value = new VacClock { Slew = current.Slew }; // MW0LGE(ai) Never shorten a live recovery ramp.
+            VacClock value = new VacClock { Slew = current.Slew }; // MW0LGE(ai) Never shorten a live recovery ramp.
             switch (index)
             {
                 case 2:
@@ -491,7 +181,7 @@ namespace Thetis
 
         internal static VacCable WithLatency(VacCable original, bool input, bool driver, int ms)
         {
-            var next = VacRouter.Copy(original);
+            VacCable next = VacRouter.Copy(original);
             if (driver && input) next.PAIn = ms;
             else if (driver) next.PAOut = ms;
             else if (input) next.InLatency = ms;
@@ -527,8 +217,8 @@ namespace Thetis
             }
             if (clock)
             {
-                var a = settings(_original);
-                var b = settings(proposed);
+                VacClock a = settings(_original);
+                VacClock b = settings(proposed);
                 setting("Feedback gain", a.Gain.ToString("0.########"), b.Gain.ToString("0.########"), VacClock.GainHelp);
                 setting("Slew (ms)", a.Slew, b.Slew, VacClock.SlewHelp);
                 setting("Proportional minimum", a.PropMin, b.PropMin, VacClock.PropMinHelp);
@@ -575,7 +265,7 @@ namespace Thetis
         internal static int[] Requests(int current, double measured, int limit)
         {
             int basis = Math.Min(limit, Math.Max(1, (int)Math.Ceiling(current < 0 ? measured : current)));
-            var choices = new List<int> { basis * 3 / 4, basis / 2, basis / 4, 0 };
+            List<int> choices = new List<int> { basis * 3 / 4, basis / 2, basis / 4, 0 };
             return choices.Select(x => Math.Min(limit, x)).Where(x => x != current).Distinct().ToArray();
         }
 
@@ -585,7 +275,7 @@ namespace Thetis
             {
                 for (int i = 1; i < _names.Length; ++i)
                 {
-                    var next = Preset(_original, input, i);
+                    VacCable next = Preset(_original, input, i);
                     if (!settings(_original).Values().SequenceEqual(settings(next).Values()))
                         _pending.Enqueue(new KeyValuePair<string, VacCable>(_names[i], next));
                 }
@@ -614,9 +304,9 @@ namespace Thetis
         private void nextTrial()
         {
             check(true);
-            var entry = _pending.Dequeue();
+            KeyValuePair<string, VacCable> entry = _pending.Dequeue();
             _stage = entry.Key;
-            var previous = _trial?.Last;
+            VacReading previous = _trial?.Last;
             _trial = null;
             lock (VacRouter.Sync)
             {
@@ -636,7 +326,7 @@ namespace Thetis
                 _opening_errors = 0;
                 if (_baseline == null)
                 {
-                    var other = _initial.OppositeMask == 0 ? null : (input ? _original.OutClock : _original.InClock);
+                    VacClock other = _initial.OppositeMask == 0 ? null : (input ? _original.OutClock : _original.InClock);
                     _duration = _extended.Checked ? LongSeconds(settings(_original), other, _initial.Events, clock) : 30;
                 }
                 else
@@ -685,7 +375,7 @@ namespace Thetis
             try
             {
                 const int settle = 10;
-                var radio = Audio.console;
+                Console radio = Audio.console;
                 if (radio == null || !radio.CanOptimiseVac || _setup.TestIMD || !sameCable || VacRouter.Status(_id) != "Running")
                     throw new InvalidOperationException("The radio or cable changed. Test stopped.");
                 double elapsed = _watch.Elapsed.TotalSeconds;
@@ -693,7 +383,7 @@ namespace Thetis
                 _progress.Value = Math.Min(100, (int)(100 * elapsed / total));
                 _status.Text = "Receive only   |   " + _stage + "   |   " + (elapsed < settle ? "Settling" : "Measuring") +
                     "   |   " + Math.Max(0, total - (int)elapsed) + " s left for this setting.\nCancel at any time to restore the original settings.";
-                var reading = VacReading.Read(_id, input);
+                VacReading reading = VacReading.Read(_id, input);
                 if (elapsed - _progress_time >= Math.Max(3, 4 * reading.Period))
                 {
                     reading.CheckProgress(_progress_reading);
@@ -703,7 +393,7 @@ namespace Thetis
                 if (_trial == null)
                 {
                     if (elapsed < settle) return;
-                    var startup = new VacTrial(_current, _stage, _initial);
+                    VacTrial startup = new VacTrial(_current, _stage, _initial);
                     startup.Add(reading);
                     _trial = new VacTrial(_current, _stage, reading) { Startup = _opening_errors + startup.Errors };
                 }
@@ -860,6 +550,178 @@ namespace Thetis
                 else _status.Text = ex.Message;
             }
             finally { if (acquired) setActive(false); }
+        }
+    }
+
+    // MW0LGE(ai) Use the existing diagnostics. Count each shared matcher once, even for paired sources.
+    internal sealed class VacReading
+    {
+        internal int Driver, Routing, Under, Over, Drops, Late, Mask;
+        internal double Load, Delay, Ring, CapacityMs, Pressure;
+        // MW0LGE(ai) Keep each queue with its own ring. A duplex restart can affect either side.
+        internal double Buffered, OppositeBuffered, OppositeDelay, Period;
+        internal double Events = double.MaxValue;
+        internal bool Complete = true;
+        internal int Opposite, OppositeMask;
+        internal readonly uint[] Reads = new uint[VacRouter.Sources.Length + 3], Writes = new uint[VacRouter.Sources.Length + 3];
+        internal readonly double[] Ratios = new double[VacRouter.Sources.Length + 3];
+
+        internal void Add(int source, int under, int over, int drops, double ratio, int capacity, int fill, double ring_ms)
+        {
+            if (source == -2) { Routing = under + over; return; }
+            if (capacity <= 0) return;
+            Mask |= 1 << (source + 3);
+            Under += under;
+            Over += over;
+            Drops += drops;
+            Ratios[source + 3] = ratio;
+            Ring = Math.Max(Ring, ring_ms);
+            if (fill > 0) CapacityMs = Math.Max(CapacityMs, ring_ms * capacity / fill);
+            Pressure = Math.Max(Pressure, Math.Abs(2.0 * fill / capacity - 1));
+        }
+
+        internal void Buffer(bool selected, int source, double ring_ms, double queue_ms)
+        {
+            if (source >= 0 && queue_ms < 0) Complete = false;
+            double ms = ring_ms + Math.Max(0, queue_ms);
+            if (selected) Buffered = Math.Max(Buffered, ms);
+            else OppositeBuffered = Math.Max(OppositeBuffered, ms);
+        }
+
+        internal void CheckProgress(VacReading previous)
+        {
+            for (int i = 0; i < Reads.Length; ++i)
+                if (((Mask | OppositeMask) & (1 << i)) != 0 &&
+                    (Reads[i] == previous.Reads[i] || Writes[i] == previous.Writes[i]))
+                    throw new InvalidOperationException("Audio stopped moving through a buffer. Check the device and active sources.");
+        }
+
+        internal static VacReading Read(int id, bool input)
+        {
+            VacReading reading = new VacReading();
+            double[] ms = new double[3];
+            lock (VacRouter.Sync)
+            {
+                if (VacRouter.VacDriverStats(id, out int under, out int over, 0) != 1 ||
+                    VacRouter.VacStreamTiming(id, out double from, out double to, out reading.Load, out _, out reading.Late, 0) == 0)
+                    throw new InvalidOperationException("The audio device stopped responding.");
+                reading.Driver = under + over;
+                reading.Delay = input ? from : to;
+                reading.OppositeDelay = input ? to : from;
+                for (int j = -3; j < VacRouter.Sources.Length; ++j)
+                {
+                    if (VacRouter.VacRouteTiming(id, j, out under, out over, out double ratio, out int capacity,
+                        out int fill, out int drops, out _, 0, ms) == 0) continue;
+                    bool selected = input == (j == -1);
+                    if (selected || j == -2) reading.Add(j, under, over, drops, ratio, capacity, fill, ms[0]);
+                    else
+                    {
+                        reading.Opposite += under + over + drops;
+                        reading.OppositeMask |= 1 << (j + 3);
+                    }
+                    if (j == -2) continue;
+                    if (capacity <= 0 || VacRouter.VacRouteProgress(id, j, out reading.Reads[j + 3],
+                        out reading.Writes[j + 3], out double events, out double period) == 0)
+                        throw new InvalidOperationException("The audio path changed during the test.");
+                    reading.Events = Math.Min(reading.Events, events);
+                    reading.Period = Math.Max(reading.Period, period);
+                    reading.Buffer(selected, j, ms[0], ms[1]);
+                }
+            }
+            if (reading.Mask == 0) throw new InvalidOperationException("No active buffer for this direction. Check the sources and try again.");
+            return reading;
+        }
+
+        internal string Advice(VacReading previous)
+        {
+            if (previous == null || previous.Mask != Mask) return "Watching this cable for new problems...";
+            if (Driver > previous.Driver) return "The driver reported a gap or lost audio. Try a larger PortAudio latency or device block size.";
+            if (Late > previous.Late || Load >= 90) return "Audio processing is short of time. Reduce CPU load or try a larger device block size.";
+            if (Drops > previous.Drops) return "Queued audio was lost. Check for long driver gaps or CPU spikes before changing the clock.";
+            if (Routing > previous.Routing) return "A route missed audio. Check that the source is running and the device is still connected.";
+            if (Under > previous.Under || Over > previous.Over) return "A ring buffer ran low or filled up. Try clock optimisation first, then a little more ring latency if needed.";
+            if (Pressure > 0.94 && previous.Pressure > 0.94) return "Buffer fill is near a limit. If errors start rising, test the clock settings for that direction.";
+            if (Mask == 0) return "No individual buffers to assess. Check the active sources or the original VAC tabs.";
+            return "No new errors detected. Keep the current settings if the audio sounds clean.";
+        }
+    }
+
+    // MW0LGE(ai) Compare deltas, never clear the operator's counters to run a test.
+    internal sealed class VacTrial
+    {
+        internal readonly VacCable Cable;
+        internal readonly string Name;
+        private readonly VacReading _first;
+        private VacReading _last;
+        private readonly double[] _low, _high;
+        private int _samples;
+        private double _ring, _pressure, _buffered, _opposite;
+        private int _complete;
+        internal int Startup { get; set; }
+        internal double Total => _complete == 0 || Driver < 0 ? -1 : Driver + _buffered / _complete;
+        private double opposite => _last.OppositeDelay + _opposite / Math.Max(1, _complete);
+        internal double Swing { get; private set; }
+        internal double MinFillMargin { get; private set; } = 1;
+        internal int Under => _last.Under - _first.Under;
+        internal int Over => _last.Over - _first.Over;
+        internal int Other => _last.Driver - _first.Driver + _last.Routing - _first.Routing + _last.Late - _first.Late + _last.Drops - _first.Drops + _last.Opposite - _first.Opposite;
+        internal int Errors => Startup + Under + Over + Other;
+        internal double Ring => _ring / Math.Max(1, _samples);
+        internal double Driver => _last.Delay;
+        internal double HalfRing => _last.CapacityMs / 2;
+        // Prefer steady clocks and room on both sides of the buffer. A 100 ppm swing costs one percentage point.
+        internal double Score => _pressure / Math.Max(1, _samples) + Swing * 100;
+        internal int Samples => _samples;
+        internal VacReading Last => _last;
+        internal double MeanLoad { get; private set; }
+
+        internal VacTrial(VacCable cable, string name, VacReading first)
+        {
+            Cable = cable;
+            Name = name;
+            _last = _first = first;
+            _low = (double[])first.Ratios.Clone();
+            _high = (double[])first.Ratios.Clone();
+        }
+
+        internal void Add(VacReading next)
+        {
+            if (next.Mask != _last.Mask || next.OppositeMask != _last.OppositeMask || next.Opposite < _last.Opposite ||
+                next.Driver < _last.Driver || next.Routing < _last.Routing ||
+                next.Under < _last.Under || next.Over < _last.Over || next.Late < _last.Late || next.Drops < _last.Drops)
+                throw new InvalidOperationException("The stream or its counters changed during the test.");
+            for (int i = 0; i < next.Ratios.Length; ++i)
+            {
+                _low[i] = Math.Min(_low[i], next.Ratios[i]);
+                _high[i] = Math.Max(_high[i], next.Ratios[i]);
+                Swing = Math.Max(Swing, _high[i] - _low[i]);
+            }
+            MinFillMargin = Math.Min(MinFillMargin, 1 - next.Pressure);
+            _pressure += next.Pressure;
+            _ring += next.Ring;
+            if (next.Complete)
+            {
+                ++_complete;
+                _buffered += next.Buffered;
+                _opposite += next.OppositeBuffered;
+            }
+            _last = next;
+            ++_samples;
+            MeanLoad += (next.Load - MeanLoad) / _samples;
+        }
+
+        internal bool Better(VacTrial best, bool clock, bool driver)
+        {
+            if (Errors != 0 || _samples == 0 || MeanLoad >= 90 || _last.Mask != best._last.Mask ||
+                _last.OppositeMask != best._last.OppositeMask) return false;
+            if (clock) return best.Other == 0 && (best.Errors != 0 || Score + 0.01 < best.Score * 0.90);
+
+            // MW0LGE(ai) A faster request must also reduce measured end-to-end buffering.
+            if (MinFillMargin < 0.05 || Total < 0 || best.Total < 0 || Total + 0.1 >= best.Total ||
+                _complete * 2 < _samples || best._complete * 2 < best._samples) return false;
+            if (_last.OppositeMask != 0 && (_last.OppositeDelay < 0 || best._last.OppositeDelay < 0 ||
+                opposite > best.opposite + 0.1)) return false;
+            return driver ? Driver + 0.05 < best.Driver : HalfRing < best.HalfRing && Ring + 0.1 < best.Ring;
         }
     }
 }

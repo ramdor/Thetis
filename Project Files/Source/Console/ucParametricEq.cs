@@ -1142,7 +1142,7 @@ namespace Thetis
         internal void SyncFrequencies(ucParametricEq source)
         {
             if (_points.Count != source._points.Count) return;
-            foreach (var point in _points)
+            foreach (EqPoint point in _points)
                 point.FrequencyHz = source.findPointByBandId(point.BandId).FrequencyHz;
             enforceOrdering(false);
             Invalidate();
@@ -1424,7 +1424,7 @@ namespace Thetis
                 !(state.FrequencyMinHz >= 0 && state.FrequencyMaxHz <= 20000 &&
                   state.FrequencyMaxHz > state.FrequencyMinHz)) return false;
             double previous = -1;
-            foreach (var p in state.Points)
+            foreach (EqJsonPoint p in state.Points)
             {
                 if (p == null || !(p.FrequencyHz >= state.FrequencyMinHz && p.FrequencyHz <= state.FrequencyMaxHz &&
                     Math.Round(p.FrequencyHz, 3) > previous && p.GainDb >= _db_min && p.GainDb <= _db_max &&
@@ -1456,7 +1456,7 @@ namespace Thetis
             if (string.IsNullOrWhiteSpace(json)) return null;
             try
             {
-                var state = JsonConvert.DeserializeObject<EqJsonState>(json);
+                EqJsonState state = JsonConvert.DeserializeObject<EqJsonState>(json);
                 return ValidProfile(state) ? state : null;
             }
             catch (JsonException) { return null; }
@@ -1476,7 +1476,7 @@ namespace Thetis
             band_count = 0;
             holdEndGains = false; // MW0LGE(ai)
 
-            var state = ReadProfile(json);
+            EqJsonState state = ReadProfile(json);
             if (state == null) return false;
             if (bin_hz > 0) LegacyCurveFit.Convert(bin_hz, state);
 
@@ -1542,7 +1542,7 @@ namespace Thetis
 
         public bool LoadFromJson(string json)
         {
-            var state = ReadProfile(json);
+            EqJsonState state = ReadProfile(json);
             if (state == null) return false;
             LoadProfile(state);
             return true;
@@ -2222,11 +2222,11 @@ namespace Thetis
         private volatile PointF[] appliedCurve;
         internal void ReadCurve(int channel, Action<int, double[], double[]> read, bool normalized)
         {
-            var x = new double[1024];
-            var y = new double[1024];
+            double[] x = new double[1024];
+            double[] y = new double[1024];
             read(channel, x, y);
             if (!(x[1023] > x[0])) return;
-            var curve = new PointF[1024];
+            PointF[] curve = new PointF[1024];
             for (int i = 0; i < curve.Length; i++)
             {
                 // Normalised EQ coordinates are scaled by the two fixed editor edges at draw time.
@@ -2256,8 +2256,12 @@ namespace Thetis
         private void drawCurve(Graphics g, Rectangle plot)
         {
             if (_points.Count < 2) return;
-            var curve = appliedCurve;
-            var key = (curve, plot.Size, normalized: normalizedCurve, _log_scale, _frequency_min_hz, _frequency_max_hz,
+            PointF[] curve = appliedCurve;
+            (PointF[] curve, Size Size, bool normalized, bool _log_scale, double _frequency_min_hz,
+                double _frequency_max_hz, double _db_min, double _db_max, double _global_gain_db,
+                bool _global_gain_is_horiz_line, bool _parametric_eq, int _selected_index, bool _show_band_shading,
+                int _band_shade_alpha, double _band_shade_weight_cutoff) key =
+                (curve, plot.Size, normalized: normalizedCurve, _log_scale, _frequency_min_hz, _frequency_max_hz,
                 _db_min, _db_max, _global_gain_db, _global_gain_is_horiz_line, _parametric_eq, _selected_index,
                 _show_band_shading, _band_shade_alpha, _band_shade_weight_cutoff);
 
@@ -2269,8 +2273,9 @@ namespace Thetis
             }
             for (int i = 0; i < _points.Count; i++)
             {
-                var p = _points[i];
-                var band = (p.FrequencyHz, p.GainDb, p.Q, _use_per_band_colours ? getPointDisplayColor(i) : _band_shade_color);
+                EqPoint p = _points[i];
+                (double FrequencyHz, double GainDb, double Q, Color) band =
+                    (p.FrequencyHz, p.GainDb, p.Q, _use_per_band_colours ? getPointDisplayColor(i) : _band_shade_color);
                 if (!_bandState[i].Equals(band)) changed = true;
                 _bandState[i] = band;
             }
@@ -2283,8 +2288,8 @@ namespace Thetis
                     _curveLayer = new Bitmap(plot.Width, plot.Height);
                     _shadePixels = new int[plot.Width * plot.Height];
                 }
-                var bounds = new Rectangle(Point.Empty, plot.Size);
-                var pts = new PointF[curve == null ? _points.Count : curve.Length];
+                Rectangle bounds = new Rectangle(Point.Empty, plot.Size);
+                PointF[] pts = new PointF[curve == null ? _points.Count : curve.Length];
                 for (int i = 0; i < pts.Length; i++)
                 {
                     double f = curve == null ? _points[i].FrequencyHz : curve[i].X;
@@ -2299,12 +2304,12 @@ namespace Thetis
                 if (_show_band_shading && _band_shade_alpha > 0)
                     drawBandShading(bounds, pts, curve != null && _parametric_eq);
 
-                var data = _curveLayer.LockBits(bounds, System.Drawing.Imaging.ImageLockMode.WriteOnly, _curveLayer.PixelFormat);
+                System.Drawing.Imaging.BitmapData data = _curveLayer.LockBits(bounds, System.Drawing.Imaging.ImageLockMode.WriteOnly, _curveLayer.PixelFormat);
                 try { System.Runtime.InteropServices.Marshal.Copy(_shadePixels, 0, data.Scan0, _shadePixels.Length); }
                 finally { _curveLayer.UnlockBits(data); }
 
-                using (var layer = Graphics.FromImage(_curveLayer))
-                using (var pen = new Pen(Color.White, 2f) { LineJoin = LineJoin.Round })
+                using (Graphics layer = Graphics.FromImage(_curveLayer))
+                using (Pen pen = new Pen(Color.White, 2f) { LineJoin = LineJoin.Round })
                 {
                     layer.SmoothingMode = SmoothingMode.AntiAlias;
                     layer.DrawLines(pen, pts);
@@ -2337,7 +2342,7 @@ namespace Thetis
             int count = _bandState.Length;
             int degree = weighted ? Math.Min(3, count - 1) : 1;
             int spans = count - degree;
-            var knots = new double[count + degree + 1];
+            double[] knots = new double[count + degree + 1];
             for (int i = 0; i < knots.Length; i++)
             {
                 double pos = clamp((double)(i - degree) / spans, 0, 1) * (count - 1);
@@ -2345,7 +2350,7 @@ namespace Thetis
                 knots[i] = _bandState[j].hz + (pos - j) * (_bandState[j + 1].hz - _bandState[j].hz);
             }
 
-            var basis = new double[degree + 1];
+            double[] basis = new double[degree + 1];
             double zero = yFromDb(plot, 0);
             double opacity = _band_shade_alpha * (_global_gain_is_horiz_line ? 0.52 : 1.0);
             int segment = 0, span = 0, last = pts.Length - 1;
@@ -2369,7 +2374,7 @@ namespace Thetis
                 double r = 0, g = 0, bMix = 0, total = 0, selected = 0;
                 for (int j = 0; j <= degree; j++)
                 {
-                    var band = _bandState[span + j];
+                    (double hz, double db, double weight, Color color) band = _bandState[span + j];
                     double w = basis[j] * (weighted ? band.weight : 1);
                     total += w;
                     if (span + j == _selected_index) selected = w;
@@ -2445,17 +2450,17 @@ namespace Thetis
                 if (selected)
                 {
                     float outer = r + 10f;
-                    using (var path = new GraphicsPath())
+                    using (GraphicsPath path = new GraphicsPath())
                     {
                         path.AddEllipse(x - outer, y - outer, outer * 2, outer * 2);
-                        using (var halo = new PathGradientBrush(path))
+                        using (PathGradientBrush halo = new PathGradientBrush(path))
                         {
                             halo.CenterColor = Color.FromArgb(190, dot_col);
                             halo.SurroundColors = new[] { Color.FromArgb(0, dot_col) };
                             g.FillPath(halo, path);
                         }
                     }
-                    using (var ring = new Pen(Color.FromArgb(230, Color.White), 1.4f))
+                    using (Pen ring = new Pen(Color.FromArgb(230, Color.White), 1.4f))
                         g.DrawEllipse(ring, x - r - 1f, y - r - 1f, r * 2 + 2f, r * 2 + 2f);
                 }
 

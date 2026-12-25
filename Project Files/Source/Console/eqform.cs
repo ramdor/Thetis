@@ -184,7 +184,9 @@ namespace Thetis
         private bool _tempTX_Weighted;
         private CheckBoxTS chkLogScale;
         private bool _paraeq_show_rx;
-        private CheckBoxTS chkHoldRXEnds, chkHoldTXEnds; // MW0LGE(ai)
+        // MW0LGE(ai)
+        private System.Windows.Forms.CheckBoxTS chkHoldRXEnds;
+        private System.Windows.Forms.CheckBoxTS chkHoldTXEnds;
         #endregion
 
         #region Constructor and Destructor
@@ -302,6 +304,8 @@ namespace Thetis
             this.nudParaEQ_selected_band = new System.Windows.Forms.NumericUpDownTS();
             this.ucParametricEq1 = new Thetis.ucParametricEq();
             this.chkLegacyEQ = new System.Windows.Forms.CheckBoxTS();
+            this.chkHoldRXEnds = new System.Windows.Forms.CheckBoxTS();
+            this.chkHoldTXEnds = new System.Windows.Forms.CheckBoxTS();
             this.pnlLegacyEQ = new System.Windows.Forms.PanelTS();
             this.rad3Band = new System.Windows.Forms.RadioButtonTS();
             this.rad10Band = new System.Windows.Forms.RadioButtonTS();
@@ -1009,10 +1013,26 @@ namespace Thetis
             this.chkLegacyEQ.UseVisualStyleBackColor = true;
             this.chkLegacyEQ.CheckedChanged += new System.EventHandler(this.chkLegacyEQ_CheckedChanged);
             // MW0LGE(ai)
-            chkHoldRXEnds = new CheckBoxTS { Name = "chkHoldRXEnds", AutoSize = true, Location = new Point(104, 12), Text = "Hold RX end gains" };
-            chkHoldTXEnds = new CheckBoxTS { Name = "chkHoldTXEnds", AutoSize = true, Location = new Point(248, 12), Text = "Hold TX end gains" };
-            chkHoldRXEnds.CheckedChanged += HoldEndsChanged;
-            chkHoldTXEnds.CheckedChanged += HoldEndsChanged;
+            //
+            // chkHoldRXEnds
+            //
+            this.chkHoldRXEnds.Name = "chkHoldRXEnds";
+            this.chkHoldRXEnds.Location = new System.Drawing.Point(104, 12);
+            this.chkHoldRXEnds.Size = new System.Drawing.Size(120, 17);
+            this.chkHoldRXEnds.AutoSize = true;
+            this.chkHoldRXEnds.TabIndex = 6;
+            this.chkHoldRXEnds.Text = "Hold RX end gains";
+            this.chkHoldRXEnds.CheckedChanged += new System.EventHandler(this.HoldEndsChanged);
+            //
+            // chkHoldTXEnds
+            //
+            this.chkHoldTXEnds.Name = "chkHoldTXEnds";
+            this.chkHoldTXEnds.Location = new System.Drawing.Point(248, 12);
+            this.chkHoldTXEnds.Size = new System.Drawing.Size(120, 17);
+            this.chkHoldTXEnds.AutoSize = true;
+            this.chkHoldTXEnds.TabIndex = 7;
+            this.chkHoldTXEnds.Text = "Hold TX end gains";
+            this.chkHoldTXEnds.CheckedChanged += new System.EventHandler(this.HoldEndsChanged);
             // 
             // pnlLegacyEQ
             // 
@@ -2006,8 +2026,8 @@ namespace Thetis
             this.Controls.Add(this.pnlParaEQ2);
             this.Controls.Add(this.pnlParaEQ);
             this.Controls.Add(this.chkLegacyEQ);
-            this.Controls.Add(chkHoldRXEnds); // MW0LGE(ai)
-            this.Controls.Add(chkHoldTXEnds);
+            this.Controls.Add(this.chkHoldRXEnds); // MW0LGE(ai)
+            this.Controls.Add(this.chkHoldTXEnds);
             this.Controls.Add(this.pnlLegacyEQ);
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.MinimumSize = new System.Drawing.Size(572, 572);
@@ -2876,7 +2896,7 @@ namespace Thetis
 
         internal void SetTCICurve(bool rx, TCIAudioCurve curve)
         {
-            var ends = rx ? chkHoldRXEnds : chkHoldTXEnds;
+            CheckBoxTS ends = rx ? chkHoldRXEnds : chkHoldTXEnds;
             ends.Checked = curve.Hold;
             if (UsingLegacyEQ)
             {

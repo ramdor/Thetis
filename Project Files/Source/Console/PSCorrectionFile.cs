@@ -31,7 +31,7 @@ namespace Thetis
             {
                 // Never use a legacy correction or unrelated file as a V2 save target.
                 if (File.Exists(path))
-                    using (var existing = File.OpenRead(path)) Validate(existing);
+                    using (FileStream existing = File.OpenRead(path)) Validate(existing);
                 return;
             }
             CheckPath(path);
@@ -101,11 +101,11 @@ namespace Thetis
         {
             if (stream.Length > 4 * 1024 * 1024) throw new InvalidDataException("Correction file too large.");
             string[] fields;
-            using (var reader = new StreamReader(stream, Encoding.ASCII, false, 4096, true))
+            using (StreamReader reader = new StreamReader(stream, Encoding.ASCII, false, 4096, true))
                 fields = reader.ReadToEnd().Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             int pos = 0;
-            var values = new List<double>();
-            var invalid = new InvalidDataException("Invalid PureSignal V2 correction. Recalibrate or select a valid file.");
+            List<double> values = new List<double>();
+            InvalidDataException invalid = new InvalidDataException("Invalid PureSignal V2 correction. Recalibrate or select a valid file.");
             void Expect(string word)
             {
                 if (pos >= fields.Length || fields[pos++] != word) throw invalid;

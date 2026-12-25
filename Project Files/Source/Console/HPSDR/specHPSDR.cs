@@ -838,7 +838,7 @@ namespace Thetis
             demandAuxiliary = enabled;
             for (int disp = firstAuxiliary; disp < analyzers.Length; disp++)
             {
-                var state = analyzers[disp];
+                AnalyzerState state = analyzers[disp];
                 lock (state)
                     if (state.Configured) SetDisplayFrameDemand(disp, enabled ? 1 : 0);
             }
@@ -849,7 +849,7 @@ namespace Thetis
             int pixels, int stitch, int calibration, double min, double max, int maxW)
         {
             if ((uint)disp >= analyzers.Length) return -1;
-            var state = analyzers[disp];
+            AnalyzerState state = analyzers[disp];
             int result;
             lock (state)
             {
@@ -902,7 +902,7 @@ namespace Thetis
         public static void SetPixelRef(int disp, double centre)
         {
             if ((uint)disp > 1) return;
-            var state = analyzers[disp];
+            AnalyzerState state = analyzers[disp];
             lock (state)
             {
                 state.Centre = centre;
@@ -916,7 +916,7 @@ namespace Thetis
 
         internal static bool PublishWaterfall(int rx, double centre, bool ready)
         {
-            var state = analyzers[rx - 1];
+            AnalyzerState state = analyzers[rx - 1];
             lock (state)
             {
                 // A NaN reference is a TX row. Retunes apply to RX rows only.
@@ -942,7 +942,7 @@ namespace Thetis
             flag = 0;
             pixel_ref = double.NaN;
             if ((uint)disp >= analyzers.Length) return;
-            var state = analyzers[disp];
+            AnalyzerState state = analyzers[disp];
             lock (state)
             {
                 if (!state.Configured) return;
@@ -995,7 +995,7 @@ namespace Thetis
                 return;
             }
 
-            var state = analyzers[disp];
+            AnalyzerState state = analyzers[disp];
             lock (state)
             {
                 SetDisplayAverageModeNative(disp, pixout, mode);

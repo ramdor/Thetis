@@ -3054,6 +3054,31 @@ namespace Thetis
 
         private static float _RX1waterfallPreviousMinValue = WATERFALL_AGC_RESTART_FLOOR_DBM;
         private static float _RX2waterfallPreviousMinValue = WATERFALL_AGC_RESTART_FLOOR_DBM;
+        // MW0LGE(ai) Copy matching rows straight into the new bitmap and clear only the exposed area.
+        private static int resizeWaterfallBitmap(int rx, ref SharpDX.Direct2D1.Bitmap bitmap, int height)
+        {
+            _shaders?.ReleaseHistory(rx);
+            height = Math.Max(1, height);
+            int rows = bitmap != null && !bitmap.IsDisposed && bitmap.PixelSize.Width == displayTargetWidth
+                ? Math.Min(height, bitmap.PixelSize.Height) : 0;
+            SharpDX.Direct2D1.Bitmap next = new SharpDX.Direct2D1.Bitmap(_d2dRenderTarget, new Size2(displayTargetWidth, height),
+                new BitmapProperties(_d2dRenderTarget.PixelFormat));
+            try
+            {
+                if (rows > 0)
+                    next.CopyFromBitmap(bitmap, new SharpDX.Point(0, 0), new SharpDX.Rectangle(0, 0, displayTargetWidth, rows));
+                clearWaterfallBitmapRegion(next, 0, rows, displayTargetWidth, height - rows);
+            }
+            catch
+            {
+                next.Dispose();
+                throw;
+            }
+            Utilities.Dispose(ref bitmap);
+            bitmap = next;
+            return rows;
+        }
+
         private static void ResetWaterfallBmp()
         {
             int H = displayTargetHeight;
@@ -3068,39 +3093,7 @@ namespace Thetis
             {
                 if (_bDX2Setup)
                 {
-                    SharpDX.Direct2D1.Bitmap tmp = null;
-
-                    if (_waterfall_bmp_dx2d != null && !_waterfall_bmp_dx2d.IsDisposed)
-                    {
-                        if (displayTargetWidth == _waterfall_bmp_dx2d.Size.Width)
-                        {
-                            // make copy only if widths equal
-                            int h = Math.Min(H - 20, (int)_waterfall_bmp_dx2d.Size.Height);
-                            preservedRows = h;
-
-                            tmp = new SharpDX.Direct2D1.Bitmap(_d2dRenderTarget, new Size2((int)_waterfall_bmp_dx2d.Size.Width, h),
-                                    new BitmapProperties(new SDXPixelFormat(Format.B8G8R8A8_UNorm, ALPHA_MODE)));
-
-                            tmp.CopyFromBitmap(_waterfall_bmp_dx2d, new SharpDX.Point(0, 0), new SharpDX.Rectangle(0, 0, (int)tmp.Size.Width, (int)tmp.Size.Height));
-                            //
-                        }
-                    }
-
-                    if (_waterfall_bmp_dx2d != null)
-                    {
-                        Utilities.Dispose(ref _waterfall_bmp_dx2d);
-                        _waterfall_bmp_dx2d = null;
-                    }
-                    _waterfall_bmp_dx2d = new SharpDX.Direct2D1.Bitmap(_d2dRenderTarget, new Size2(displayTargetWidth, H - 20), new BitmapProperties(new SDXPixelFormat(_swapChain.Description.ModeDescription.Format, ALPHA_MODE)));
-                    clearWaterfallBitmapRegion(_waterfall_bmp_dx2d, 0, 0, displayTargetWidth, H - 20);
-
-                    if (tmp != null)
-                    {
-                        // copy old waterfall into new bitmap
-                        _waterfall_bmp_dx2d.CopyFromBitmap(tmp, new SharpDX.Point(0, 0)); // anything outside will be 'ignored'
-                        Utilities.Dispose(ref tmp);
-                        tmp = null;
-                    }
+                    preservedRows = resizeWaterfallBitmap(1, ref _waterfall_bmp_dx2d, H - 20);
                 }
             }
 
@@ -3123,39 +3116,7 @@ namespace Thetis
             {
                 if (_bDX2Setup)
                 {
-                    SharpDX.Direct2D1.Bitmap tmp = null;
-
-                    if (_waterfall_bmp2_dx2d != null && !_waterfall_bmp2_dx2d.IsDisposed)
-                    {
-                        if (displayTargetWidth == _waterfall_bmp2_dx2d.Size.Width)
-                        {
-                            // make copy only if widths equal
-                            int h = Math.Min(H - 20, (int)_waterfall_bmp2_dx2d.Size.Height);
-                            preservedRows = h;
-
-                            tmp = new SharpDX.Direct2D1.Bitmap(_d2dRenderTarget, new Size2((int)_waterfall_bmp2_dx2d.Size.Width, h),
-                                    new BitmapProperties(new SDXPixelFormat(Format.B8G8R8A8_UNorm, ALPHA_MODE)));
-
-                            tmp.CopyFromBitmap(_waterfall_bmp2_dx2d, new SharpDX.Point(0, 0), new SharpDX.Rectangle(0, 0, (int)tmp.Size.Width, (int)tmp.Size.Height));
-                            //
-                        }
-                    }
-
-                    if (_waterfall_bmp2_dx2d != null)
-                    {
-                        Utilities.Dispose(ref _waterfall_bmp2_dx2d);
-                        _waterfall_bmp2_dx2d = null;
-                    }
-                    _waterfall_bmp2_dx2d = new SharpDX.Direct2D1.Bitmap(_d2dRenderTarget, new Size2(displayTargetWidth, H - 20), new BitmapProperties(new SDXPixelFormat(_swapChain.Description.ModeDescription.Format, ALPHA_MODE)));
-                    clearWaterfallBitmapRegion(_waterfall_bmp2_dx2d, 0, 0, displayTargetWidth, H - 20);
-
-                    if (tmp != null)
-                    {
-                        // copy old waterfall into new bitmap
-                        _waterfall_bmp2_dx2d.CopyFromBitmap(tmp, new SharpDX.Point(0, 0)); // anything outside will be 'ignored'
-                        Utilities.Dispose(ref tmp);
-                        tmp = null;
-                    }
+                    preservedRows = resizeWaterfallBitmap(2, ref _waterfall_bmp2_dx2d, H - 20);
                 }
             }
 
@@ -3225,6 +3186,8 @@ namespace Thetis
                         _device.ImmediateContext.Flush();
                     }
 
+                    releaseShaders(false); // MW0LGE(ai)
+                    _shader_error = null;
                     releaseFonts();
                     releaseDX2Resources();
 
@@ -3534,7 +3497,7 @@ namespace Thetis
                     //maxQuality = Math.Max(0, maxQuality);
 
                     ModeDescription md = new ModeDescription(displayTarget.Width, displayTarget.Height,
-                                                               new Rational(console.DisplayFPS, 1), Format.B8G8R8A8_UNorm);
+                                                               MonitorRates.Ratio(console.DisplayFPS), Format.B8G8R8A8_UNorm);
                     md.ScanlineOrdering = DisplayModeScanlineOrder.Progressive;
                     md.Scaling = DisplayModeScaling.Centered;
 
@@ -3632,7 +3595,7 @@ namespace Thetis
                 {
                     if (!_bDX2Setup) return;
                     ModeDescription modeDesc = new ModeDescription(displayTargetWidth, displayTargetHeight,
-                                                       new Rational(console.DisplayFPS, 1), Format.B8G8R8A8_UNorm);
+                                                       MonitorRates.Ratio(console.DisplayFPS), Format.B8G8R8A8_UNorm);
                     _swapChain1.ResizeTarget(ref modeDesc);
 
                     // must resize the back buffers, belts and braces because width/height not likely to change
@@ -3663,6 +3626,7 @@ namespace Thetis
                     }
 
                     foreach (WaterfallBuffer buffer in _waterfall_buffers) buffer.Clear(); // MW0LGE(ai)
+                    _shaders?.ReleaseTargets(displayTargetWidth); // MW0LGE(ai)
                     clearGrids();
                     Utilities.Dispose(ref _d2dRenderTarget);
                     Utilities.Dispose(ref _surface);
@@ -3881,6 +3845,9 @@ namespace Thetis
                     _bNoiseFloorAlreadyCalculatedRX1 = false; // keeps track of noise floor processing, only want to do it once, even if pana + water shown
                     _bNoiseFloorAlreadyCalculatedRX2 = false;
 
+                    prepareRenderer(); // MW0LGE(ai)
+                    profile?.SelectRenderer(ShadersActive);
+                    if (profile != null) _shaders?.BeginTiming();
                     _d2dRenderTarget.BeginDraw();
 
                     if (_paused_display && _pause_bitmap != null)
@@ -4202,7 +4169,7 @@ namespace Thetis
                     if (m_bShowFPS)
                     {
                         if (profile != null) showFPSProfile(profile);
-                        _d2dRenderTarget.DrawText(m_nFps.ToString(), fontDX2d_callout, new RectangleF(10, 0, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_m_bTextCallOutActive, DrawTextOptions.None);
+                        _d2dRenderTarget.DrawText(_fps_text, fontDX2d_callout, new RectangleF(10, 0, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_m_bTextCallOutActive, DrawTextOptions.None);
                     }
 
                     //MW0LGE_21k8
@@ -4238,6 +4205,7 @@ namespace Thetis
                     try
                     {
                         _d2dRenderTarget.EndDraw();
+                        _shaders?.EndTiming(); // MW0LGE(ai)
                     }
                     catch (SharpDXException ex) when (ex.ResultCode == SharpDX.Direct2D1.ResultCode.RecreateTarget)
                     {
@@ -4297,6 +4265,7 @@ namespace Thetis
         // MW0LGE(ai) Distinguish attempted frames, accepted presents and new spectrum data.
         private static void showFPSProfile(FrameProfile profile)
         {
+            profile.SelectRenderer(ShadersActive); // MW0LGE(ai) A layer may have fallen back during this frame.
             if (m_dElapsedFrameStart - profile.LastValidCheck >= 5000)
             {
                 //recheck every 5 seconds
@@ -4304,8 +4273,11 @@ namespace Thetis
                 profile.LastValidCheck = m_dElapsedFrameStart;
             }
 
+            MonitorRates monitor = Monitor;
+            int extra = monitor.Lines * 15;
+            int timing_height = _shaders == null ? 0 : 15; // MW0LGE(ai)
             RoundedRectangle rr = new RoundedRectangle();
-            RectangleF r = new RectangleF(20, 20, 394, _valid_fps_profile ? 254 : 270);
+            RectangleF r = new RectangleF(20, 20, 394, (_valid_fps_profile ? 285 : 301) + extra + timing_height);
             rr.Rect = r;
             rr.RadiusX = 14f;
             rr.RadiusY = 14f;
@@ -4316,24 +4288,28 @@ namespace Thetis
             SharpDX.RectangleF clipRect = new SharpDX.RectangleF(r.X, r.Y, r.Width, r.Height);
             _d2dRenderTarget.PushAxisAlignedClip(clipRect, AntialiasMode.Aliased);
 
-            int fps = profile.Rates.Count == 0 ? m_nFps : profile.RenderFps;
-            _d2dRenderTarget.DrawText(fps.ToString() + (_valid_fps_profile ? "" : "*"), fontDX2d_fps_profile,
+            string fps = profile.Rates.Count == 0 ? "--" : MonitorRates.Format(profile.RenderFps);
+            _d2dRenderTarget.DrawText(fps + (_valid_fps_profile ? "" : "*"), fontDX2d_fps_profile,
                 new RectangleF(36, 20, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
-            drawStringDX2D("Render FPS", fontDX2d_callout, m_bDX2_Yellow, 256, 28);
+            drawStringDX2D(ShadersActive ? "Render FPS (D3D11)" : "Render FPS (Classic)", fontDX2d_callout, m_bDX2_Yellow, 256, 28);
             _d2dRenderTarget.DrawText($"{_cpu}", fontDX2d_callout, new RectangleF(30, 104, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
             _d2dRenderTarget.DrawText($"{_gpu}", fontDX2d_callout, new RectangleF(30, 118, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
             _d2dRenderTarget.DrawText($"Render Target Dimensions : {displayTargetWidth} x {displayTargetHeight}", fontDX2d_callout, new RectangleF(30, 132, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
             _d2dRenderTarget.DrawText($"Available Physical Ram : {_ram}", fontDX2d_callout, new RectangleF(30, 146, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
             _d2dRenderTarget.DrawText($"Installed Ram : {_installed_ram}", fontDX2d_callout, new RectangleF(30, 160, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Yellow, DrawTextOptions.None);
             _d2dRenderTarget.DrawText(profile.Readings, fontDX2d_callout, new RectangleF(30, 182, 378, 82), m_bDX2_Yellow, DrawTextOptions.None);
-            if (!_valid_fps_profile) _d2dRenderTarget.DrawText("* Settings differ from the FPS profile", fontDX2d_callout, new RectangleF(30, 266, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Red, DrawTextOptions.None);
+            if (_shaders != null) drawStringDX2D(_shaders.Timing, fontDX2d_callout, m_bDX2_Yellow, 30, 264);
+            drawStringDX2D(monitor.Details, fontDX2d_callout, m_bDX2_Yellow, 30, 264 + timing_height);
+            extra += timing_height;
+            drawStringDX2D($"Target {console.DisplayFPS:0.###} FPS    VSync {(m_nVBlanks == 0 ? "Off" : "On")}", fontDX2d_callout, m_bDX2_Yellow, 30, 264 + extra);
+            if (!_valid_fps_profile) _d2dRenderTarget.DrawText("* Settings differ from the FPS profile", fontDX2d_callout, new RectangleF(30, 282 + extra, float.PositiveInfinity, float.PositiveInfinity), m_bDX2_Red, DrawTextOptions.None);
 
             if (profile.Rates.Count > 0)
             {
                 bool ok = profile.Rates.Count == 10;
                 _d2dRenderTarget.DrawText($"10 seconds", fontDX2d_callout, new RectangleF(256, 45, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow : m_bDX2_Gray, DrawTextOptions.None);
-                _d2dRenderTarget.DrawText($"Min : {profile.Rates.Min()}", fontDX2d_callout, new RectangleF(256, 63, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow : m_bDX2_Gray, DrawTextOptions.None);
-                _d2dRenderTarget.DrawText($"Max : {profile.Rates.Max()}", fontDX2d_callout, new RectangleF(256, 79, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow: m_bDX2_Gray, DrawTextOptions.None);
+                _d2dRenderTarget.DrawText($"Min : {profile.Rates.Min():0.###}", fontDX2d_callout, new RectangleF(256, 63, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow : m_bDX2_Gray, DrawTextOptions.None);
+                _d2dRenderTarget.DrawText($"Max : {profile.Rates.Max():0.###}", fontDX2d_callout, new RectangleF(256, 79, float.PositiveInfinity, float.PositiveInfinity), ok ? m_bDX2_Yellow: m_bDX2_Gray, DrawTextOptions.None);
             }
 
             _d2dRenderTarget.PopAxisAlignedClip();
@@ -4352,6 +4328,9 @@ namespace Thetis
             }
         }
 
+        internal static volatile MonitorRates Monitor = new MonitorRates("", 0, 0, 0, new double[0]); // MW0LGE(ai)
+        internal static double MeasuredFPS { get; private set; }
+        private static string _fps_text = "0";
         private static int m_nFps = 0;
         private static int m_nFrameCount = 0;
         private static HiPerfTimer _high_perf_timer = new HiPerfTimer();
@@ -4359,20 +4338,22 @@ namespace Thetis
         private static double m_dElapsedFrameStart = _high_perf_timer.ElapsedMsec;
         private static void calcFps()
         {
+            // The first frame after a long pause starts a fresh measurement.
+            if (m_dElapsedFrameStart - m_fLastTime > 3000.0)
+            {
+                m_fLastTime = m_dElapsedFrameStart;
+                m_nFrameCount = 0;
+                return;
+            }
             m_nFrameCount++;
             if (m_dElapsedFrameStart >= m_fLastTime + 1000.0)
             {
-                double late = m_dElapsedFrameStart - (m_fLastTime + 1000.0);
-                if (late > 2000.0 || late < 0.0) late = 0.0; // ignore if too late
-
-                //technically, we have nframes in 1000+late ms, so we should refactor down to 1000
-                double frames_per_ms = m_nFrameCount / (1000.0 + late);
-                double frames_in_1000ms = frames_per_ms * 1000.0;
-                int frames = (int)frames_in_1000ms;
-
-                m_nFps = frames;
-                m_nFrameCount = m_nFrameCount - frames;
-                m_fLastTime = m_dElapsedFrameStart - late;
+                // MW0LGE(ai) Count whole frames over the exact elapsed interval.
+                MeasuredFPS = m_nFrameCount * 1000.0 / (m_dElapsedFrameStart - m_fLastTime);
+                _fps_text = MonitorRates.Format(MeasuredFPS);
+                m_nFps = Math.Max(1, (int)Math.Round(MeasuredFPS));
+                m_nFrameCount = 0;
+                m_fLastTime = m_dElapsedFrameStart;
             }
         }
 
@@ -4380,7 +4361,12 @@ namespace Thetis
         {
             get { return m_nFps; }
             // MW0LGE_21k8 used to pre-init fps, before rundisplay has had time to recalculate, called from console mostly when adjusting fps in setup window
-            set { m_nFps = value; }
+            set
+            {
+                m_nFps = value;
+                MeasuredFPS = console?.DisplayFPS ?? value;
+                _fps_text = MonitorRates.Format(MeasuredFPS);
+            }
         }
 
         private static bool m_bPeakBlobMaximums = true;
@@ -5097,7 +5083,7 @@ namespace Thetis
                 dataCopy = current_display_data_bottom_copy;
             }
 
-            dBmSpectralPeakFall /= (float)m_nFps;
+            double peak_frame_ms = peakFrameMs(rx, m_dElapsedFrameStart); // MW0LGE(ai)
 
             float max;
             float max_copy;
@@ -5239,7 +5225,8 @@ namespace Thetis
                 // make locals
                 int local_Decimation = m_nDecimation;
                 double local_frame_start = m_dElapsedFrameStart;
-                //
+                // MW0LGE(ai) Keep measurements in this single pass. Only change how the points are drawn.
+                Vector2[] trace = _shaders?.PrepareTrace(rx, W, H, nVerticalShift, fillBrush, lineBrush);
 
                 for (int i = 0; i < nDecimatedWidth; i++)
                 {
@@ -5314,15 +5301,7 @@ namespace Thetis
                         }
                     }
 
-                    //pana fill
-                    if (pan_fill)
-                    {
-                        // draw vertical line, this is so much faster than FillGeometry as the geo created would be so complex any fill alogorthm would struggle
-                        bottomPoint.X = point.X;
-                        _d2dRenderTarget.DrawLine(bottomPoint, point, fillBrush, local_Decimation);
-                    }
-
-                    //spectral peak
+                    spectralPeakPoint.Y = point.Y;
                     if (bSpectralPeakHold)
                     {
                         ref Maximums peak = ref spectralPeaks[i];
@@ -5336,24 +5315,53 @@ namespace Thetis
                         if (peak.max_dBm >= max)
                         {
                             // draw to peak, but re-work Y as we might rescale the spectrum vertically
-                            spectralPeakPoint.X = point.X;
                             spectralPeakPoint.Y = (int)((grid_max - peak.max_dBm) * dbmToPixel - 0.5f) + nVerticalShift;// -0.5 to mimic floor
-
-                            if (bActivePeakFill)
-                            {
-                                _d2dRenderTarget.DrawLine(point, spectralPeakPoint, fillPeaksBrush, local_Decimation);
-                            }
-                            else
-                            {
-                                _d2dRenderTarget.DrawLine(oldSpectralPeakPoint, spectralPeakPoint, fillPeaksBrush, line_width);
-                                oldSpectralPeakPoint = spectralPeakPoint;
-                            }
 
                             double dElapsed = local_frame_start - peak.Time;
                             if (dElapsed > dSpectralPeakHoldDelay)
                             {
-                                peak.max_dBm -= dBmSpectralPeakFall;
+                                // MW0LGE(ai) Charge only the portion of this frame after the hold expired.
+                                peak.max_dBm -= dBmSpectralPeakFall * (float)(Math.Min(peak_frame_ms, dElapsed - dSpectralPeakHoldDelay) * 0.001);
                             }
+                        }
+                    }
+
+                    if (trace != null)
+                        trace[i] = new Vector2(point.Y - nVerticalShift, spectralPeakPoint.Y - nVerticalShift);
+                    else
+                        drawClassicPoint(i);
+                }
+
+                // MW0LGE(ai) Replay only drawing on a shader failure. Never repeat peak or noise calculations.
+                if (trace != null && !_shaders.DrawTrace(rx, nDecimatedWidth, nVerticalShift, local_Decimation, line_width,
+                    bSpectralPeakHold ? (bActivePeakFill ? 2 : 1) : 0))
+                {
+                    for (int i = 0; i < nDecimatedWidth; i++)
+                    {
+                        point.X = i * local_Decimation;
+                        point.Y = trace[i].X + nVerticalShift;
+                        spectralPeakPoint.Y = trace[i].Y + nVerticalShift;
+                        drawClassicPoint(i);
+                    }
+                }
+
+                void drawClassicPoint(int i)
+                {
+                    if (pan_fill)
+                    {
+                        bottomPoint.X = point.X;
+                        _d2dRenderTarget.DrawLine(bottomPoint, point, fillBrush, local_Decimation);
+                    }
+
+                    if (bSpectralPeakHold && fillPeaksBrush != null)
+                    {
+                        spectralPeakPoint.X = point.X;
+                        if (bActivePeakFill)
+                            _d2dRenderTarget.DrawLine(point, spectralPeakPoint, fillPeaksBrush, local_Decimation);
+                        else
+                        {
+                            _d2dRenderTarget.DrawLine(oldSpectralPeakPoint, spectralPeakPoint, fillPeaksBrush, line_width);
+                            oldSpectralPeakPoint = spectralPeakPoint;
                         }
                     }
 
@@ -5364,7 +5372,7 @@ namespace Thetis
                     {
                         lastIgnoredPoint = point;
                         bIgnoringPoints = true;
-                        continue;
+                        return;
                     }
                     if (bIgnoringPoints)
                     {
@@ -5476,7 +5484,7 @@ namespace Thetis
                                 double dElapsed = local_frame_start - entry.Time;
                                 if (entry.max_dBm > -200.0 && (dElapsed > m_fBlobPeakHoldMS))
                                 {
-                                    entry.max_dBm -= m_dBmPerSecondPeakBlobFall / (float)m_nFps;
+                                    entry.max_dBm -= m_dBmPerSecondPeakBlobFall * (float)(Math.Min(peak_frame_ms, dElapsed - m_fBlobPeakHoldMS) * 0.001); // MW0LGE(ai)
 
                                     // recalc Y
                                     entry.MaxY_pixel = (int)(((grid_max - entry.max_dBm) * dbmToPixel) - 0.5f);// -0.5 to mimic floor
@@ -5754,7 +5762,7 @@ namespace Thetis
         // MW0LGE(ai) Keep the information below the readings.
         private static void drawImdBox(ImdBox data)
         {
-            var font = fontDX2d_callout;
+            SharpDX.DirectWrite.TextFormat font = fontDX2d_callout;
             float unit = font.FontSize / 12f;
             const string labels = "RX1 FFT\nBin width\nWindow\nDetector\nAveraging\nRadio power";
             float box_width = 288 * unit;
@@ -5762,7 +5770,7 @@ namespace Thetis
             float settings_height = measureStringDX2D(labels, font).Height + 14 * unit;
             float x = Math.Max(50, data.LeftLimit - box_width);
             const float y = 50;
-            var box = new RoundedRectangle
+            RoundedRectangle box = new RoundedRectangle
             {
                 Rect = new RectangleF(x, y, box_width, readings_height + settings_height),
                 RadiusX = 14 * unit,
@@ -5935,7 +5943,7 @@ namespace Thetis
             ref bool bAlreadyCalculated = ref (rx == 1 ? ref _bNoiseFloorAlreadyCalculatedRX1 : ref _bNoiseFloorAlreadyCalculatedRX2);
             if (bAlreadyCalculated) return;
 
-            int fpsComputed = waterfall ? m_nFps / waterfall_update_period : m_nFps;
+            double fpsComputed = waterfall ? 1000.0 / getWaterfallLineIntervalMs(rx) : m_nFps; // MW0LGE(ai)
             int requireSamples = (int)(width * (_NFsensitivity / 20f));
 
             ref bool fastAttack = ref (rx == 1 ? ref m_bFastAttackNoiseFloorRX1 : ref m_bFastAttackNoiseFloorRX2);
@@ -6037,12 +6045,8 @@ namespace Thetis
             int i = rx - 1;
             if (i < 0 || i >= _waterfallLineIntervalMs.Length) return 1000.0;
 
-            int fps = Math.Max(1, m_nFps);
-            int period = Math.Max(1, rx == 2 ? rx2_waterfall_update_period : waterfall_update_period);
-            double computedMs = (1000.0 * period) / fps;
-            double lineMs = _waterfallLineIntervalMs[i];
-
-            return lineMs > 0 && Math.Abs(lineMs - computedMs) <= computedMs * 0.35 ? lineMs : computedMs;
+            double line_ms = _waterfallLineIntervalMs[i];
+            return line_ms > 0 ? line_ms : waterfallInterval(rx); // MW0LGE(ai) Actual rows can be FFT limited.
         }
 
         private static void recordWaterfallAdvance(int rx, int waterHeight)
@@ -6233,6 +6237,7 @@ namespace Thetis
         private static void resetWaterfallBitmapAlignment(int rx)
         {
             int index = rx == 2 ? 1 : 0;
+            _waterfall_clocks[index] = default; // MW0LGE(ai) Discard a pending row from the old span.
             _pendingWaterfallPixelRef[index] = double.NaN;
             _currentWaterfallPixelRef[index] = double.NaN;
             _waterfallBitmapCenterMHz[index] = double.NaN;
@@ -6343,37 +6348,36 @@ namespace Thetis
         {
             if (bitmap == null || bitmap.IsDisposed || width <= 0 || height <= 0) return;
 
-            const int pixelSize = 4;
-            int stride = width * pixelSize;
-            int bytesNeeded = stride * height;
-            byte[] clearBuffer = ArrayPool<byte>.Shared.Rent(bytesNeeded);
-
-            try
+            // MW0LGE(ai) Reuse opaque black strips instead of allocating a screen-sized array per resize.
+            int stride = width * 4;
+            int rows = _black_strip.Length / stride;
+            if (rows == 0) throw new ArgumentOutOfRangeException(nameof(width));
+            while (height > 0)
             {
-                Array.Clear(clearBuffer, 0, bytesNeeded);
-                for (int j = 3; j < bytesNeeded; j += pixelSize)
-                    clearBuffer[j] = 255;
+                int count = Math.Min(rows, height);
+                bitmap.CopyFromMemory(_black_strip, stride, new SharpDX.Rectangle(x, y, width, count));
+                y += count;
+                height -= count;
+            }
+        }
 
-                bitmap.CopyFromMemory(clearBuffer, stride, new SharpDX.Rectangle(x, y, width, height));
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(clearBuffer);
-            }
+        private static readonly byte[] _black_strip = createBlackStrip();
+
+        private static byte[] createBlackStrip()
+        {
+            byte[] strip = new byte[BUFFER_SIZE * 4 * 16];
+            for (int i = 3; i < strip.Length; i += 4) strip[i] = 255;
+            return strip;
         }
 
         public static void ResetWaterfallTimers()
         {
-            m_nRX1WaterFallFrameCount = 0;
-            m_nRX2WaterFallFrameCount = 0;
+            Array.Clear(_waterfall_clocks, 0, _waterfall_clocks.Length); // MW0LGE(ai)
             resetWaterfallTimeOverlay(1);
             resetWaterfallTimeOverlay(2);
         }
         #endregion
         //
-
-        private static int m_nRX1WaterFallFrameCount = 0; // 1=every frame, 2= every other, etc
-        private static int m_nRX2WaterFallFrameCount = 0;
 
         private static Color[] _rx1_waterfall_grad = new Color[101];
         private static Color[] _rx2_waterfall_grad = new Color[101];
@@ -6486,12 +6490,13 @@ namespace Thetis
             bool useSettledNoiseFloorCompensation = !local_mox && useWaterfallNoiseFloorCompensation(rx);
             float noiseFloorCompensationTarget = useNoiseFloorCompensation ? getWaterfallNoiseFloorCompensationTarget(rx) : WATERFALL_AGC_RESTART_FLOOR_DBM;
 
-            bool bDoVisualNotch = false;
+            bool fresh_row = false;
             int nDecimatedWidth = W / m_nDecimation;
 
             if (console.PowerOn != _old_power)
             {
                 _old_power = console.PowerOn;
+                Array.Clear(_waterfall_clocks, 0, _waterfall_clocks.Length); // MW0LGE(ai)
                 _RX1waterfallPreviousMinValue = WATERFALL_AGC_RESTART_FLOOR_DBM;
                 _RX2waterfallPreviousMinValue = WATERFALL_AGC_RESTART_FLOOR_DBM;
             }
@@ -6565,7 +6570,7 @@ namespace Thetis
             {
                 if (rx == 1 && waterfall_data_ready)
                 {
-                    bDoVisualNotch = true;
+                    fresh_row = true;
                     if (!displayduplex && local_mox && (rx1_dsp_mode == DSPMode.CWL || rx1_dsp_mode == DSPMode.CWU))
                     {
                         for (int i = 0; i < nDecimatedWidth; i++)
@@ -6591,7 +6596,7 @@ namespace Thetis
                 }
                 else if (rx == 2 && waterfall_data_ready_bottom)
                 {
-                    bDoVisualNotch = true;
+                    fresh_row = true;
                     if (local_mox && (rx2_dsp_mode == DSPMode.CWL || rx2_dsp_mode == DSPMode.CWU))
                     {
                         for (int i = 0; i < nDecimatedWidth; i++)
@@ -6615,26 +6620,8 @@ namespace Thetis
                     waterfall_data_ready_bottom = false;
                 }
 
-                bool bRXdraw = false;
-
-                if (rx == 1)
-                {
-                    m_nRX1WaterFallFrameCount++;
-                    if (m_nRX1WaterFallFrameCount >= waterfall_update_period)
-                    {
-                        m_nRX1WaterFallFrameCount = 0;
-                        bRXdraw = true;
-                    }
-                }
-                else
-                {
-                    m_nRX2WaterFallFrameCount++;
-                    if (m_nRX2WaterFallFrameCount >= rx2_waterfall_update_period)
-                    {
-                        m_nRX2WaterFallFrameCount = 0;
-                        bRXdraw = true;
-                    }
-                }
+                // MW0LGE(ai) Keep the latest unmodified row until its deadline, including the visual notch.
+                bool bRXdraw = _waterfall_clocks[rx - 1].Due(m_dElapsedFrameStart, waterfallInterval(rx), fresh_row, local_mox);
 
                 // MW0LGE(ai) Follow tuning on every frame. Only build a new RX row once the FFT has settled.
                 int previewShift = 0;
@@ -6669,7 +6656,7 @@ namespace Thetis
 
                     if (!local_mox)
                     {
-                        if (bDoVisualNotch && m_bShowVisualNotch)
+                        if (m_bShowVisualNotch)
                         {
                             // modify the data for visual notches
                             modifyDataForNotches(ref data, rx, bottom, local_mox, displayduplex, W);
@@ -6750,7 +6737,6 @@ namespace Thetis
                     int pixel_size = 4;
                     // MW0LGE(ai) Reuse one row and one scratch bitmap per receiver.
                     WaterfallBuffer buffer = _waterfall_buffers[rx - 1];
-                    byte[] row = buffer.Row(W * pixel_size);
 
                     SharpDX.Direct2D1.Bitmap waterfallBitmap;
                     int horizontalShiftPixels;
@@ -6770,6 +6756,19 @@ namespace Thetis
                         waterfallBitmap = _waterfall_bmp2_dx2d;
                     }
 
+                    bool stopWaterfallOnTx = (rx == 1 && m_bStopRX1WaterfallOnTX && local_mox) ||
+                                             (rx == 2 && m_bStopRX2WaterfallOnTX && local_mox);
+
+                    // MW0LGE(ai) Share FFT gating, tuning alignment, timestamps and AGC with Classic.
+                    if (_shaders != null && _shaders.UpdateHistory(rx, waterfallBitmap, clearExistingBitmap,
+                        horizontalShiftPixels, addRow, stopWaterfallOnTx, nDecimatedWidth, cScheme, local_mox,
+                        low_color, low_threshold, high_threshold, local_min_y_w3sz, local_max_y))
+                    {
+                        if (cScheme != ColorScheme.LinAuto) waterfall_minimum = Math.Min(waterfall_minimum, local_min_y_w3sz);
+                        goto waterfallReady;
+                    }
+
+                    byte[] row = buffer.Row(W * pixel_size);
                     if (clearExistingBitmap)
                     {
                         clearWaterfallBitmapRegion(waterfallBitmap, 0, 0, W, (int)waterfallBitmap.Size.Height);
@@ -7687,12 +7686,9 @@ namespace Thetis
                         }
                     }
 
-                    bool stopWaterfallOnTx = (rx == 1 && m_bStopRX1WaterfallOnTX && local_mox) ||
-                                             (rx == 2 && m_bStopRX2WaterfallOnTX && local_mox);
-
                     if (!stopWaterfallOnTx)
                     {
-                        var top_pixels = buffer.Scratch(waterfallBitmap);
+                        SharpDX.Direct2D1.Bitmap top_pixels = buffer.Scratch(waterfallBitmap);
                         if (preservedBitmapHeight > 0)
                             top_pixels.CopyFromBitmap(waterfallBitmap, new SharpDX.Point(0, 0), new SharpDX.Rectangle(0, 0, W, preservedBitmapHeight));
 
@@ -7723,10 +7719,10 @@ namespace Thetis
                         {
                             clearWaterfallBitmapRegion(waterfallBitmap, 0, shiftedRowTop, W, preservedBitmapHeight);
                         }
-
-                        if (addRow) recordWaterfallAdvance(rx, H - 20);
                     }
 
+                waterfallReady:
+                    if (addRow && !stopWaterfallOnTx) recordWaterfallAdvance(rx, H - 20);
 
                     bool bIgnoreAgc = (rx == 1 && _ignore_waterfall_rx1_agc && (_high_perf_timer.ElapsedMsec < _rx1_no_agc_duration)) ||
                                         (rx == 2 && _ignore_waterfall_rx2_agc && (_high_perf_timer.ElapsedMsec < _rx2_no_agc_duration));
@@ -7780,13 +7776,12 @@ namespace Thetis
                     }
                 }
 
-                if (rx == 1)
+                // MW0LGE(ai) Composite at the original position in the drawing order.
+                float opacity = rx == 1 ? m_fRX1WaterfallOpacity : m_fRX2WaterfallOpacity;
+                if (_shaders == null || !_shaders.DrawHistory(rx, previewShift, nVerticalShift + 20, opacity))
                 {
-                    _d2dRenderTarget.DrawBitmap(_waterfall_bmp_dx2d, new RectangleF(previewShift, nVerticalShift + 20, _waterfall_bmp_dx2d.Size.Width, _waterfall_bmp_dx2d.Size.Height), m_fRX1WaterfallOpacity, BitmapInterpolationMode.Linear);
-                }
-                else
-                {
-                    _d2dRenderTarget.DrawBitmap(_waterfall_bmp2_dx2d, new RectangleF(previewShift, nVerticalShift + 20, _waterfall_bmp2_dx2d.Size.Width, _waterfall_bmp2_dx2d.Size.Height), m_fRX2WaterfallOpacity, BitmapInterpolationMode.Linear);
+                    SharpDX.Direct2D1.Bitmap bitmap = rx == 1 ? _waterfall_bmp_dx2d : _waterfall_bmp2_dx2d;
+                    _d2dRenderTarget.DrawBitmap(bitmap, new RectangleF(previewShift, nVerticalShift + 20, bitmap.Size.Width, bitmap.Size.Height), opacity, BitmapInterpolationMode.Linear);
                 }
             }
 
@@ -8516,7 +8511,7 @@ namespace Thetis
                 fontDX2d_font14 = new SharpDX.DirectWrite.TextFormat(fontFactory, font14b.FontFamily.Name, (font14b.Size / 72) * _d2dRenderTarget.DotsPerInch.Width);
                 fontDX2d_font32 = new SharpDX.DirectWrite.TextFormat(fontFactory, font32b.FontFamily.Name, (font32b.Size / 72) * _d2dRenderTarget.DotsPerInch.Width);
                 fontDX2d_font1 = new SharpDX.DirectWrite.TextFormat(fontFactory, font1r.FontFamily.Name, (font1r.Size / 72) * _d2dRenderTarget.DotsPerInch.Width);
-                fontDX2d_fps_profile = new SharpDX.DirectWrite.TextFormat(fontFactory, m_fntCallOutFont.FontFamily.Name, (64f / 72) * _d2dRenderTarget.DotsPerInch.Width);
+                fontDX2d_fps_profile = new SharpDX.DirectWrite.TextFormat(fontFactory, m_fntCallOutFont.FontFamily.Name, (40f / 72) * _d2dRenderTarget.DotsPerInch.Width);
             }
         }
         static void clearBackgroundDX2D(int rx, int W, int H, bool bottom)
@@ -9443,7 +9438,10 @@ namespace Thetis
             // MW0LGE(ai) Rebuild only the changed grid. Keep live filters and overlays separate.
             long edge_centre = cwSideToneShift + (rx == 1 ? vfoa_hz + (_rx1ClickDisplayCTUN ? 0 : rit_hz) : vfob_hz);
             GridLayer frequencies = _frequency_grids[(rx - 1) * 2 + (bIsWaterfall ? 1 : 0)];
-            var frequency_key = (W, H, nVerticalShift, top, Low, High, vfo, edge_centre, band_edge_list,
+            (int W, int H, int nVerticalShift, int top, int Low, int High, double vfo, long edge_centre,
+                int[] band_edge_list, bool local_mox, bool show_freq_offset, bool _grid_control_major,
+                bool _grid_control_minor, bool _show_frequency_numbers, bool _joinBandEdges) frequency_key =
+                (W, H, nVerticalShift, top, Low, High, vfo, edge_centre, band_edge_list,
                 local_mox, show_freq_offset, _grid_control_major, _grid_control_minor, _show_frequency_numbers, _joinBandEdges);
             if (!frequencies.FrequencyKey.Equals(frequency_key))
             {
@@ -9527,7 +9525,10 @@ namespace Thetis
                 }
 
                 GridLayer levels = _level_grids[rx - 1];
-                var level_key = (W, H, nVerticalShift, grid_max, y_range, grid_step, center_line_x,
+                (int W, int H, int nVerticalShift, int grid_max, int y_range, int grid_step, int center_line_x,
+                    DisplayLabelAlignment label_align, DSPMode, bool local_mox, bool _grid_control_minor,
+                    SharpDX.Direct2D1.Brush brTextLabel) level_key =
+                    (W, H, nVerticalShift, grid_max, y_range, grid_step, center_line_x,
                     label_align, rx == 1 ? rx1_dsp_mode : rx2_dsp_mode, local_mox, _grid_control_minor, brTextLabel);
                 if (!levels.LevelKey.Equals(level_key))
                 {
@@ -12044,23 +12045,18 @@ namespace Thetis
             public uint dmPelsHeight;
             public uint dmDisplayFlags;
             public uint dmDisplayFrequency;
+            public uint dmICMMethod, dmICMIntent, dmMediaType, dmDitherType;
+            public uint dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
 
-        public static int GetCurrentMonitorRefreshRate(Form form)
+        // MW0LGE(ai) Fallback for remote or legacy displays without active path data.
+        internal static int GetLegacyMonitorHz(string device)
         {
-            // get the refresh rate of the monitor that the form is on
-            Screen screen = Screen.FromControl(form);
-            DEVMODE devMode = new DEVMODE();
-            devMode.dmDeviceName = new string(new char[32]);
-
-            if (EnumDisplaySettings(screen.DeviceName, -1, ref devMode))
-            {
-                return (int)devMode.dmDisplayFrequency;
-            }
-            return 60;
+            DEVMODE mode = new DEVMODE { dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODE)) };
+            return EnumDisplaySettings(device, -1, ref mode) ? (int)mode.dmDisplayFrequency : 0;
         }
 
         private static SizeF getSpotTagSize(string displayText, System.Drawing.Image flagImage)

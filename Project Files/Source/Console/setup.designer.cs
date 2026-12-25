@@ -5,6 +5,58 @@
     partial class Setup
     {
 
+        // MW0LGE(ai)
+        private System.Windows.Forms.Timer tmrWDSPLevels;
+        private System.Windows.Forms.Timer tmrDisplayRenderer;
+        private System.Windows.Forms.Timer _monitor_timer;
+        private System.Windows.Forms.CheckBoxTS chkALCTruePeak;
+        private System.Windows.Forms.CheckBoxTS chkPhaseAuto;
+        private System.Windows.Forms.ButtonTS btnPhaseReset;
+        private System.Windows.Forms.LabelTS lblPhaseState;
+        private System.Windows.Forms.LabelTS lblPhaseIn;
+        private System.Windows.Forms.LabelTS lblPhaseOut;
+        private System.Windows.Forms.LabelTS lblPhaseAsymmetry;
+        private System.Windows.Forms.CheckBoxTS chkAuxDemand;
+        private System.Windows.Forms.CheckBoxTS chkFollowMonitor;
+        private System.Windows.Forms.LabelTS lblMonitorRate;
+        private System.Windows.Forms.GroupBoxTS grpBroadcastFM;
+        private System.Windows.Forms.CheckBoxTS chkBroadcast1;
+        private System.Windows.Forms.CheckBoxTS chkBroadcast2;
+        private System.Windows.Forms.LabelTS lblBroadcast1;
+        private System.Windows.Forms.LabelTS lblBroadcast2;
+        private System.Windows.Forms.CheckBoxTS chkBroadcast384;
+        private System.Windows.Forms.CheckBoxTS chkBroadcast50;
+        private System.Windows.Forms.NumericUpDownTS udBroadcastSQ;
+        private System.Windows.Forms.LabelTS lblBroadcastSQ;
+        private System.Windows.Forms.LabelTS lblBroadcastHelp;
+        private System.Windows.Forms.GroupBoxTS grpNNR1;
+        private System.Windows.Forms.CheckBoxTS chkNNRPremium1;
+        private System.Windows.Forms.NumericUpDownTS udNNRFloor1;
+        private System.Windows.Forms.LabelTS lblNNRFloor1;
+        private System.Windows.Forms.LabelTS lblNNRHint1;
+        private System.Windows.Forms.LabelTS lblNNRStatus1;
+        private System.Windows.Forms.GroupBoxTS grpNNR2;
+        private System.Windows.Forms.CheckBoxTS chkNNRPremium2;
+        private System.Windows.Forms.NumericUpDownTS udNNRFloor2;
+        private System.Windows.Forms.LabelTS lblNNRFloor2;
+        private System.Windows.Forms.LabelTS lblNNRHint2;
+        private System.Windows.Forms.LabelTS lblNNRStatus2;
+        private System.Windows.Forms.LabelTS lblNNRCW;
+        private System.Windows.Forms.GroupBoxTS grpTCIWeb;
+        private System.Windows.Forms.CheckBoxTS chkTCIWebRunning;
+        private System.Windows.Forms.LabelTS lblTCIWebStatus;
+        private System.Windows.Forms.ButtonTS btnTCIWebSettings;
+        private System.Windows.Forms.TextBoxTS txtTCIWebUrl;
+        private System.Windows.Forms.ButtonTS btnTCIWebOpen;
+        private System.Windows.Forms.ButtonTS btnTCIWebCopy;
+        private System.Windows.Forms.TabPage tpVacRouting;
+        private Thetis.VacPanel vacPanel;
+        private System.Windows.Forms.Button btnVAC1Optimise;
+        private System.Windows.Forms.Button btnVAC2Optimise;
+        private System.Windows.Forms.LabelTS lblDisplayRenderer;
+        private System.Windows.Forms.ComboBoxTS comboDisplayRenderer;
+        private System.Windows.Forms.LabelTS lblRendererStatus;
+
         #region Windows Form Designer generated code
 
         private void InitializeComponent()
@@ -207,6 +259,56 @@
             this.radAlexR2_80 = new System.Windows.Forms.RadioButtonTS();
             this.radAlexR1_80 = new System.Windows.Forms.RadioButtonTS();
             this.radAlexR3_80 = new System.Windows.Forms.RadioButtonTS();
+            this.tmrWDSPLevels = new System.Windows.Forms.Timer(this.components);
+            this.tmrDisplayRenderer = new System.Windows.Forms.Timer(this.components);
+            this._monitor_timer = new System.Windows.Forms.Timer(this.components);
+            this.chkALCTruePeak = new System.Windows.Forms.CheckBoxTS();
+            this.chkPhaseAuto = new System.Windows.Forms.CheckBoxTS();
+            this.btnPhaseReset = new System.Windows.Forms.ButtonTS();
+            this.lblPhaseState = new System.Windows.Forms.LabelTS();
+            this.lblPhaseIn = new System.Windows.Forms.LabelTS();
+            this.lblPhaseOut = new System.Windows.Forms.LabelTS();
+            this.lblPhaseAsymmetry = new System.Windows.Forms.LabelTS();
+            this.chkAuxDemand = new System.Windows.Forms.CheckBoxTS();
+            this.chkFollowMonitor = new System.Windows.Forms.CheckBoxTS();
+            this.lblMonitorRate = new System.Windows.Forms.LabelTS();
+            this.grpBroadcastFM = new System.Windows.Forms.GroupBoxTS();
+            this.chkBroadcast1 = new System.Windows.Forms.CheckBoxTS();
+            this.chkBroadcast2 = new System.Windows.Forms.CheckBoxTS();
+            this.lblBroadcast1 = new System.Windows.Forms.LabelTS();
+            this.lblBroadcast2 = new System.Windows.Forms.LabelTS();
+            this.chkBroadcast384 = new System.Windows.Forms.CheckBoxTS();
+            this.chkBroadcast50 = new System.Windows.Forms.CheckBoxTS();
+            this.udBroadcastSQ = new System.Windows.Forms.NumericUpDownTS();
+            this.lblBroadcastSQ = new System.Windows.Forms.LabelTS();
+            this.lblBroadcastHelp = new System.Windows.Forms.LabelTS();
+            this.grpNNR1 = new System.Windows.Forms.GroupBoxTS();
+            this.chkNNRPremium1 = new System.Windows.Forms.CheckBoxTS();
+            this.udNNRFloor1 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblNNRFloor1 = new System.Windows.Forms.LabelTS();
+            this.lblNNRHint1 = new System.Windows.Forms.LabelTS();
+            this.lblNNRStatus1 = new System.Windows.Forms.LabelTS();
+            this.grpNNR2 = new System.Windows.Forms.GroupBoxTS();
+            this.chkNNRPremium2 = new System.Windows.Forms.CheckBoxTS();
+            this.udNNRFloor2 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblNNRFloor2 = new System.Windows.Forms.LabelTS();
+            this.lblNNRHint2 = new System.Windows.Forms.LabelTS();
+            this.lblNNRStatus2 = new System.Windows.Forms.LabelTS();
+            this.lblNNRCW = new System.Windows.Forms.LabelTS();
+            this.grpTCIWeb = new System.Windows.Forms.GroupBoxTS();
+            this.chkTCIWebRunning = new System.Windows.Forms.CheckBoxTS();
+            this.lblTCIWebStatus = new System.Windows.Forms.LabelTS();
+            this.btnTCIWebSettings = new System.Windows.Forms.ButtonTS();
+            this.txtTCIWebUrl = new System.Windows.Forms.TextBoxTS();
+            this.btnTCIWebOpen = new System.Windows.Forms.ButtonTS();
+            this.btnTCIWebCopy = new System.Windows.Forms.ButtonTS();
+            this.tpVacRouting = new System.Windows.Forms.TabPage();
+            this.vacPanel = new Thetis.VacPanel();
+            this.btnVAC1Optimise = new System.Windows.Forms.Button();
+            this.btnVAC2Optimise = new System.Windows.Forms.Button();
+            this.lblDisplayRenderer = new System.Windows.Forms.LabelTS();
+            this.comboDisplayRenderer = new System.Windows.Forms.ComboBoxTS();
+            this.lblRendererStatus = new System.Windows.Forms.LabelTS();
             this.tcSetup = new System.Windows.Forms.TabControl();
             this.tpGeneral = new System.Windows.Forms.TabPage();
             this.tcGeneral = new System.Windows.Forms.TabControl();
@@ -2048,7 +2150,7 @@
             this.lblDisplayCPUMeter = new System.Windows.Forms.LabelTS();
             this.udDisplayPeakText = new System.Windows.Forms.NumericUpDownTS();
             this.lblDisplayPeakText = new System.Windows.Forms.LabelTS();
-            this.udDisplayFPS = new System.Windows.Forms.NumericUpDownTS();
+            this.udDisplayFPS = new Thetis.DisplayRateBox();
             this.lblDisplayFPS = new System.Windows.Forms.LabelTS();
             this.tpDisplayTop = new System.Windows.Forms.TabPage();
             this.grpDisplayWaterfall = new System.Windows.Forms.GroupBoxTS();
@@ -3583,6 +3685,10 @@
             this.btnDefaultBindPortForTCPIPCat = new System.Windows.Forms.ButtonTS();
             this.txtTCPIPCATServerBindIPPort = new System.Windows.Forms.TextBoxTS();
             this.scrollableControl3 = new System.Windows.Forms.ScrollableControl();
+            this.ucSetupSplitter4 = new Thetis.ucSetupSplitter();
+            this.ucSetupSplitter3 = new Thetis.ucSetupSplitter();
+            this.ucSetupSplitter2 = new Thetis.ucSetupSplitter();
+            this.ucSetupSplitter1 = new Thetis.ucSetupSplitter();
             this.txtTCIServer_wssport = new System.Windows.Forms.TextBoxTS();
             this.txtTCIServer_wsport = new System.Windows.Forms.TextBoxTS();
             this.btnAuthPermissions = new System.Windows.Forms.ButtonTS();
@@ -4451,10 +4557,6 @@
             this.radioButtonTS6 = new System.Windows.Forms.RadioButtonTS();
             this.tmrCheckStorageSpace = new System.Windows.Forms.Timer(this.components);
             this.btnCFCConfig = new System.Windows.Forms.ButtonTS();
-            this.ucSetupSplitter1 = new Thetis.ucSetupSplitter();
-            this.ucSetupSplitter2 = new Thetis.ucSetupSplitter();
-            this.ucSetupSplitter3 = new Thetis.ucSetupSplitter();
-            this.ucSetupSplitter4 = new Thetis.ucSetupSplitter();
             tpAlexAntCtrl = new System.Windows.Forms.TabPage();
             numericUpDownTS3 = new System.Windows.Forms.NumericUpDownTS();
             numericUpDownTS4 = new System.Windows.Forms.NumericUpDownTS();
@@ -4499,6 +4601,14 @@
             ((System.ComponentModel.ISupportInitialize)(numericUpDownTS9)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(numericUpDownTS10)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(numericUpDownTS12)).BeginInit();
+            this.grpBroadcastFM.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udBroadcastSQ)).BeginInit();
+            this.grpNNR1.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udNNRFloor1)).BeginInit();
+            this.grpNNR2.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udNNRFloor2)).BeginInit();
+            this.grpTCIWeb.SuspendLayout();
+            this.tpVacRouting.SuspendLayout();
             this.tcSetup.SuspendLayout();
             this.tpGeneral.SuspendLayout();
             this.tcGeneral.SuspendLayout();
@@ -4850,7 +4960,6 @@
             ((System.ComponentModel.ISupportInitialize)(this.udDisplayDecimation)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.udDisplayCPUMeter)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.udDisplayPeakText)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.udDisplayFPS)).BeginInit();
             this.tpDisplayTop.SuspendLayout();
             this.grpDisplayWaterfall.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.udWaterfallAGCOffsetRX1)).BeginInit();
@@ -7957,6 +8066,541 @@
             0,
             0,
             0});
+            // 
+            // tmrWDSPLevels
+            // 
+            this.tmrWDSPLevels.Interval = 250;
+            // 
+            // tmrDisplayRenderer
+            // 
+            this.tmrDisplayRenderer.Interval = 500;
+            // 
+            // _monitor_timer
+            // 
+            this._monitor_timer.Interval = 200;
+            // 
+            // chkALCTruePeak
+            // 
+            this.chkALCTruePeak.AutoSize = true;
+            this.chkALCTruePeak.Image = null;
+            this.chkALCTruePeak.Location = new System.Drawing.Point(9, 19);
+            this.chkALCTruePeak.Name = "chkALCTruePeak";
+            this.chkALCTruePeak.Size = new System.Drawing.Size(75, 17);
+            this.chkALCTruePeak.TabIndex = 13;
+            this.chkALCTruePeak.Text = "True peak";
+            // 
+            // chkPhaseAuto
+            // 
+            this.chkPhaseAuto.AutoSize = true;
+            this.chkPhaseAuto.Image = null;
+            this.chkPhaseAuto.Location = new System.Drawing.Point(128, 19);
+            this.chkPhaseAuto.Name = "chkPhaseAuto";
+            this.chkPhaseAuto.Size = new System.Drawing.Size(98, 17);
+            this.chkPhaseAuto.TabIndex = 158;
+            this.chkPhaseAuto.Text = "Auto frequency";
+            // 
+            // btnPhaseReset
+            // 
+            this.btnPhaseReset.Image = null;
+            this.btnPhaseReset.Location = new System.Drawing.Point(127, 42);
+            this.btnPhaseReset.Name = "btnPhaseReset";
+            this.btnPhaseReset.Selectable = true;
+            this.btnPhaseReset.Size = new System.Drawing.Size(122, 24);
+            this.btnPhaseReset.TabIndex = 159;
+            this.btnPhaseReset.Text = "Reset search";
+            // 
+            // lblPhaseState
+            // 
+            this.lblPhaseState.Image = null;
+            this.lblPhaseState.Location = new System.Drawing.Point(127, 72);
+            this.lblPhaseState.Name = "lblPhaseState";
+            this.lblPhaseState.Size = new System.Drawing.Size(128, 41);
+            this.lblPhaseState.TabIndex = 160;
+            // 
+            // lblPhaseIn
+            // 
+            this.lblPhaseIn.Image = null;
+            this.lblPhaseIn.Location = new System.Drawing.Point(8, 147);
+            this.lblPhaseIn.Name = "lblPhaseIn";
+            this.lblPhaseIn.Size = new System.Drawing.Size(116, 22);
+            this.lblPhaseIn.TabIndex = 161;
+            // 
+            // lblPhaseOut
+            // 
+            this.lblPhaseOut.Image = null;
+            this.lblPhaseOut.Location = new System.Drawing.Point(127, 147);
+            this.lblPhaseOut.Name = "lblPhaseOut";
+            this.lblPhaseOut.Size = new System.Drawing.Size(126, 22);
+            this.lblPhaseOut.TabIndex = 162;
+            // 
+            // lblPhaseAsymmetry
+            // 
+            this.lblPhaseAsymmetry.Image = null;
+            this.lblPhaseAsymmetry.Location = new System.Drawing.Point(8, 123);
+            this.lblPhaseAsymmetry.Name = "lblPhaseAsymmetry";
+            this.lblPhaseAsymmetry.Size = new System.Drawing.Size(245, 23);
+            this.lblPhaseAsymmetry.TabIndex = 163;
+            this.lblPhaseAsymmetry.Text = "Voice asymmetry (lower is better)";
+            // 
+            // chkAuxDemand
+            // 
+            this.chkAuxDemand.AutoSize = true;
+            this.chkAuxDemand.Image = null;
+            this.chkAuxDemand.Location = new System.Drawing.Point(122, 114);
+            this.chkAuxDemand.Name = "chkAuxDemand";
+            this.chkAuxDemand.Size = new System.Drawing.Size(108, 17);
+            this.chkAuxDemand.TabIndex = 98;
+            this.chkAuxDemand.Text = "On-demand FFTs";
+            // 
+            // chkFollowMonitor
+            // 
+            this.chkFollowMonitor.AutoSize = true;
+            this.chkFollowMonitor.Image = null;
+            this.chkFollowMonitor.Location = new System.Drawing.Point(191, 43);
+            this.chkFollowMonitor.Name = "chkFollowMonitor";
+            this.chkFollowMonitor.Size = new System.Drawing.Size(72, 17);
+            this.chkFollowMonitor.TabIndex = 99;
+            this.chkFollowMonitor.Text = "Follow Hz";
+            // 
+            // lblMonitorRate
+            // 
+            this.lblMonitorRate.Image = null;
+            this.lblMonitorRate.Location = new System.Drawing.Point(188, 67);
+            this.lblMonitorRate.Name = "lblMonitorRate";
+            this.lblMonitorRate.Size = new System.Drawing.Size(84, 36);
+            this.lblMonitorRate.TabIndex = 100;
+            this.lblMonitorRate.TextAlign = System.Drawing.ContentAlignment.TopCenter;
+            // 
+            // grpBroadcastFM
+            // 
+            this.grpBroadcastFM.Controls.Add(this.chkBroadcast1);
+            this.grpBroadcastFM.Controls.Add(this.chkBroadcast2);
+            this.grpBroadcastFM.Controls.Add(this.lblBroadcast1);
+            this.grpBroadcastFM.Controls.Add(this.lblBroadcast2);
+            this.grpBroadcastFM.Controls.Add(this.chkBroadcast384);
+            this.grpBroadcastFM.Controls.Add(this.chkBroadcast50);
+            this.grpBroadcastFM.Controls.Add(this.udBroadcastSQ);
+            this.grpBroadcastFM.Controls.Add(this.lblBroadcastSQ);
+            this.grpBroadcastFM.Controls.Add(this.lblBroadcastHelp);
+            this.grpBroadcastFM.Location = new System.Drawing.Point(446, 8);
+            this.grpBroadcastFM.Name = "grpBroadcastFM";
+            this.grpBroadcastFM.Size = new System.Drawing.Size(267, 282);
+            this.grpBroadcastFM.TabIndex = 2;
+            this.grpBroadcastFM.TabStop = false;
+            this.grpBroadcastFM.Text = "Broadcast FM stereo (receive only)";
+            // 
+            // chkBroadcast1
+            // 
+            this.chkBroadcast1.AutoSize = true;
+            this.chkBroadcast1.Image = null;
+            this.chkBroadcast1.Location = new System.Drawing.Point(10, 25);
+            this.chkBroadcast1.Name = "chkBroadcast1";
+            this.chkBroadcast1.Size = new System.Drawing.Size(47, 17);
+            this.chkBroadcast1.TabIndex = 0;
+            this.chkBroadcast1.Text = "RX1";
+            // 
+            // chkBroadcast2
+            // 
+            this.chkBroadcast2.AutoSize = true;
+            this.chkBroadcast2.Image = null;
+            this.chkBroadcast2.Location = new System.Drawing.Point(10, 54);
+            this.chkBroadcast2.Name = "chkBroadcast2";
+            this.chkBroadcast2.Size = new System.Drawing.Size(47, 17);
+            this.chkBroadcast2.TabIndex = 1;
+            this.chkBroadcast2.Text = "RX2";
+            // 
+            // lblBroadcast1
+            // 
+            this.lblBroadcast1.Image = null;
+            this.lblBroadcast1.Location = new System.Drawing.Point(70, 26);
+            this.lblBroadcast1.Name = "lblBroadcast1";
+            this.lblBroadcast1.Size = new System.Drawing.Size(191, 23);
+            this.lblBroadcast1.TabIndex = 2;
+            // 
+            // lblBroadcast2
+            // 
+            this.lblBroadcast2.Image = null;
+            this.lblBroadcast2.Location = new System.Drawing.Point(70, 55);
+            this.lblBroadcast2.Name = "lblBroadcast2";
+            this.lblBroadcast2.Size = new System.Drawing.Size(191, 23);
+            this.lblBroadcast2.TabIndex = 3;
+            // 
+            // chkBroadcast384
+            // 
+            this.chkBroadcast384.AutoSize = true;
+            this.chkBroadcast384.Checked = true;
+            this.chkBroadcast384.CheckState = System.Windows.Forms.CheckState.Checked;
+            this.chkBroadcast384.Image = null;
+            this.chkBroadcast384.Location = new System.Drawing.Point(10, 87);
+            this.chkBroadcast384.Name = "chkBroadcast384";
+            this.chkBroadcast384.Size = new System.Drawing.Size(162, 17);
+            this.chkBroadcast384.TabIndex = 4;
+            this.chkBroadcast384.Text = "Use 384 kHz when available";
+            // 
+            // chkBroadcast50
+            // 
+            this.chkBroadcast50.AutoSize = true;
+            this.chkBroadcast50.Image = null;
+            this.chkBroadcast50.Location = new System.Drawing.Point(10, 114);
+            this.chkBroadcast50.Name = "chkBroadcast50";
+            this.chkBroadcast50.Size = new System.Drawing.Size(157, 17);
+            this.chkBroadcast50.TabIndex = 5;
+            this.chkBroadcast50.Text = "50 µs de-emphasis (Europe)";
+            // 
+            // udBroadcastSQ
+            // 
+            this.udBroadcastSQ.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udBroadcastSQ.Location = new System.Drawing.Point(170, 142);
+            this.udBroadcastSQ.Maximum = new decimal(new int[] {
+            50,
+            0,
+            0,
+            0});
+            this.udBroadcastSQ.Minimum = new decimal(new int[] {
+            10,
+            0,
+            0,
+            -2147483648});
+            this.udBroadcastSQ.Name = "udBroadcastSQ";
+            this.udBroadcastSQ.Size = new System.Drawing.Size(62, 20);
+            this.udBroadcastSQ.TabIndex = 6;
+            this.udBroadcastSQ.TinyStep = false;
+            this.udBroadcastSQ.Value = new decimal(new int[] {
+            8,
+            0,
+            0,
+            0});
+            // 
+            // lblBroadcastSQ
+            // 
+            this.lblBroadcastSQ.Image = null;
+            this.lblBroadcastSQ.Location = new System.Drawing.Point(10, 145);
+            this.lblBroadcastSQ.Name = "lblBroadcastSQ";
+            this.lblBroadcastSQ.Size = new System.Drawing.Size(158, 23);
+            this.lblBroadcastSQ.TabIndex = 7;
+            this.lblBroadcastSQ.Text = "Squelch quality (dB)";
+            // 
+            // lblBroadcastHelp
+            // 
+            this.lblBroadcastHelp.Image = null;
+            this.lblBroadcastHelp.Location = new System.Drawing.Point(10, 176);
+            this.lblBroadcastHelp.Name = "lblBroadcastHelp";
+            this.lblBroadcastHelp.Size = new System.Drawing.Size(243, 100);
+            this.lblBroadcastHelp.TabIndex = 8;
+            this.lblBroadcastHelp.Text = "Select FM on a checked receiver to listen to broadcasts. Set its input rate to at" +
+    " least 192 kHz.\r\n\r\nUncheck it to use normal FM and transmit.";
+            // 
+            // grpNNR1
+            // 
+            this.grpNNR1.Controls.Add(this.chkNNRPremium1);
+            this.grpNNR1.Controls.Add(this.udNNRFloor1);
+            this.grpNNR1.Controls.Add(this.lblNNRFloor1);
+            this.grpNNR1.Controls.Add(this.lblNNRHint1);
+            this.grpNNR1.Controls.Add(this.lblNNRStatus1);
+            this.grpNNR1.Location = new System.Drawing.Point(483, 8);
+            this.grpNNR1.Name = "grpNNR1";
+            this.grpNNR1.Size = new System.Drawing.Size(235, 150);
+            this.grpNNR1.TabIndex = 43;
+            this.grpNNR1.TabStop = false;
+            this.grpNNR1.Text = "NR3 - Neural NR RX1";
+            // 
+            // chkNNRPremium1
+            // 
+            this.chkNNRPremium1.AutoSize = true;
+            this.chkNNRPremium1.Image = null;
+            this.chkNNRPremium1.Location = new System.Drawing.Point(12, 24);
+            this.chkNNRPremium1.Name = "chkNNRPremium1";
+            this.chkNNRPremium1.Size = new System.Drawing.Size(97, 17);
+            this.chkNNRPremium1.TabIndex = 0;
+            this.chkNNRPremium1.Text = "Premium model";
+            // 
+            // udNNRFloor1
+            // 
+            this.udNNRFloor1.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udNNRFloor1.Location = new System.Drawing.Point(145, 53);
+            this.udNNRFloor1.Maximum = new decimal(new int[] {
+            10,
+            0,
+            0,
+            -2147483648});
+            this.udNNRFloor1.Minimum = new decimal(new int[] {
+            50,
+            0,
+            0,
+            -2147483648});
+            this.udNNRFloor1.Name = "udNNRFloor1";
+            this.udNNRFloor1.Size = new System.Drawing.Size(70, 20);
+            this.udNNRFloor1.TabIndex = 1;
+            this.udNNRFloor1.TinyStep = false;
+            this.udNNRFloor1.Value = new decimal(new int[] {
+            25,
+            0,
+            0,
+            -2147483648});
+            // 
+            // lblNNRFloor1
+            // 
+            this.lblNNRFloor1.AutoSize = true;
+            this.lblNNRFloor1.Image = null;
+            this.lblNNRFloor1.Location = new System.Drawing.Point(12, 56);
+            this.lblNNRFloor1.Name = "lblNNRFloor1";
+            this.lblNNRFloor1.Size = new System.Drawing.Size(78, 13);
+            this.lblNNRFloor1.TabIndex = 2;
+            this.lblNNRFloor1.Text = "Mask floor (dB)";
+            // 
+            // lblNNRHint1
+            // 
+            this.lblNNRHint1.AutoSize = true;
+            this.lblNNRHint1.Image = null;
+            this.lblNNRHint1.Location = new System.Drawing.Point(12, 82);
+            this.lblNNRHint1.Name = "lblNNRHint1";
+            this.lblNNRHint1.Size = new System.Drawing.Size(177, 13);
+            this.lblNNRHint1.TabIndex = 3;
+            this.lblNNRHint1.Text = "CW in CWL/CWU, voice otherwise.";
+            // 
+            // lblNNRStatus1
+            // 
+            this.lblNNRStatus1.Image = null;
+            this.lblNNRStatus1.Location = new System.Drawing.Point(12, 105);
+            this.lblNNRStatus1.Name = "lblNNRStatus1";
+            this.lblNNRStatus1.Size = new System.Drawing.Size(215, 32);
+            this.lblNNRStatus1.TabIndex = 4;
+            // 
+            // grpNNR2
+            // 
+            this.grpNNR2.Controls.Add(this.chkNNRPremium2);
+            this.grpNNR2.Controls.Add(this.udNNRFloor2);
+            this.grpNNR2.Controls.Add(this.lblNNRFloor2);
+            this.grpNNR2.Controls.Add(this.lblNNRHint2);
+            this.grpNNR2.Controls.Add(this.lblNNRStatus2);
+            this.grpNNR2.Location = new System.Drawing.Point(483, 165);
+            this.grpNNR2.Name = "grpNNR2";
+            this.grpNNR2.Size = new System.Drawing.Size(235, 150);
+            this.grpNNR2.TabIndex = 44;
+            this.grpNNR2.TabStop = false;
+            this.grpNNR2.Text = "NR3 - Neural NR RX2";
+            // 
+            // chkNNRPremium2
+            // 
+            this.chkNNRPremium2.AutoSize = true;
+            this.chkNNRPremium2.Image = null;
+            this.chkNNRPremium2.Location = new System.Drawing.Point(12, 24);
+            this.chkNNRPremium2.Name = "chkNNRPremium2";
+            this.chkNNRPremium2.Size = new System.Drawing.Size(97, 17);
+            this.chkNNRPremium2.TabIndex = 0;
+            this.chkNNRPremium2.Text = "Premium model";
+            // 
+            // udNNRFloor2
+            // 
+            this.udNNRFloor2.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udNNRFloor2.Location = new System.Drawing.Point(145, 53);
+            this.udNNRFloor2.Maximum = new decimal(new int[] {
+            10,
+            0,
+            0,
+            -2147483648});
+            this.udNNRFloor2.Minimum = new decimal(new int[] {
+            50,
+            0,
+            0,
+            -2147483648});
+            this.udNNRFloor2.Name = "udNNRFloor2";
+            this.udNNRFloor2.Size = new System.Drawing.Size(70, 20);
+            this.udNNRFloor2.TabIndex = 1;
+            this.udNNRFloor2.TinyStep = false;
+            this.udNNRFloor2.Value = new decimal(new int[] {
+            25,
+            0,
+            0,
+            -2147483648});
+            // 
+            // lblNNRFloor2
+            // 
+            this.lblNNRFloor2.AutoSize = true;
+            this.lblNNRFloor2.Image = null;
+            this.lblNNRFloor2.Location = new System.Drawing.Point(12, 56);
+            this.lblNNRFloor2.Name = "lblNNRFloor2";
+            this.lblNNRFloor2.Size = new System.Drawing.Size(78, 13);
+            this.lblNNRFloor2.TabIndex = 2;
+            this.lblNNRFloor2.Text = "Mask floor (dB)";
+            // 
+            // lblNNRHint2
+            // 
+            this.lblNNRHint2.AutoSize = true;
+            this.lblNNRHint2.Image = null;
+            this.lblNNRHint2.Location = new System.Drawing.Point(12, 82);
+            this.lblNNRHint2.Name = "lblNNRHint2";
+            this.lblNNRHint2.Size = new System.Drawing.Size(177, 13);
+            this.lblNNRHint2.TabIndex = 3;
+            this.lblNNRHint2.Text = "CW in CWL/CWU, voice otherwise.";
+            // 
+            // lblNNRStatus2
+            // 
+            this.lblNNRStatus2.Image = null;
+            this.lblNNRStatus2.Location = new System.Drawing.Point(12, 105);
+            this.lblNNRStatus2.Name = "lblNNRStatus2";
+            this.lblNNRStatus2.Size = new System.Drawing.Size(215, 32);
+            this.lblNNRStatus2.TabIndex = 4;
+            // 
+            // lblNNRCW
+            // 
+            this.lblNNRCW.Image = null;
+            this.lblNNRCW.Location = new System.Drawing.Point(495, 327);
+            this.lblNNRCW.Name = "lblNNRCW";
+            this.lblNNRCW.Size = new System.Drawing.Size(218, 65);
+            this.lblNNRCW.TabIndex = 45;
+            this.lblNNRCW.Text = "CW NR3 bypasses EQ, fixed notches, SNB and pre-AGC ANF. Your settings are retaine" +
+    "d.";
+            // 
+            // grpTCIWeb
+            // 
+            this.grpTCIWeb.Controls.Add(this.chkTCIWebRunning);
+            this.grpTCIWeb.Controls.Add(this.lblTCIWebStatus);
+            this.grpTCIWeb.Controls.Add(this.btnTCIWebSettings);
+            this.grpTCIWeb.Controls.Add(this.txtTCIWebUrl);
+            this.grpTCIWeb.Controls.Add(this.btnTCIWebOpen);
+            this.grpTCIWeb.Controls.Add(this.btnTCIWebCopy);
+            this.grpTCIWeb.Location = new System.Drawing.Point(393, 316);
+            this.grpTCIWeb.Name = "grpTCIWeb";
+            this.grpTCIWeb.Size = new System.Drawing.Size(323, 83);
+            this.grpTCIWeb.TabIndex = 114;
+            this.grpTCIWeb.TabStop = false;
+            this.grpTCIWeb.Text = "TCI Web Client";
+            // 
+            // chkTCIWebRunning
+            // 
+            this.chkTCIWebRunning.AutoSize = true;
+            this.chkTCIWebRunning.Image = null;
+            this.chkTCIWebRunning.Location = new System.Drawing.Point(9, 20);
+            this.chkTCIWebRunning.Name = "chkTCIWebRunning";
+            this.chkTCIWebRunning.Size = new System.Drawing.Size(100, 17);
+            this.chkTCIWebRunning.TabIndex = 0;
+            this.chkTCIWebRunning.Text = "Server Running";
+            // 
+            // lblTCIWebStatus
+            // 
+            this.lblTCIWebStatus.Image = null;
+            this.lblTCIWebStatus.Location = new System.Drawing.Point(122, 22);
+            this.lblTCIWebStatus.Name = "lblTCIWebStatus";
+            this.lblTCIWebStatus.Size = new System.Drawing.Size(112, 18);
+            this.lblTCIWebStatus.TabIndex = 1;
+            // 
+            // btnTCIWebSettings
+            // 
+            this.btnTCIWebSettings.Image = null;
+            this.btnTCIWebSettings.Location = new System.Drawing.Point(235, 16);
+            this.btnTCIWebSettings.Name = "btnTCIWebSettings";
+            this.btnTCIWebSettings.Selectable = true;
+            this.btnTCIWebSettings.Size = new System.Drawing.Size(78, 24);
+            this.btnTCIWebSettings.TabIndex = 2;
+            this.btnTCIWebSettings.Text = "Settings...";
+            // 
+            // txtTCIWebUrl
+            // 
+            this.txtTCIWebUrl.Location = new System.Drawing.Point(10, 49);
+            this.txtTCIWebUrl.Name = "txtTCIWebUrl";
+            this.txtTCIWebUrl.ReadOnly = true;
+            this.txtTCIWebUrl.Size = new System.Drawing.Size(191, 20);
+            this.txtTCIWebUrl.TabIndex = 3;
+            // 
+            // btnTCIWebOpen
+            // 
+            this.btnTCIWebOpen.Image = null;
+            this.btnTCIWebOpen.Location = new System.Drawing.Point(207, 47);
+            this.btnTCIWebOpen.Name = "btnTCIWebOpen";
+            this.btnTCIWebOpen.Selectable = true;
+            this.btnTCIWebOpen.Size = new System.Drawing.Size(51, 24);
+            this.btnTCIWebOpen.TabIndex = 4;
+            this.btnTCIWebOpen.Text = "Open";
+            // 
+            // btnTCIWebCopy
+            // 
+            this.btnTCIWebCopy.Image = null;
+            this.btnTCIWebCopy.Location = new System.Drawing.Point(262, 47);
+            this.btnTCIWebCopy.Name = "btnTCIWebCopy";
+            this.btnTCIWebCopy.Selectable = true;
+            this.btnTCIWebCopy.Size = new System.Drawing.Size(51, 24);
+            this.btnTCIWebCopy.TabIndex = 5;
+            this.btnTCIWebCopy.Text = "Copy";
+            // 
+            // tpVacRouting
+            // 
+            this.tpVacRouting.Controls.Add(this.vacPanel);
+            this.tpVacRouting.Location = new System.Drawing.Point(4, 22);
+            this.tpVacRouting.Name = "tpVacRouting";
+            this.tpVacRouting.Size = new System.Drawing.Size(712, 404);
+            this.tpVacRouting.TabIndex = 7;
+            this.tpVacRouting.Text = "VAC routing";
+            // 
+            // vacPanel
+            // 
+            this.vacPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.vacPanel.Location = new System.Drawing.Point(0, 0);
+            this.vacPanel.Name = "vacPanel";
+            this.vacPanel.Size = new System.Drawing.Size(712, 404);
+            this.vacPanel.TabIndex = 0;
+            // 
+            // btnVAC1Optimise
+            // 
+            this.btnVAC1Optimise.AutoSize = true;
+            this.btnVAC1Optimise.Location = new System.Drawing.Point(10, 273);
+            this.btnVAC1Optimise.Name = "btnVAC1Optimise";
+            this.btnVAC1Optimise.Size = new System.Drawing.Size(153, 25);
+            this.btnVAC1Optimise.TabIndex = 79;
+            this.btnVAC1Optimise.Text = "Presets and optimisation...";
+            this.btnVAC1Optimise.UseVisualStyleBackColor = true;
+            // 
+            // btnVAC2Optimise
+            // 
+            this.btnVAC2Optimise.AutoSize = true;
+            this.btnVAC2Optimise.Location = new System.Drawing.Point(10, 273);
+            this.btnVAC2Optimise.Name = "btnVAC2Optimise";
+            this.btnVAC2Optimise.Size = new System.Drawing.Size(153, 25);
+            this.btnVAC2Optimise.TabIndex = 101;
+            this.btnVAC2Optimise.Text = "Presets and optimisation...";
+            this.btnVAC2Optimise.UseVisualStyleBackColor = true;
+            // 
+            // lblDisplayRenderer
+            // 
+            this.lblDisplayRenderer.AutoSize = true;
+            this.lblDisplayRenderer.Image = null;
+            this.lblDisplayRenderer.Location = new System.Drawing.Point(8, 144);
+            this.lblDisplayRenderer.Name = "lblDisplayRenderer";
+            this.lblDisplayRenderer.Size = new System.Drawing.Size(91, 13);
+            this.lblDisplayRenderer.TabIndex = 51;
+            this.lblDisplayRenderer.Text = "Rendering engine";
+            // 
+            // comboDisplayRenderer
+            // 
+            this.comboDisplayRenderer.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboDisplayRenderer.DropDownWidth = 158;
+            this.comboDisplayRenderer.Items.AddRange(new object[] {
+            "Direct2D (Classic)",
+            "Direct3D 11 (Shaders)"});
+            this.comboDisplayRenderer.Location = new System.Drawing.Point(8, 163);
+            this.comboDisplayRenderer.Name = "comboDisplayRenderer";
+            this.comboDisplayRenderer.Size = new System.Drawing.Size(130, 21);
+            this.comboDisplayRenderer.TabIndex = 52;
+            // 
+            // lblRendererStatus
+            // 
+            this.lblRendererStatus.Image = null;
+            this.lblRendererStatus.Location = new System.Drawing.Point(8, 186);
+            this.lblRendererStatus.Name = "lblRendererStatus";
+            this.lblRendererStatus.Size = new System.Drawing.Size(132, 32);
+            this.lblRendererStatus.TabIndex = 52;
             // 
             // tcSetup
             // 
@@ -27473,6 +28117,7 @@
             this.tcAudio.Controls.Add(this.tpAdvancedAudio);
             this.tcAudio.Controls.Add(this.tpCMAsio);
             this.tcAudio.Controls.Add(this.tpAudioRecording);
+            this.tcAudio.Controls.Add(this.tpVacRouting);
             this.tcAudio.Location = new System.Drawing.Point(0, 0);
             this.tcAudio.Name = "tcAudio";
             this.tcAudio.SelectedIndex = 0;
@@ -30171,6 +30816,7 @@
             this.grpVAC2ResamplerAdvanced.Controls.Add(this.labelTS537);
             this.grpVAC2ResamplerAdvanced.Controls.Add(this.udVAC2FeedbackGainIn);
             this.grpVAC2ResamplerAdvanced.Controls.Add(this.labelTS538);
+            this.grpVAC2ResamplerAdvanced.Controls.Add(this.btnVAC2Optimise);
             this.grpVAC2ResamplerAdvanced.Location = new System.Drawing.Point(358, 61);
             this.grpVAC2ResamplerAdvanced.Name = "grpVAC2ResamplerAdvanced";
             this.grpVAC2ResamplerAdvanced.Size = new System.Drawing.Size(346, 337);
@@ -30828,6 +31474,7 @@
             this.grpVAC1ResamplerAdvanced.Controls.Add(this.udVAC1FeedbackGainIn);
             this.grpVAC1ResamplerAdvanced.Controls.Add(this.labelTS54);
             this.grpVAC1ResamplerAdvanced.Controls.Add(this.labelTS53);
+            this.grpVAC1ResamplerAdvanced.Controls.Add(this.btnVAC1Optimise);
             this.grpVAC1ResamplerAdvanced.Location = new System.Drawing.Point(6, 61);
             this.grpVAC1ResamplerAdvanced.Name = "grpVAC1ResamplerAdvanced";
             this.grpVAC1ResamplerAdvanced.Size = new System.Drawing.Size(346, 337);
@@ -31582,7 +32229,7 @@
             this.pbCMasio_InOut_Info.Click += new System.EventHandler(this.pbCMasio_InOut_Info_Click);
             // 
             // pbCMasio_Mic_Info
-            //
+            // 
             this.pbCMasio_Mic_Info.Image = this.pbCMasio_InOut_Info.Image;
             this.pbCMasio_Mic_Info.Location = new System.Drawing.Point(69, 78);
             this.pbCMasio_Mic_Info.Name = "pbCMasio_Mic_Info";
@@ -31590,7 +32237,7 @@
             this.pbCMasio_Mic_Info.TabIndex = 124;
             this.pbCMasio_Mic_Info.TabStop = false;
             this.pbCMasio_Mic_Info.Click += new System.EventHandler(this.pbCMasio_Mic_Info_Click);
-            //
+            // 
             // labelTS645
             // 
             this.labelTS645.AutoSize = true;
@@ -33168,6 +33815,9 @@
             this.grpDisplayDriverEngine.Controls.Add(this.chkAntiAlias);
             this.grpDisplayDriverEngine.Controls.Add(this.comboDisplayThreadPriority);
             this.grpDisplayDriverEngine.Controls.Add(this.chkShowFPS);
+            this.grpDisplayDriverEngine.Controls.Add(this.lblDisplayRenderer);
+            this.grpDisplayDriverEngine.Controls.Add(this.comboDisplayRenderer);
+            this.grpDisplayDriverEngine.Controls.Add(this.lblRendererStatus);
             this.grpDisplayDriverEngine.Location = new System.Drawing.Point(566, 166);
             this.grpDisplayDriverEngine.Name = "grpDisplayDriverEngine";
             this.grpDisplayDriverEngine.Size = new System.Drawing.Size(147, 227);
@@ -33747,6 +34397,9 @@
             this.grpDisplayRefreshRates.Controls.Add(this.lblDisplayPeakText);
             this.grpDisplayRefreshRates.Controls.Add(this.udDisplayFPS);
             this.grpDisplayRefreshRates.Controls.Add(this.lblDisplayFPS);
+            this.grpDisplayRefreshRates.Controls.Add(this.chkAuxDemand);
+            this.grpDisplayRefreshRates.Controls.Add(this.chkFollowMonitor);
+            this.grpDisplayRefreshRates.Controls.Add(this.lblMonitorRate);
             this.grpDisplayRefreshRates.Location = new System.Drawing.Point(8, 8);
             this.grpDisplayRefreshRates.Name = "grpDisplayRefreshRates";
             this.grpDisplayRefreshRates.Size = new System.Drawing.Size(275, 136);
@@ -33903,34 +34556,14 @@
             // 
             // udDisplayFPS
             // 
-            this.udDisplayFPS.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
-            this.udDisplayFPS.Location = new System.Drawing.Point(136, 17);
-            this.udDisplayFPS.Maximum = new decimal(new int[] {
-            144,
-            0,
-            0,
-            0});
-            this.udDisplayFPS.Minimum = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
+            this.udDisplayFPS.DrawMode = System.Windows.Forms.DrawMode.OwnerDrawFixed;
+            this.udDisplayFPS.DropDownWidth = 211;
+            this.udDisplayFPS.Location = new System.Drawing.Point(106, 16);
+            this.udDisplayFPS.MaxDropDownItems = 15;
             this.udDisplayFPS.Name = "udDisplayFPS";
-            this.udDisplayFPS.Size = new System.Drawing.Size(48, 20);
+            this.udDisplayFPS.Size = new System.Drawing.Size(78, 21);
             this.udDisplayFPS.TabIndex = 32;
-            this.udDisplayFPS.TinyStep = false;
-            this.toolTip1.SetToolTip(this.udDisplayFPS, "Frames Per Second (approximate)");
-            this.udDisplayFPS.Value = new decimal(new int[] {
-            60,
-            0,
-            0,
-            0});
-            this.udDisplayFPS.ValueChanged += new System.EventHandler(this.udDisplayFPS_ValueChanged);
-            this.udDisplayFPS.LostFocus += new System.EventHandler(this.udDisplayFPS_LostFocus);
+            this.udDisplayFPS.Text = "60";
             // 
             // lblDisplayFPS
             // 
@@ -37079,7 +37712,6 @@
             this.tpDSPOptions.TabIndex = 2;
             this.tpDSPOptions.Text = "Options";
             // 
-            // 
             // chkFilter_high_resolution_characteristics
             // 
             this.chkFilter_high_resolution_characteristics.AutoSize = true;
@@ -38825,6 +39457,7 @@
             this.grpDSPALC.Controls.Add(this.udDSPALCDecay);
             this.grpDSPALC.Controls.Add(this.lblDSPALCDecay);
             this.grpDSPALC.Controls.Add(this.lblDSPALCThreshold);
+            this.grpDSPALC.Controls.Add(this.chkALCTruePeak);
             this.grpDSPALC.Location = new System.Drawing.Point(416, 8);
             this.grpDSPALC.Name = "grpDSPALC";
             this.grpDSPALC.Size = new System.Drawing.Size(144, 104);
@@ -39759,7 +40392,6 @@
             this.grpAMSAM.TabStop = false;
             this.grpAMSAM.Text = "RX1 - AM / SAM Demodulation";
             // 
-            // 
             // chkCBlock
             // 
             this.chkCBlock.AutoSize = true;
@@ -39852,7 +40484,6 @@
             this.grpRX2AMSAM.TabStop = false;
             this.grpRX2AMSAM.Text = "RX2 - AM / SAM Demodulation";
             // 
-            // 
             // chkRX2CBlock
             // 
             this.chkRX2CBlock.AutoSize = true;
@@ -39938,6 +40569,7 @@
             this.tpDSPFM.BackColor = System.Drawing.SystemColors.Control;
             this.tpDSPFM.Controls.Add(this.grpFMRX);
             this.tpDSPFM.Controls.Add(this.grpFMTX);
+            this.tpDSPFM.Controls.Add(this.grpBroadcastFM);
             this.tpDSPFM.Location = new System.Drawing.Point(4, 22);
             this.tpDSPFM.Name = "tpDSPFM";
             this.tpDSPFM.Padding = new System.Windows.Forms.Padding(3);
@@ -41589,7 +42221,6 @@
             // tpDSPNR
             // 
             this.tpDSPNR.BackColor = System.Drawing.SystemColors.Control;
-            // MW0LGE(ai) WDSP 2.2.0
             this.tpDSPNR.Controls.Add(this.grpDSPNR2RX2);
             this.tpDSPNR.Controls.Add(this.groupBoxTS5);
             this.tpDSPNR.Controls.Add(this.grpDSPNR2);
@@ -41598,13 +42229,15 @@
             this.tpDSPNR.Controls.Add(this.grpDSPLMSANF);
             this.tpDSPNR.Controls.Add(this.grpDSPLMSANF2);
             this.tpDSPNR.Controls.Add(this.grpDSPLMSNR2);
+            this.tpDSPNR.Controls.Add(this.grpNNR1);
+            this.tpDSPNR.Controls.Add(this.grpNNR2);
+            this.tpDSPNR.Controls.Add(this.lblNNRCW);
             this.tpDSPNR.Location = new System.Drawing.Point(4, 22);
             this.tpDSPNR.Name = "tpDSPNR";
             this.tpDSPNR.Padding = new System.Windows.Forms.Padding(3);
             this.tpDSPNR.Size = new System.Drawing.Size(724, 414);
             this.tpDSPNR.TabIndex = 8;
             this.tpDSPNR.Text = "NR/ANF";
-            // 
             // 
             // grpDSPNR2RX2
             // 
@@ -41787,7 +42420,7 @@
             0,
             65536});
             this.nudNR2PostProc_rate_rx2.Minimum = new decimal(new int[] {
-            2, // MW0LGE(ai)
+            2,
             0,
             0,
             65536});
@@ -42028,7 +42661,7 @@
             this.groupBoxTS5.Size = new System.Drawing.Size(233, 62);
             this.groupBoxTS5.TabIndex = 42;
             this.groupBoxTS5.TabStop = false;
-            this.groupBoxTS5.Text = "NR1/NR2/ANF Position - RX2"; // MW0LGE(ai)
+            this.groupBoxTS5.Text = "NR1/NR2/ANF Position - RX2";
             // 
             // radANF2PreAGC
             // 
@@ -42236,7 +42869,7 @@
             0,
             65536});
             this.nudNR2PostProc_rate_rx1.Minimum = new decimal(new int[] {
-            2, // MW0LGE(ai)
+            2,
             0,
             0,
             65536});
@@ -42649,7 +43282,7 @@
             this.groupBoxTS4.Size = new System.Drawing.Size(233, 62);
             this.groupBoxTS4.TabIndex = 41;
             this.groupBoxTS4.TabStop = false;
-            this.groupBoxTS4.Text = "NR1/NR2/ANF Position - RX1"; // MW0LGE(ai)
+            this.groupBoxTS4.Text = "NR1/NR2/ANF Position - RX1";
             // 
             // radANFPreAGC
             // 
@@ -42883,7 +43516,7 @@
             0});
             this.udLMSANF2Leak.Location = new System.Drawing.Point(56, 96);
             this.udLMSANF2Leak.Maximum = new decimal(new int[] {
-            1000, // MW0LGE(ai)
+            1000,
             0,
             0,
             0});
@@ -43514,7 +44147,7 @@
             this.udDSPSNBThresh2.TabIndex = 12;
             this.udDSPSNBThresh2.TinyStep = false;
             this.toolTip1.SetToolTip(this.udDSPSNBThresh2, "Multiplier for final detection threshold");
-            this.udDSPSNBThresh2.Value = new decimal(new int[] { // MW0LGE(ai)
+            this.udDSPSNBThresh2.Value = new decimal(new int[] {
             400,
             0,
             0,
@@ -45340,9 +45973,15 @@
             this.grpPhRot.Controls.Add(this.lblPHROTFreq);
             this.grpPhRot.Controls.Add(this.udPhRotFreq);
             this.grpPhRot.Controls.Add(this.chkPHROTEnable);
-            this.grpPhRot.Location = new System.Drawing.Point(513, 264);
+            this.grpPhRot.Controls.Add(this.chkPhaseAuto);
+            this.grpPhRot.Controls.Add(this.btnPhaseReset);
+            this.grpPhRot.Controls.Add(this.lblPhaseState);
+            this.grpPhRot.Controls.Add(this.lblPhaseIn);
+            this.grpPhRot.Controls.Add(this.lblPhaseOut);
+            this.grpPhRot.Controls.Add(this.lblPhaseAsymmetry);
+            this.grpPhRot.Location = new System.Drawing.Point(452, 214);
             this.grpPhRot.Name = "grpPhRot";
-            this.grpPhRot.Size = new System.Drawing.Size(124, 121);
+            this.grpPhRot.Size = new System.Drawing.Size(261, 185);
             this.grpPhRot.TabIndex = 170;
             this.grpPhRot.TabStop = false;
             this.grpPhRot.Text = "Phase Rotator";
@@ -45425,7 +46064,7 @@
             0,
             0,
             0});
-            this.udPhRotFreq.Minimum = new decimal(new int[] { // MW0LGE(ai)
+            this.udPhRotFreq.Minimum = new decimal(new int[] {
             50,
             0,
             0,
@@ -45791,9 +46430,8 @@
             this.chkDSPCESSB.Size = new System.Drawing.Size(149, 17);
             this.chkDSPCESSB.TabIndex = 0;
             this.chkDSPCESSB.Text = "CESSB Overshoot Control";
-            // MW0LGE(ai)
-            this.toolTip1.SetToolTip(this.chkDSPCESSB, "Limits transmit filter overshoot when the speech processor is on. " +
-                "CESSB uses linear phase for two TX filters, which adds delay if Low Latency is selected.");
+            this.toolTip1.SetToolTip(this.chkDSPCESSB, "Limits transmit filter overshoot when the speech processor is on. CESSB uses line" +
+        "ar phase for two TX filters, which adds delay if Low Latency is selected.");
             this.chkDSPCESSB.UseVisualStyleBackColor = true;
             this.chkDSPCESSB.CheckedChanged += new System.EventHandler(this.chkDSPCESSB_CheckedChanged);
             // 
@@ -57155,6 +57793,7 @@
             this.tpTCITCPIPN1MM.Controls.Add(this.grpTCPIPcatServer);
             this.tpTCITCPIPN1MM.Controls.Add(this.scrollableControl3);
             this.tpTCITCPIPN1MM.Controls.Add(this.groupBoxTS16);
+            this.tpTCITCPIPN1MM.Controls.Add(this.grpTCIWeb);
             this.tpTCITCPIPN1MM.Location = new System.Drawing.Point(4, 22);
             this.tpTCITCPIPN1MM.Name = "tpTCITCPIPN1MM";
             this.tpTCITCPIPN1MM.Padding = new System.Windows.Forms.Padding(3);
@@ -57347,6 +57986,49 @@
             this.scrollableControl3.Name = "scrollableControl3";
             this.scrollableControl3.Size = new System.Drawing.Size(381, 376);
             this.scrollableControl3.TabIndex = 113;
+            // 
+            // ucSetupSplitter4
+            // 
+            this.ucSetupSplitter4.BackColor = System.Drawing.Color.LightGray;
+            this.ucSetupSplitter4.BoldText = false;
+            this.ucSetupSplitter4.LineColor = System.Drawing.Color.DimGray;
+            this.ucSetupSplitter4.Location = new System.Drawing.Point(3, 598);
+            this.ucSetupSplitter4.Name = "ucSetupSplitter4";
+            this.ucSetupSplitter4.SectionText = "AUDIO";
+            this.ucSetupSplitter4.Size = new System.Drawing.Size(358, 13);
+            this.ucSetupSplitter4.TabIndex = 129;
+            // 
+            // ucSetupSplitter3
+            // 
+            this.ucSetupSplitter3.BackColor = System.Drawing.Color.LightGray;
+            this.ucSetupSplitter3.BoldText = false;
+            this.ucSetupSplitter3.LineColor = System.Drawing.Color.DimGray;
+            this.ucSetupSplitter3.Location = new System.Drawing.Point(3, 537);
+            this.ucSetupSplitter3.Name = "ucSetupSplitter3";
+            this.ucSetupSplitter3.SectionText = "IQ DATA";
+            this.ucSetupSplitter3.Size = new System.Drawing.Size(358, 13);
+            this.ucSetupSplitter3.TabIndex = 128;
+            // 
+            // ucSetupSplitter2
+            // 
+            this.ucSetupSplitter2.BackColor = System.Drawing.Color.LightGray;
+            this.ucSetupSplitter2.BoldText = false;
+            this.ucSetupSplitter2.LineColor = System.Drawing.Color.DimGray;
+            this.ucSetupSplitter2.Location = new System.Drawing.Point(3, 330);
+            this.ucSetupSplitter2.Name = "ucSetupSplitter2";
+            this.ucSetupSplitter2.SectionText = "SPOTS";
+            this.ucSetupSplitter2.Size = new System.Drawing.Size(358, 13);
+            this.ucSetupSplitter2.TabIndex = 127;
+            // 
+            // ucSetupSplitter1
+            // 
+            this.ucSetupSplitter1.BackColor = System.Drawing.Color.LightGray;
+            this.ucSetupSplitter1.BoldText = false;
+            this.ucSetupSplitter1.LineColor = System.Drawing.Color.DimGray;
+            this.ucSetupSplitter1.Location = new System.Drawing.Point(3, 139);
+            this.ucSetupSplitter1.Name = "ucSetupSplitter1";
+            this.ucSetupSplitter1.Size = new System.Drawing.Size(358, 13);
+            this.ucSetupSplitter1.TabIndex = 126;
             // 
             // txtTCIServer_wssport
             // 
@@ -70361,49 +71043,6 @@
             this.btnCFCConfig.UseVisualStyleBackColor = true;
             this.btnCFCConfig.Click += new System.EventHandler(this.btnCFCConfig_Click);
             // 
-            // ucSetupSplitter1
-            // 
-            this.ucSetupSplitter1.BackColor = System.Drawing.Color.LightGray;
-            this.ucSetupSplitter1.BoldText = false;
-            this.ucSetupSplitter1.LineColor = System.Drawing.Color.DimGray;
-            this.ucSetupSplitter1.Location = new System.Drawing.Point(3, 139);
-            this.ucSetupSplitter1.Name = "ucSetupSplitter1";
-            this.ucSetupSplitter1.Size = new System.Drawing.Size(358, 13);
-            this.ucSetupSplitter1.TabIndex = 126;
-            // 
-            // ucSetupSplitter2
-            // 
-            this.ucSetupSplitter2.BackColor = System.Drawing.Color.LightGray;
-            this.ucSetupSplitter2.BoldText = false;
-            this.ucSetupSplitter2.LineColor = System.Drawing.Color.DimGray;
-            this.ucSetupSplitter2.Location = new System.Drawing.Point(3, 330);
-            this.ucSetupSplitter2.Name = "ucSetupSplitter2";
-            this.ucSetupSplitter2.SectionText = "SPOTS";
-            this.ucSetupSplitter2.Size = new System.Drawing.Size(358, 13);
-            this.ucSetupSplitter2.TabIndex = 127;
-            // 
-            // ucSetupSplitter3
-            // 
-            this.ucSetupSplitter3.BackColor = System.Drawing.Color.LightGray;
-            this.ucSetupSplitter3.BoldText = false;
-            this.ucSetupSplitter3.LineColor = System.Drawing.Color.DimGray;
-            this.ucSetupSplitter3.Location = new System.Drawing.Point(3, 537);
-            this.ucSetupSplitter3.Name = "ucSetupSplitter3";
-            this.ucSetupSplitter3.SectionText = "IQ DATA";
-            this.ucSetupSplitter3.Size = new System.Drawing.Size(358, 13);
-            this.ucSetupSplitter3.TabIndex = 128;
-            // 
-            // ucSetupSplitter4
-            // 
-            this.ucSetupSplitter4.BackColor = System.Drawing.Color.LightGray;
-            this.ucSetupSplitter4.BoldText = false;
-            this.ucSetupSplitter4.LineColor = System.Drawing.Color.DimGray;
-            this.ucSetupSplitter4.Location = new System.Drawing.Point(3, 598);
-            this.ucSetupSplitter4.Name = "ucSetupSplitter4";
-            this.ucSetupSplitter4.SectionText = "AUDIO";
-            this.ucSetupSplitter4.Size = new System.Drawing.Size(358, 13);
-            this.ucSetupSplitter4.TabIndex = 129;
-            // 
             // Setup
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
@@ -70472,6 +71111,18 @@
             ((System.ComponentModel.ISupportInitialize)(numericUpDownTS9)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(numericUpDownTS10)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(numericUpDownTS12)).EndInit();
+            this.grpBroadcastFM.ResumeLayout(false);
+            this.grpBroadcastFM.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udBroadcastSQ)).EndInit();
+            this.grpNNR1.ResumeLayout(false);
+            this.grpNNR1.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udNNRFloor1)).EndInit();
+            this.grpNNR2.ResumeLayout(false);
+            this.grpNNR2.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udNNRFloor2)).EndInit();
+            this.grpTCIWeb.ResumeLayout(false);
+            this.grpTCIWeb.PerformLayout();
+            this.tpVacRouting.ResumeLayout(false);
             this.tcSetup.ResumeLayout(false);
             this.tpGeneral.ResumeLayout(false);
             this.tcGeneral.ResumeLayout(false);
@@ -70928,7 +71579,6 @@
             ((System.ComponentModel.ISupportInitialize)(this.udDisplayDecimation)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.udDisplayCPUMeter)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.udDisplayPeakText)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.udDisplayFPS)).EndInit();
             this.tpDisplayTop.ResumeLayout(false);
             this.grpDisplayWaterfall.ResumeLayout(false);
             this.grpDisplayWaterfall.PerformLayout();
@@ -71050,6 +71700,7 @@
             ((System.ComponentModel.ISupportInitialize)(this.udDSPLevelerThreshold)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.udDSPLevelerDecay)).EndInit();
             this.grpDSPALC.ResumeLayout(false);
+            this.grpDSPALC.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.udDSPALCMaximumGain)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.udDSPALCDecay)).EndInit();
             this.grpDSPAGC.ResumeLayout(false);
@@ -71850,7 +72501,7 @@
         private ComboBoxTS comboKBModeUp;
         private ComboBoxTS comboKBModeDown;
         private LabelTS lblDisplayFPS;
-        private NumericUpDownTS udDisplayFPS;
+        private Thetis.DisplayRateBox udDisplayFPS;
         public TabPage tpAudio;
         private TabPage tpTransmit;
         private NumericUpDownTS udTXFilterHigh;

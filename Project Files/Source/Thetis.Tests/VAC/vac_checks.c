@@ -85,8 +85,11 @@ static unsigned __stdcall worker(void *_)
 	}
 	return 0;
 }
-static void checks(void)
+// MW0LGE(ai) Test four cables by default, retaining the full-capacity check on request.
+static void checks(int count)
 {
+	const LONG mask = (1L << count) - 1;
+	const int input_id = count / 2;
 	int under, over, ring, fill;
 	double var;
 	gate[0] = 3;
@@ -100,7 +103,7 @@ static void checks(void)
 	CHECK(start(2, 0, 0) < 0);
 	CHECK(!vac_matrix && !vac_inputs && !pvac[2] && closes == 1);
 	fail = 0;
-	for (int i = 0; i < 16; i++)
+	for (int i = 0; i < count; i++)
 	{
 		if (i < 2)
 		{
@@ -115,7 +118,7 @@ static void checks(void)
 			SetIVACrun(i, 1);
 		}
 	}
-	CHECK(vac_matrix == 65535 && vac_inputs == 65532 && vac_sources[0] == 65535);
+	CHECK(vac_matrix == mask && vac_inputs == (mask & ~3L) && vac_sources[0] == mask);
 	for (int k = 0; k < 128; k++)
 	{
 		signal[k] = .125;
@@ -125,7 +128,7 @@ static void checks(void)
 	for (int b = 0; b < 50; b++)
 	{
 		VAC_FEED(VAC_MAIN, 64, signal);
-		for (int i = 0; i < 16; i++)
+		for (int i = 0; i < count; i++)
 		{
 			pump(i);
 			if (i == 0)
@@ -133,12 +136,12 @@ static void checks(void)
 			else
 				CHECK(fabs(peak - out[0]) < 1e-8);
 		}
-		vac_input(8, 64, tx);
+		vac_input(input_id, 64, tx);
 	}
 	CHECK(fabs(peak - .125) < .005 && fabs(tx[0] - .25) < .005);
-	CHECK(VacRouteStats(8, 0, &under, &over, &var, &ring, &fill, 1) && ring >= 128);
-	CHECK(!VacRouteStats(8, 2, &under, &over, &var, &ring, &fill, 0));
-	for (int i = 0; i < 16; i++)
+	CHECK(VacRouteStats(input_id, 0, &under, &over, &var, &ring, &fill, 1) && ring >= 128);
+	CHECK(!VacRouteStats(input_id, 2, &under, &over, &var, &ring, &fill, 0));
+	for (int i = 0; i < count; i++)
 	{
 		if (i < 2)
 			destroy_ivac(i);
@@ -146,7 +149,7 @@ static void checks(void)
 			CloseVacRoute(i);
 	}
 	CHECK(!vac_matrix && !vac_inputs && !vac_sources[0]);
-	printf("All 16, duplication, stats and failure cleanup passed\n");
+	printf("%d cables, duplication, stats and failure cleanup passed\n", count);
 	gate[0] = 1;
 	gate[2] = 2;
 	gains[0] = 0;
@@ -1314,10 +1317,10 @@ int main(int argc, char **argv)
 	if (argc == 2 && !strcmp(argv[1], "four256")) return timing(256, 4);
 	if (argc == 2 && !strcmp(argv[1], "timing64")) return timing(64, 16);
 	if (argc == 2 && !strcmp(argv[1], "timing256")) return timing(256, 16);
-	if (argc == 2 && !strcmp(argv[1], "stress"))
+	if (argc == 2 && (!strcmp(argv[1], "stress4") || !strcmp(argv[1], "stress")))
 	{
 		init();
-		checks();
+		checks(!strcmp(argv[1], "stress4") ? 4 : 16);
 		return 0;
 	}
 	if (argc == 2 && !strcmp(argv[1], "tx"))

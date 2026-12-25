@@ -7,6 +7,8 @@ namespace Thetis
         /// Required designer variable.
         /// </summary>
         private System.ComponentModel.IContainer components = null;
+        private System.Windows.Forms.ToolTip toolTip1; // MW0LGE(ai)
+        private System.Windows.Forms.Timer _timer;
 
         /// <summary>
         /// Clean up any resources being used.
@@ -29,6 +31,9 @@ namespace Thetis
         /// </summary>
         private void InitializeComponent()
         {
+            this.components = new System.ComponentModel.Container();
+            this.toolTip1 = new System.Windows.Forms.ToolTip(this.components);
+            this._timer = new System.Windows.Forms.Timer(this.components);
             this.lblOGGuide = new System.Windows.Forms.LinkLabel();
             this.chkLogScale = new System.Windows.Forms.CheckBoxTS();
             this.labelTS1 = new System.Windows.Forms.LabelTS();
@@ -75,6 +80,11 @@ namespace Thetis
             ((System.ComponentModel.ISupportInitialize)(this.nudCFC_q)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.udCFC_high)).BeginInit();
             this.SuspendLayout();
+            //
+            // _timer
+            //
+            this._timer.Interval = 50;
+            this._timer.Tick += new System.EventHandler(this.timerTick);
             // 
             // lblOGGuide
             // 

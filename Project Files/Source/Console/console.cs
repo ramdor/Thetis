@@ -661,7 +661,7 @@ namespace Thetis
             //
 
             LogTool.AddLogEntry("Dll's checked ok");
-            var wdspBuild = new System.Text.StringBuilder(192);
+            StringBuilder wdspBuild = new System.Text.StringBuilder(192);
             WDSP.GetWDSPBuildInfo(wdspBuild, wdspBuild.Capacity);
             LogTool.AddLogEntry(wdspBuild.ToString());
 
@@ -20113,7 +20113,7 @@ namespace Thetis
         private void ShowFMWidth(int rx)
         {
             // WDSP supplies its own WFM filter. Keep the narrow FM settings for the next switch back.
-            var receiver = radio.GetDSPRX(rx, 0);
+            RadioDSPRX receiver = radio.GetDSPRX(rx, 0);
             int half = receiver.BroadcastRate == 384000 ? 128000 : receiver.BroadcastRate == 192000 ? 90000 :
                 (int)(receiver.RXFMDeviation + receiver.RXFMHighCut);
             if (rx == 0)
@@ -20406,21 +20406,24 @@ namespace Thetis
             }
         }
 
-        private int _display_fps = 60;
-        private double _display_delay = 1000 / 60f;
-        public int DisplayFPS
+        // MW0LGE(ai) Keep fractional display timing separate from WDSP's integer analyser rates.
+        internal Control SpectrumPanel => pnlDisplay;
+        private double _display_fps = 60;
+        private double _display_delay = 1000.0 / 60;
+        public double DisplayFPS
         {
             get { return _display_fps; }
             set
             {
-                int old_fps = _display_fps;
+                if (double.IsNaN(value) || double.IsInfinity(value)) return;
+                double old_fps = _display_fps;
 
                 _display_fps = value;
                 if (_display_fps > MAX_FPS) _display_fps = MAX_FPS;
                 if (_display_fps < 1) _display_fps = 1;
-                _display_delay = 1000 / (float)_display_fps;
+                _display_delay = 1000.0 / _display_fps;
 
-                Display.CurrentFPS = _display_fps; //MW0LGE_21k8 pre init
+                Display.CurrentFPS = (int)Math.Round(_display_fps); //MW0LGE_21k8 pre init
 
                 int wdspFps = (int)Math.Max(1, _display_fps * 1.1f); //[2.10.3]MW0LGE add in 10% extra so frames are more often avaialble for use in RunDisplay()
                 specRX.GetSpecRX(0).FrameRate = wdspFps;
@@ -20429,7 +20432,7 @@ namespace Thetis
 
                 if (old_fps != _display_fps)
                 {
-                    FSPChangedHandlers?.Invoke(old_fps, _display_fps);
+                    FSPChangedHandlers?.Invoke((int)Math.Round(old_fps), (int)Math.Round(_display_fps));
                 }
             }
         }
@@ -22480,10 +22483,10 @@ namespace Thetis
                 if (Display.CurrentDisplayModeBottom == DisplayMode.PANAFALL) y -= h;
             }
 
-            int nCurrentFps = Display.CurrentFPS;
+            double nCurrentFps = Display.MeasuredFPS; // MW0LGE(ai)
             if (nCurrentFps == 0) nCurrentFps = _display_fps;
 
-            float fRet = (y - 16) * (localWaterFallUpdatePeriod * (1000f / nCurrentFps));
+            float fRet = (float)((y - 16) * (localWaterFallUpdatePeriod * (1000.0 / nCurrentFps)));
             if (fRet < 0) fRet = 0;
 
             return fRet;
@@ -36588,7 +36591,7 @@ namespace Thetis
                 _spectrum_mutex.WaitOne();
                 fixed (double* ptr = &(spectrum_data[0, 0]))
                     //[2.10.2.3]MW0LGE timeout version used, with 10 times frame rate to give some additional time
-                    SpecHPSDRDLL.SnapSpectrumTimeout(disp, ss, 0, ptr, (uint)((1000 / (float)_display_fps) * 10), ref flag);
+                    SpecHPSDRDLL.SnapSpectrumTimeout(disp, ss, 0, ptr, (uint)((1000.0 / _display_fps) * 10), ref flag);
                 _spectrum_mutex.ReleaseMutex();
                 if (flag == 0) return -1;
 
@@ -37171,6 +37174,9 @@ namespace Thetis
         protected override void WndProc(ref Message m)
         {
             const int WM_QUERYENDSESSION = 0x0011;
+            const int WM_DISPLAYCHANGE = 0x007E;
+            if (m.Msg == WM_DISPLAYCHANGE && !IsSetupFormNull)
+                m_frmSetupForm.DisplaySettingsChanged(); // MW0LGE(ai) Defer until Windows finishes changing modes.
             // Listen for operating system messages. 
 
             if (m.Msg == WM_QUERYENDSESSION)

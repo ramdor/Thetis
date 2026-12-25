@@ -125,15 +125,15 @@ namespace Thetis
         {
             try
             {
-                using (var deadline = new Timer(_ => client.Close(), null, 15000, Timeout.Infinite))
-                using (var network = client.GetStream())
-                using (var tls = _certificate == null ? null : new SslStream(network, true))
+                using (Timer deadline = new Timer(_ => client.Close(), null, 15000, Timeout.Infinite))
+                using (NetworkStream network = client.GetStream())
+                using (SslStream tls = _certificate == null ? null : new SslStream(network, true))
                 {
                     if (tls != null)
                         await tls.AuthenticateAsServerAsync(_certificate, false, SslProtocols.None, false).ConfigureAwait(false);
 
                     Stream stream = tls == null ? (Stream)network : tls;
-                    var local = (IPEndPoint)client.Client.LocalEndPoint;
+                    IPEndPoint local = (IPEndPoint)client.Client.LocalEndPoint;
                     string remote = ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString();
                     string header = await readHeader(stream).ConfigureAwait(false);
                     if (header == null) return;

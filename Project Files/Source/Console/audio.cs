@@ -1603,7 +1603,7 @@ namespace Thetis
         {
             int index = PA19.PA_HostApiDeviceIndexToDeviceIndex(host, device);
             if (index < 0) return 0; // StartAudioIVAC will report the missing device.
-            var info = PA19.PA_GetDeviceInfo(index);
+            PA19.PaDeviceInfo info = PA19.PA_GetDeviceInfo(index);
             return input ? info.defaultLowInputLatency : info.defaultLowOutputLatency;
         }
 

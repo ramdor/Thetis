@@ -6163,7 +6163,7 @@ namespace Thetis
             if (m_disconnected) return;
             if (_last_receive_only.HasValue) sendReceiveOnly(_console.TCIReceiveOnly); // MW0LGE(ai)
             if (!hasPermission(TCIpermissions.VIEW_STATUS)) return;
-            foreach (var item in state)
+            foreach (KeyValuePair<string, string> item in state)
             {
                 if (requested != item.Key && _last_processing.TryGetValue(item.Key, out string previous) &&
                     previous == item.Value) continue;
@@ -6185,7 +6185,7 @@ namespace Thetis
             bool cfc = post || cmd == "tx_cfc_curve_ex";
             if (!cfc && (c.EQForm == null || c.EQForm.IsDisposed)) return;
             TCIAudioCurve read() => cfc ? c.SetupForm.GetTCICFCCurve(post) : c.EQForm.GetTCICurve(rx);
-            var curve = read();
+            TCIAudioCurve curve = read();
             string profile = rx ? "" : c.TXProfile + "\n";
             string snapshot = profile + curve;
             bool current = _curve_snapshots.TryGetValue(cmd, out string previous) && previous == snapshot;
@@ -11614,8 +11614,8 @@ namespace Thetis
                         if (m_server == null || m_socketListenersList == null || m_socketListenersList.Count == 0) return;
                         listeners = m_socketListenersList.Cast<TCPIPtciSocketListener>().ToArray();
                     }
-                    var state = TCPIPtciSocketListener.GetProcessingState(c);
-                    foreach (var listener in listeners) listener.SendProcessingState(state);
+                    Dictionary<string, string> state = TCPIPtciSocketListener.GetProcessingState(c);
+                    foreach (TCPIPtciSocketListener listener in listeners) listener.SendProcessingState(state);
                 }));
             }
             catch (InvalidOperationException) { Interlocked.Exchange(ref _processing_pending, 0); } // Console closing.

@@ -121,12 +121,8 @@ namespace Thetis
 
             console = c;
             VacRouter.Load(); // MW0LGE(ai)
-            var vac_page = new TabPage("VAC routing") { Name = "tpVacRouting" };
-            vac_page.Controls.Add(new VacPanel(this));
-            tcAudio.TabPages.Add(vac_page);
-            // MW0LGE(ai) The same optimiser is available from the two original Advanced groups.
-            addVacOptimiser(grpVAC1ResamplerAdvanced, 0);
-            addVacOptimiser(grpVAC2ResamplerAdvanced, 1);
+            vacPanel.Bind(this);
+            initVacOptimisers();
             this.Owner = c;
             initWebClient(); // MW0LGE(ai)
 
@@ -164,10 +160,10 @@ namespace Thetis
             m_lstClickedControls = new List<string>();
             m_lstUpdatedControls = new List<string>();
 
+            initDisplayRates(); // MW0LGE(ai)
+            initRendererSelection(); // MW0LGE(ai)
             registerAllControlsForStateMonitoring();
             //-
-
-            udDisplayFPS.Maximum = Console.MAX_FPS;
 
             Skin.SetConsole(console);
 
@@ -942,7 +938,6 @@ namespace Thetis
             if (needsRecovering(recoveryList, "udRX2DisplayGridMax")) udRX2DisplayGridMax.Value = Display.RX2SpectrumGridMax;
             if (needsRecovering(recoveryList, "udRX2DisplayGridMin")) udRX2DisplayGridMin.Value = Display.RX2SpectrumGridMin;
             if (needsRecovering(recoveryList, "udRX2DisplayGridStep")) udRX2DisplayGridStep.Value = Display.RX2SpectrumGridStep;
-            if (needsRecovering(recoveryList, "udDisplayFPS")) udDisplayFPS.Value = console.DisplayFPS;
             if (needsRecovering(recoveryList, "clrbtnWaterfallLow")) clrbtnWaterfallLow.Color = Display.WaterfallLowColor;
             if (needsRecovering(recoveryList, "clrbtnWaterfallLow_tx")) clrbtnWaterfallLow_tx.Color = Display.WaterfallLowColorTX;
             if (needsRecovering(recoveryList, "clrbtnRX2WaterfallLow")) clrbtnRX2WaterfallLow.Color = Display.RX2WaterfallLowColor;
@@ -1290,7 +1285,7 @@ namespace Thetis
         private void getControlList(Control c, ref Dictionary<string, Control> a)
         {
             if (c is VacPanel) return; // MW0LGE(ai) Routing is saved independently.
-            if (c == _web_group) return; // MW0LGE(ai) Store web options separately from the running state.
+            if (c == grpTCIWeb) return; // MW0LGE(ai) Store web options separately from the running state.
             // we dont want to recurse into user controls
             if (c.Controls.Count > 0 && !(
                 c.GetType() == typeof(ucLGPicker) ||
@@ -1649,6 +1644,8 @@ namespace Thetis
 
             // store discovered radios
             a.Add("discovered_radios", ucRadioList_Radios.SaveToJson());
+            // MW0LGE(ai) Preserve the existing numeric option independently of the monitor and FPS test.
+            a.Add("udDisplayFPS", udDisplayFPS.Manual.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
             a.Add(WebOptionsKey, Newtonsoft.Json.JsonConvert.SerializeObject(_web_options)); // MW0LGE(ai)
 
             // remove any outdated options from the DB MW0LGE_22b
@@ -2067,6 +2064,11 @@ namespace Thetis
                 ucRadioList_Radios.ClearRadios();
             }
 
+            // MW0LGE(ai) Also restore a cancelled Follow change on an older database.
+            if (needsRecovering(recoveryList, "chkFollowMonitor") && !a.ContainsKey("chkFollowMonitor"))
+                chkFollowMonitor.Checked = false;
+            if (needsRecovering(recoveryList, "udDisplayFPS") || needsRecovering(recoveryList, "chkFollowMonitor"))
+                restoreDisplayRate(a);
             if (needsRecovering(recoveryList, WebOptionsKey)) restoreWebOptions(a); // MW0LGE(ai)
             _gettingOptions = false;
             if (!initializing) // MW0LGE(ai) Restore complete pairs when cancelling Setup edits.
@@ -2350,7 +2352,7 @@ namespace Thetis
             udDisplayGridMax_ValueChanged(this, e);
             udDisplayGridMin_ValueChanged(this, e);
             udDisplayGridStep_ValueChanged(this, e);
-            udDisplayFPS_ValueChanged(this, e);
+            refreshMonitor(true); // MW0LGE(ai)
             udTXGridMax_ValueChanged(this, e);
             udTXGridMin_ValueChanged(this, e);
             udTXGridStep_ValueChanged(this, e);
@@ -2780,8 +2782,7 @@ namespace Thetis
             udCFCPicDBPerLine_ValueChanged(this, e);
             chkCFC_legacy_CheckedChanged(this, e);
             chkCFCEnable_CheckedChanged(this, e);
-            chkCFCPeqEnable_CheckedChanged(this, e);
-            setLegacyCFCProfile();
+            chkCFCPeqEnable_CheckedChanged(this, e); // MW0LGE(ai) The mode handler above already applied the profile.
 
             // Phase Rotator
             chkPHROTEnable_CheckedChanged(this, e);
@@ -3654,6 +3655,7 @@ namespace Thetis
                 string old = dr[column] as string;
                 if (string.IsNullOrEmpty(old) || old == next) return false;
                 string json = ucParametricEq.DecodeProfile(old);
+                if (column == "CFCParaEQData") return !CFCConfigForm.IsWeightedProfile(json); // MW0LGE(ai)
                 return json == null || !json.Contains("\"weight\"") || json.Contains("\"q\"");
             }
             try
@@ -3662,7 +3664,7 @@ namespace Thetis
                     ReplacesOriginal("CFCParaEQData", cfcCurve))
                 {
                     string dir = Directory.CreateDirectory(Path.Combine(console.AppDataPath, "WDSP", "OriginalProfiles")).FullName;
-                    using (var backup = dr.Table.Clone())
+                    using (DataTable backup = dr.Table.Clone())
                     {
                         backup.ImportRow(dr);
                         backup.WriteXml(Path.Combine(dir, Guid.NewGuid().ToString("N") + ".xml"), XmlWriteMode.WriteSchema);
@@ -5162,7 +5164,7 @@ namespace Thetis
         internal void CopyVacDevice(int id, VacCable cable)
         {
             bool first = id == 0;
-            var host = first ? comboAudioDriver2 : comboAudioDriver3;
+            ComboBoxTS host = first ? comboAudioDriver2 : comboAudioDriver3;
             cable.Host = host.Text;
             cable.Input = vacDeviceName(host.SelectedIndex, first ? comboAudioInput2 : comboAudioInput3);
             cable.Output = vacDeviceName(host.SelectedIndex, first ? comboAudioOutput2 : comboAudioOutput3);
@@ -7130,7 +7132,7 @@ namespace Thetis
                 revertingRate = true;
                 try
                 {
-                    var combo = rx == 1 ? comboAudioSampleRate1 : comboAudioSampleRateRX2;
+                    ComboBoxTS combo = rx == 1 ? comboAudioSampleRate1 : comboAudioSampleRateRX2;
                     combo.SelectedItem = oldRate.ToString();
                 }
                 finally { revertingRate = false; }
@@ -7883,19 +7885,6 @@ namespace Thetis
             udDisplayGridMax_LostFocus(sender, new System.EventArgs());
         }
 
-        private void udDisplayFPS_ValueChanged(object sender, System.EventArgs e)
-        {
-            if (initializing) return;
-            console.DisplayFPS = (int)udDisplayFPS.Value;
-
-            Display.ResetDX2DModeDescription();
-
-            udDisplayAVGTime_ValueChanged(this, EventArgs.Empty);
-            udRX2DisplayAVGTime_ValueChanged(this, EventArgs.Empty);
-
-            setWaterFallCalculatedDelayText();
-        }
-
         private void udDisplayGridMax_ValueChanged(object sender, System.EventArgs e)
         {
             if (initializing) return;
@@ -8259,8 +8248,6 @@ namespace Thetis
             console.UpdateRXSpectrumDisplayVars();
             console.specRX.GetSpecRX(cmaster.inid(1, 0)).AvTau = 0.001 * (double)udDisplayAVGTime.Value;
             console.UpdateTXSpectrumDisplayVars();
-            double display_time = 1 / (double)udDisplayFPS.Value;
-            int buffersToAvg = (int)((float)udDisplayAVGTime.Value * 0.001 / display_time);
 
             if (console != null && old_tau != console.specRX.GetSpecRX(0).AvTau)
             {
@@ -9412,6 +9399,18 @@ namespace Thetis
             return bitfield;
         }
 
+        // MW0LGE(ai) Keep both selectors in sync without reloading over unsaved changes.
+        private void restoreTXProfileSelection()
+        {
+            comboTXProfileName.SelectedIndexChanged -= comboTXProfileName_SelectedIndexChanged;
+            try
+            {
+                comboTXProfileName.Text = _current_profile;
+                console.TXProfile = _current_profile;
+            }
+            finally { comboTXProfileName.SelectedIndexChanged += comboTXProfileName_SelectedIndexChanged; }
+        }
+
         private bool loadTXProfile(String sProfileName)
         {
             //
@@ -9432,13 +9431,7 @@ namespace Thetis
             // MW0LGE(ai) Check again after any save prompt, before changing devices or the TX source.
             if (!initializing && VacRouter.Transmitting(console) && vacProfileChanged(rows[0]))
             {
-                comboTXProfileName.SelectedIndexChanged -= comboTXProfileName_SelectedIndexChanged;
-                try
-                {
-                    comboTXProfileName.Text = _current_profile;
-                    console.TXProfile = _current_profile;
-                }
-                finally { comboTXProfileName.SelectedIndexChanged += comboTXProfileName_SelectedIndexChanged; }
+                restoreTXProfileSelection(); // MW0LGE(ai)
                 return false;
             }
 
@@ -9451,7 +9444,6 @@ namespace Thetis
         private void applyTXProfile(DataRow dr) // MW0LGE(ai) Shared settings, without profile selection prompts.
         {
             int[] eq = new int[21];
-            int[] cfceq = new int[32];
 
             if (checkTXProfileChanged2(dr, true)) // check if vac settings are different
             {
@@ -9638,10 +9630,7 @@ namespace Thetis
             //
 
             //CFC
-            chkCFC_legacy.CheckedChanged -= chkCFC_legacy_CheckedChanged;
-            chkCFC_legacy.Checked = (bool)dr["CFCUseLegacy"];
-            chkCFC_legacy_CheckedChanged(this, EventArgs.Empty);
-            chkCFC_legacy.CheckedChanged += chkCFC_legacy_CheckedChanged;
+            loadCFCProfile(dr); // MW0LGE(ai)
 
             chkCFCEnable.Checked = (bool)dr["CFCEnabled"];
             chkCFCPeqEnable.Checked = (bool)dr["CFCPostEqEnabled"];
@@ -9658,19 +9647,6 @@ namespace Thetis
                 ApplyPhaseAuto();
             }
             else chkPhaseAuto.Checked = autoPhase;
-
-            cfceq[0] = (int)dr["CFCPreComp"];
-            for (int i = 1; i < 11; i++)
-                cfceq[i] = (int)dr["CFCPreComp" + (i - 1).ToString()];
-
-            cfceq[11] = (int)dr["CFCPostEqGain"];
-            for (int i = 12; i < 22; i++)
-                cfceq[i] = (int)dr["CFCPostEqGain" + (i - 12).ToString()];
-            for (int i = 22; i < 32; i++)
-                cfceq[i] = (int)dr["CFCEqFreq" + (i - 22).ToString()];
-
-            CFCCOMPEQ = cfceq;
-            CFCConfigForm.ConfigData = (string)dr["CFCParaEQData"];
 
             // MW0LGE(ai) Restore the session on startup and keep it on Cancel. Only a real
             // profile change (or first load without saved routing) recalls a new layout.
@@ -9724,7 +9700,12 @@ namespace Thetis
 
             if (chkAutoSaveTXProfile.Checked)
             {
-                if (!console.RestoringTXProfiles) SaveTXProfileData(); // MW0LGE(ai) Startup can also recall a different mode's profile.
+                // MW0LGE(ai) Never save during startup or switch away from a failed save.
+                if (!console.RestoringTXProfiles && !saveTXProfileData(true))
+                {
+                    restoreTXProfileSelection();
+                    return;
+                }
             }
             else
             {
@@ -9736,12 +9717,9 @@ namespace Thetis
                         MessageBoxButtons.YesNoCancel,
                         MessageBoxIcon.Question);
 
-                    if (result == DialogResult.Yes)
+                    if (result == DialogResult.Cancel || (result == DialogResult.Yes && !saveTXProfileWithPrompt(true)))
                     {
-                        btnTXProfileSave_Click(this, EventArgs.Empty);
-                    }
-                    else if (result == DialogResult.Cancel)
-                    {
+                        restoreTXProfileSelection(); // MW0LGE(ai)
                         return;
                     }
                 }
@@ -9765,11 +9743,17 @@ namespace Thetis
 
         private void btnTXProfileSave_Click(object sender, System.EventArgs e)
         {
+            saveTXProfileWithPrompt(false);
+        }
+
+        // MW0LGE(ai) Report cancellation and backup failures to the pending profile change.
+        private bool saveTXProfileWithPrompt(bool switching)
+        {
             string name = InputBox.Show("Save Profile", "Please enter a profile name:",
                 _current_profile);
 
             // prevent these chars as they will cause issues for TCI messages that include tx profiles
-            name = name.Replace(',', '_').Replace(':', '_').Replace(';', '_');
+            name = name?.Replace(',', '_').Replace(':', '_').Replace(';', '_');
 
             if (string.IsNullOrEmpty(name))
             {
@@ -9777,7 +9761,7 @@ namespace Thetis
                     "TX Profile",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
-                return;
+                return false;
             }
 
             DataRow dr = null;
@@ -9790,7 +9774,7 @@ namespace Thetis
                     MessageBoxIcon.Question);
 
                 if (result == DialogResult.No)
-                    return;
+                    return false;
 
                 foreach (DataRow dd in from DataRow d in DB.ds.Tables["TXProfile"].Rows where (string)d["Name"] == name select d)
                 {
@@ -9811,11 +9795,10 @@ namespace Thetis
                     "Missing TX Profile Table",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
+                return false;
             }
-            else
-            {
-                if (!updateTXProfileInDB(dr)) return; // MW0LGE(ai)
-            }
+
+            if (!updateTXProfileInDB(dr)) return false;
 
             if (!comboTXProfileName.Items.Contains(name))
             {
@@ -9825,10 +9808,11 @@ namespace Thetis
                 // tell delgates that we changed the tx profile list
                 console.TXProfilesChangedHandlers?.Invoke();
 
-                comboTXProfileName.Text = name;
+                if (!switching) comboTXProfileName.Text = name;
             }
 
-            console.UpdateTXProfile(name);
+            console.UpdateTXProfile(switching ? comboTXProfileName.Text : name);
+            return true;
         }
 
         private bool profile_deleted = false;
@@ -11815,11 +11799,6 @@ namespace Thetis
         private void udDisplayMeterDelay_LostFocus(object sender, EventArgs e)
         {
             udDisplayMeterDelay.Value = udDisplayMeterDelay.Value;
-        }
-
-        private void udDisplayFPS_LostFocus(object sender, EventArgs e)
-        {
-            udDisplayFPS.Value = udDisplayFPS.Value;
         }
 
         private void udDisplayAVGTime_LostFocus(object sender, EventArgs e)
@@ -18101,7 +18080,7 @@ namespace Thetis
             {
                 // MW0LGE(ai) Preserve the saved list on an incomplete restore or read.
                 if (notchRestoreFailed || !TryGetNotchCount(out int count)) return;
-                var notches = new List<MNotch>(count);
+                List<MNotch> notches = new List<MNotch>(count);
                 for (int i = 0; i < count; i++)
                 {
                     MNotch notch = ReadNotch(i);
@@ -18532,8 +18511,33 @@ namespace Thetis
             console.SetGeneralSetting(0, OtherButtonId.CFC, chkCFCEnable.Checked);
         }
 
-        // MW0LGE(ai) Don't apply individual frequency changes part way through a TCI edit.
-        private bool _applying_tci_cfc;
+        // MW0LGE(ai) Apply the selected mode once, after both graphs and all sliders have been restored.
+        private bool _loading_cfc;
+
+        private void loadCFCProfile(DataRow dr)
+        {
+            int[] cfceq = new int[32];
+            cfceq[0] = (int)dr["CFCPreComp"];
+            for (int i = 1; i < 11; i++)
+                cfceq[i] = (int)dr["CFCPreComp" + (i - 1).ToString()];
+
+            cfceq[11] = (int)dr["CFCPostEqGain"];
+            for (int i = 12; i < 22; i++)
+                cfceq[i] = (int)dr["CFCPostEqGain" + (i - 12).ToString()];
+            for (int i = 22; i < 32; i++)
+                cfceq[i] = (int)dr["CFCEqFreq" + (i - 22).ToString()];
+
+            _loading_cfc = true;
+            try
+            {
+                chkCFC_legacy.Checked = (bool)dr["CFCUseLegacy"];
+                CFCConfigForm.Active = false;
+                CFCConfigForm.ConfigData = (string)dr["CFCParaEQData"];
+                CFCCOMPEQ = cfceq;
+            }
+            finally { _loading_cfc = false; }
+            chkCFC_legacy_CheckedChanged(this, EventArgs.Empty);
+        }
 
         internal TCIAudioCurve GetTCICFCCurve(bool post)
         {
@@ -18549,17 +18553,17 @@ namespace Thetis
             }
             int[] values = CFCCOMPEQ;
             curve.CopyLegacy(values, false, post);
-            _applying_tci_cfc = true;
+            _loading_cfc = true;
             try { CFCCOMPEQ = values; }
-            finally { _applying_tci_cfc = false; }
-            setCFCProfile(this, EventArgs.Empty);
+            finally { _loading_cfc = false; }
+            setLegacyCFCProfile(); // MW0LGE(ai)
         }
 
         private void setCFCProfile(object sender, EventArgs e)
         {
             if (initializing) return;
 
-            if (!chkCFC_legacy.Checked || _applying_tci_cfc) return; // MW0LGE(ai)
+            if (!chkCFC_legacy.Checked || _loading_cfc) return; // MW0LGE(ai)
 
             const int nfreqs = 10;
             double[] F = new double[nfreqs];
@@ -18635,11 +18639,6 @@ namespace Thetis
             console.SetGeneralSetting(0, OtherButtonId.CFC_EQ, chkCFCPeqEnable.Checked);
         }
 
-        // MW0LGE(ai) WDSP 2.2.0. Leave manual TX settings and continuous display updates as the defaults.
-        private CheckBoxTS chkPhaseAuto, chkALCTruePeak, chkAuxDemand;
-        private ButtonTS btnPhaseReset;
-        private LabelTS lblPhaseState, lblPhaseIn, lblPhaseOut;
-
         // MW0LGE(ai) CFC setup, legacy sliders and phase rotation.
         private void InitCFCToolTips(LabelTS asymmetry)
         {
@@ -18679,8 +18678,6 @@ namespace Thetis
 
         private void InitWDSPOptions()
         {
-            chkALCTruePeak = new CheckBoxTS { Name = "chkALCTruePeak", Text = "True peak", AutoSize = true, Left = 9, Top = 19 };
-            grpDSPALC.Controls.Add(chkALCTruePeak);
             toolTip1.SetToolTip(chkALCTruePeak, "Allow the ALC to catch peaks between audio samples. Most useful with a wide transmit filter.");
             chkALCTruePeak.CheckedChanged += (s, e) =>
             {
@@ -18688,20 +18685,10 @@ namespace Thetis
                 if (!initializing) console.AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
             };
 
-            grpPhRot.SetBounds(452, 214, 261, 185);
-            chkPhaseAuto = new CheckBoxTS { Name = "chkPhaseAuto", Text = "Auto frequency", AutoSize = true, Left = 128, Top = 19 };
-            btnPhaseReset = new ButtonTS { Name = "btnPhaseReset", Text = "Reset search", Left = 127, Top = 42, Width = 122, Height = 24 };
-            lblPhaseState = new LabelTS { Left = 127, Top = 72, Width = 128, Height = 41 };
-            lblPhaseIn = new LabelTS { Left = 8, Top = 147, Width = 116, Height = 22 };
-            lblPhaseOut = new LabelTS { Left = 127, Top = 147, Width = 126, Height = 22 };
-            var asymmetry = new LabelTS { Left = 8, Top = 123, Width = 245, Text = "Voice asymmetry (lower is better)" };
-            grpPhRot.Controls.AddRange(new Control[] { chkPhaseAuto, btnPhaseReset, lblPhaseState, lblPhaseIn, lblPhaseOut, asymmetry });
-            InitCFCToolTips(asymmetry); // MW0LGE(ai)
+            InitCFCToolTips(lblPhaseAsymmetry); // MW0LGE(ai)
             chkPhaseAuto.CheckedChanged += (s, e) => ApplyPhaseAuto();
             btnPhaseReset.Click += (s, e) => ResetPhaseSearch(); // MW0LGE(ai)
 
-            chkAuxDemand = new CheckBoxTS { Name = "chkAuxDemand", Text = "On-demand FFTs", AutoSize = true, Left = 122, Top = 114 };
-            grpDisplayRefreshRates.Controls.Add(chkAuxDemand);
             toolTip1.SetToolTip(chkAuxDemand, "Calculate MiniSpec and TCI spectrum frames only when needed.\r\nThe main spectrum and waterfall keep their normal timing.");
             chkAuxDemand.CheckedChanged += (s, e) =>
             {
@@ -18709,15 +18696,14 @@ namespace Thetis
             };
 
             InitBroadcastFM();
-            var meter = new System.Windows.Forms.Timer(components) { Interval = 250 };
-            meter.Tick += (s, e) =>
+            tmrWDSPLevels.Tick += (s, e) =>
             {
                 if (initializing || console == null || console.IsDisposed || console.Disposing) return;
                 if (grpPhRot.Visible) ShowPhaseRotation();
                 if (tpDSPFM.Visible) ShowBroadcastFM();
             };
-            grpPhRot.VisibleChanged += (s, e) => meter.Enabled = grpPhRot.Visible || tpDSPFM.Visible;
-            tpDSPFM.VisibleChanged += (s, e) => meter.Enabled = grpPhRot.Visible || tpDSPFM.Visible;
+            grpPhRot.VisibleChanged += (s, e) => tmrWDSPLevels.Enabled = grpPhRot.Visible || tpDSPFM.Visible;
+            tpDSPFM.VisibleChanged += (s, e) => tmrWDSPLevels.Enabled = grpPhRot.Visible || tpDSPFM.Visible;
         }
 
         internal bool PhaseRotAuto // MW0LGE(ai)
@@ -18778,26 +18764,9 @@ namespace Thetis
         }
 
         // MW0LGE(ai) Broadcast FM is an RX option within FM. Never assign its mode number to TX.
-        private CheckBoxTS chkBroadcast1, chkBroadcast2, chkBroadcast384, chkBroadcast50;
-        private NumericUpDownTS udBroadcastSQ;
-        private LabelTS lblBroadcast1, lblBroadcast2;
-
         private void InitBroadcastFM()
         {
-            var group = new GroupBoxTS { Name = "grpBroadcastFM", Text = "Broadcast FM stereo (receive only)", Left = 446, Top = 8, Width = 267, Height = 282 };
-            chkBroadcast1 = new CheckBoxTS { Name = "chkBroadcast1", Text = "RX1", AutoSize = true, Left = 10, Top = 25 };
-            chkBroadcast2 = new CheckBoxTS { Name = "chkBroadcast2", Text = "RX2", AutoSize = true, Left = 10, Top = 54 };
-            lblBroadcast1 = new LabelTS { Left = 70, Top = 26, Width = 191 };
-            lblBroadcast2 = new LabelTS { Left = 70, Top = 55, Width = 191 };
-            chkBroadcast384 = new CheckBoxTS { Name = "chkBroadcast384", Text = "Use 384 kHz when available", Checked = true, AutoSize = true, Left = 10, Top = 87 };
-            chkBroadcast50 = new CheckBoxTS { Name = "chkBroadcast50", Text = "50 \u00b5s de-emphasis (Europe)", AutoSize = true, Left = 10, Top = 114 };
-            udBroadcastSQ = new NumericUpDownTS { Name = "udBroadcastSQ", Left = 170, Top = 142, Width = 62, Minimum = -10, Maximum = 50, Value = 8 };
-            group.Controls.AddRange(new Control[] { chkBroadcast1, chkBroadcast2, lblBroadcast1, lblBroadcast2,
-                chkBroadcast384, chkBroadcast50, udBroadcastSQ,
-                new LabelTS { Text = "Squelch quality (dB)", Left = 10, Top = 145, Width = 158 },
-                new LabelTS { Text = "Select FM on a checked receiver to listen to broadcasts. Set its input rate to at least 192 kHz.\r\n\r\nUncheck it to use normal FM and transmit.", Left = 10, Top = 176, Width = 243, Height = 100 } });
-            tpDSPFM.Controls.Add(group);
-            foreach (var option in new[] { chkBroadcast1, chkBroadcast2, chkBroadcast384, chkBroadcast50 })
+            foreach (CheckBoxTS option in new[] { chkBroadcast1, chkBroadcast2, chkBroadcast384, chkBroadcast50 })
                 option.CheckedChanged += BroadcastChanged;
             udBroadcastSQ.ValueChanged += BroadcastChanged;
             toolTip1.SetToolTip(chkBroadcast1, "Use broadcast stereo instead of normal FM on RX1 and its subreceiver.");
@@ -18829,7 +18798,7 @@ namespace Thetis
             {
                 if (!enabled) return "Normal FM";
                 if (!console.PowerOn || (rx == 1 && !console.RX2Enabled)) return "Receiver off";
-                var receiver = console.radio.GetDSPRX(rx, 0);
+                RadioDSPRX receiver = console.radio.GetDSPRX(rx, 0);
                 if (receiver.DSPMode != DSPMode.FM) return "Select FM";
                 if (receiver.BroadcastRate == 0) return (rx == 0 ? console.SampleRateRX1 : console.SampleRateRX2) < 192000 ? "Need 192 kHz or higher" : "WFM unavailable";
                 int channel = WDSP.id((uint)rx * 2, 0);
@@ -19888,6 +19857,8 @@ namespace Thetis
                 Display.VerticalBlanks = 0;
                 MeterManager.SetVsync(false);
             }
+            if (chkFollowMonitor != null)
+                applyDisplayRate(); // MW0LGE(ai) Update the VSync hint without rebuilding the list.
         }
 
         private void chkBlobPeakHold_CheckedChanged(object sender, EventArgs e)
@@ -32750,7 +32721,8 @@ namespace Thetis
         private void btnGetMonitorHz_Click(object sender, EventArgs e)
         {
             if (console == null) return;
-            udDisplayFPS.Value = (decimal)Display.GetCurrentMonitorRefreshRate(console);
+            refreshMonitor(true); // MW0LGE(ai)
+            if (btnGetMonitorHz.Enabled) udDisplayFPS.SetManual(Display.Monitor.Hz);
         }
 
         private void chkLockContainer_CheckedChanged(object sender, EventArgs e)
@@ -34357,7 +34329,6 @@ namespace Thetis
             // if running, revert settings
             if (_fps_profile_settings != null)
             {
-                udDisplayFPS.Value = (decimal)_fps_profile_settings["udDisplayFPS"];
                 chkDisplayPanFill.Checked = (bool)_fps_profile_settings["chkDisplayPanFill"];
                 chkShowFPS.Checked = (bool)_fps_profile_settings["chkShowFPS"];
                 chkVSyncDX.Checked = (bool)_fps_profile_settings["chkVSyncDX"];
@@ -34441,6 +34412,7 @@ namespace Thetis
 
                 _fps_profile_settings.Clear();
                 _fps_profile_settings = null;
+                refreshMonitor(true); // MW0LGE(ai)
                 btnFPSProfile.Text = "FPS Profile";
 
                 btnOK.Enabled = true;
@@ -34487,7 +34459,6 @@ namespace Thetis
             // copy settings
             _fps_profile_settings = new Dictionary<string, object>
             {
-                { "udDisplayFPS", udDisplayFPS.Value },
                 { "chkDisplayPanFill", chkDisplayPanFill.Checked },
                 { "chkShowFPS", chkShowFPS.Checked },
                 { "chkVSyncDX", chkVSyncDX.Checked },
@@ -34571,7 +34542,7 @@ namespace Thetis
             };
 
             // apply settings            
-            udDisplayFPS.Value = 640;
+            applyDisplayRate(); // MW0LGE(ai) Temporary 640 FPS without changing saved options.
             chkDisplayPanFill.Checked = true;
             chkShowFPS.Checked = true;
             chkVSyncDX.Checked = false;
@@ -34658,6 +34629,7 @@ namespace Thetis
         }
         public bool ValidFpsProfile()
         {
+            if (Display.UseShaders != Display.ShadersActive) return false; // MW0LGE(ai) Pending switch or fallback.
             const int profile_fft_size = 4096 << _profile_fft_step; // MW0LGE(ai) Validate the actual analysers.
             if (console.specRX.GetSpecRX(0).FFTSize != profile_fft_size || console.specRX.GetSpecRX(1).FFTSize != profile_fft_size ||
                 Display.WaterfallUpdatePeriod != _profile_waterfall_period || Display.RX2WaterfallUpdatePeriod != _profile_waterfall_period)
@@ -34665,7 +34637,7 @@ namespace Thetis
 
             StringBuilder sb = new StringBuilder();
 
-            sb.Append(udDisplayFPS.Value).Append("|");
+            sb.Append(console.DisplayFPS).Append("|");
             sb.Append(udDisplayDecimation.Value).Append("|");
             sb.Append(udPeakBlobs.Value).Append("|");
             sb.Append(udPeakBlobDropDBMs.Value).Append("|");
@@ -34993,11 +34965,6 @@ namespace Thetis
         }
 
         // MW0LGE(ai) WDSP 2.2.0
-        private CheckBoxTS chkNNRPremium1, chkNNRPremium2;
-        private readonly LabelTS[] nnrStatus = new LabelTS[2];
-
-        private NumericUpDownTS udNNRFloor1, udNNRFloor2;
-
         // MW0LGE(ai) Share the same help across both receivers.
         private void setNRToolTip(string text, params Control[] controls)
         {
@@ -35006,15 +34973,9 @@ namespace Thetis
 
         private void initNoiseReductionPage()
         {
-            tpDSPNR.Controls.Add(CreateNNRGroup(1, out chkNNRPremium1, out udNNRFloor1));
-            tpDSPNR.Controls.Add(CreateNNRGroup(2, out chkNNRPremium2, out udNNRFloor2));
-            var cw_note = new LabelTS
-            {
-                Name = "lblNNRCW", Left = 495, Top = 327, Width = 218, Height = 65,
-                Text = "CW NR3 bypasses EQ, fixed notches, SNB and pre-AGC ANF. Your settings are retained."
-            };
-            tpDSPNR.Controls.Add(cw_note);
-            setNRToolTip("CW NR3 needs a wider signal. These filters work again when you switch CW NR3 off.", cw_note);
+            initNNRGroup(grpNNR1, chkNNRPremium1, udNNRFloor1, lblNNRFloor1, lblNNRHint1, lblNNRStatus1);
+            initNNRGroup(grpNNR2, chkNNRPremium2, udNNRFloor2, lblNNRFloor2, lblNNRHint2, lblNNRStatus2);
+            setNRToolTip("CW NR3 needs a wider signal. These filters work again when you switch CW NR3 off.", lblNNRCW);
             setNRToolTip("Set up noise reduction and automatic notch filtering for each receiver.", tpDSPNR);
             setNRToolTip("Choose when NR1, NR2 and ANF run. NR3 chooses its own position automatically.", groupBoxTS4, groupBoxTS5);
             setNRToolTip("Run NR1, NR2 and ANF before automatic gain control adjusts the signal level.", radANFPreAGC, radANF2PreAGC);
@@ -35055,39 +35016,25 @@ namespace Thetis
 
         internal void UpdateNNRStatus()
         {
-            for (int rx = 0; rx < nnrStatus.Length; rx++)
+            for (int rx = 0; rx < 2; rx++)
             {
-                if (nnrStatus[rx] == null) continue;
+                LabelTS status = rx == 0 ? lblNNRStatus1 : lblNNRStatus2;
                 string model = console.radio.GetDSPRX(rx, 0).GetNNRStatus(out string position);
-                nnrStatus[rx].Text = position == null ? model :
+                status.Text = position == null ? model :
                     $"Active model - {model}\r\nPosition - {position} (Automatic)";
             }
         }
 
-        private GroupBoxTS CreateNNRGroup(int rx, out CheckBoxTS premium, out NumericUpDownTS floor)
+        private void initNNRGroup(GroupBoxTS group, CheckBoxTS premium, NumericUpDownTS floor, LabelTS mask_label, LabelTS hint, LabelTS status)
         {
-            var group = new GroupBoxTS { Name = "grpNNR" + rx, Text = "NR3 - Neural NR RX" + rx };
-            group.SetBounds(483, rx == 1 ? 8 : 165, 235, 150);
-            premium = new CheckBoxTS { Name = "chkNNRPremium" + rx, Text = "Premium model", AutoSize = true, Left = 12, Top = 24 };
-            floor = new NumericUpDownTS { Name = "udNNRFloor" + rx, Minimum = -50, Maximum = -10, Value = -25, Left = 145, Top = 53, Width = 70 };
-            group.Controls.Add(premium);
-            group.Controls.Add(floor);
-            var mask_label = new LabelTS { AutoSize = true, Text = "Mask floor (dB)", Left = 12, Top = 56 };
-            var hint = new LabelTS { AutoSize = true, Text = "CW in CWL/CWU, voice otherwise.", Left = 12, Top = 82 };
-            nnrStatus[rx - 1] = new LabelTS { AutoSize = true, Left = 12, Top = 105 };
-            group.Controls.Add(mask_label);
-            group.Controls.Add(hint);
-            group.Controls.Add(nnrStatus[rx - 1]);
-
             // MW0LGE(ai) NR3 position is automatic, independent of the NR1/NR2/ANF controls.
             setNRToolTip("NR3 uses a neural network to reduce background noise. It picks a model for your receive mode.", group, hint);
             setNRToolTip("Tick for Premium or leave unticked for Standard. Premium uses more processing power.", premium);
             setNRToolTip("How much background noise you hear. Move towards -50 dB for less noise or -10 dB for more.", mask_label, floor);
             setNRToolTip("Shows the model actually in use. NR3 chooses its position automatically.\r\n" +
-                "Voice uses the level set by automatic gain control (AGC).\r\nCW needs a wider signal, so it runs before AGC.", nnrStatus[rx - 1]);
+                "Voice uses the level set by automatic gain control (AGC).\r\nCW needs a wider signal, so it runs before AGC.", status);
             premium.CheckedChanged += (sender, e) => { if (!initializing) ApplyNNRSettings(); };
             floor.ValueChanged += (sender, e) => { if (!initializing) ApplyNNRSettings(); };
-            return group;
         }
 
         private void ApplyNNRSettings()
@@ -37552,7 +37499,7 @@ namespace Thetis
         private bool _cfc_legacy = true;
         private void chkCFC_legacy_CheckedChanged(object sender, EventArgs e)
         {
-            if (initializing) return;
+            if (initializing || _loading_cfc) return; // MW0LGE(ai)
 
             _cfc_legacy = chkCFC_legacy.Checked;
             if (_cfc_legacy)
@@ -37613,7 +37560,7 @@ namespace Thetis
         }
         private void setLegacyCFCProfile()
         {
-            if (!chkCFC_legacy.Checked) return;
+            if (!chkCFC_legacy.Checked || _loading_cfc) return; // MW0LGE(ai)
 
             tbCFCPRECOMP_Scroll(this, EventArgs.Empty);
             tbCFCPEG_Scroll(this, EventArgs.Empty);

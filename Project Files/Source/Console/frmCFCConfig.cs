@@ -53,9 +53,9 @@ namespace Thetis
 {
     public partial class frmCFCConfig : Form
     {
-        private Timer _timer;
         private bool loadingProfile;
         private string originalProfile, baselineProfile;
+        private bool _pending_profile_warning; // MW0LGE(ai) Only warn if the graphical profile is used.
 
         private double[] _CFCCompValues;
         private double[] _cfc_data;
@@ -99,12 +99,10 @@ namespace Thetis
         }
 
         // MW0LGE(ai) Both graphs share frequencies, but each has its own levels and weights.
-        internal ToolTip ToolTip { get; private set; }
+        internal ToolTip ToolTip => toolTip1;
 
         private void InitCFCToolTips()
         {
-            if (components == null) components = new System.ComponentModel.Container();
-            ToolTip = new ToolTip(components);
             void Tip(string text, params Control[] controls)
             {
                 foreach (Control control in controls) ToolTip.SetToolTip(control, text);
@@ -383,6 +381,11 @@ namespace Thetis
 
             if (just_text) return;
             if (!_active) return;
+            if (_pending_profile_warning)
+            {
+                _pending_profile_warning = false;
+                Audio.console?.DspWarning("Invalid CFC profile. Using defaults.", false);
+            }
 
             //pre comp
             WDSP.SetTXACFCOMPPrecomp(WDSP.id(1, 0), pre_comp);
@@ -457,20 +460,13 @@ namespace Thetis
         }
         private void setTimer()
         {
-            _timer?.Dispose();
-
-            if (this.Visible)
-            {
-                _timer = new Timer { Interval = 50 };
-                _timer.Tick += timerTick;
-                _timer.Start();
-            }
+            _timer.Enabled = Visible; // MW0LGE(ai) The designer container disposes the timer.
         }
 
         // MW0LGE(ai) The two CFC curves share the same frequencies and band IDs.
         private void ResetCurve(ucParametricEq curve)
         {
-            curve.GetPointsData(out var frequencies, out _, out _);
+            curve.GetPointsData(out double[] frequencies, out _, out _);
             loadingProfile = true;
             try
             {
@@ -515,16 +511,16 @@ namespace Thetis
         // MW0LGE(ai) Both graphs share frequency positions, but have separate gains and weights.
         internal TCIAudioCurve GetTCICurve(bool post)
         {
-            var graph = post ? ucCFC_eq : ucCFC_comp;
-            graph.GetPointsData(out var frequency, out var gain, out var weight);
+            ucParametricEq graph = post ? ucCFC_eq : ucCFC_comp;
+            graph.GetPointsData(out double[] frequency, out double[] gain, out double[] weight);
             return new TCIAudioCurve(frequency, gain, weight, graph.GlobalGainDb, graph.ParametricEQ);
         }
 
         internal void SetTCICurve(bool post, TCIAudioCurve curve)
         {
-            var graph = post ? ucCFC_eq : ucCFC_comp;
-            var other = post ? ucCFC_comp : ucCFC_eq;
-            other.GetPointsData(out _, out var gain, out var weight);
+            ucParametricEq graph = post ? ucCFC_eq : ucCFC_comp;
+            ucParametricEq other = post ? ucCFC_comp : ucCFC_eq;
+            other.GetPointsData(out _, out double[] gain, out double[] weight);
             loadingProfile = _ignore_udpates = true;
             try
             {
@@ -546,10 +542,32 @@ namespace Thetis
             if (pair?.Length != 2) return false;
             comp = ucCFC_comp.ReadProfile(pair[0]);
             post = ucCFC_eq.ReadProfile(pair[1]);
-            return comp != null && post != null && comp.ParametricEQ == post.ParametricEQ &&
-                (comp.BandCount == 5 || comp.BandCount == 10 || comp.BandCount == 18) &&
-                comp.FrequencyMaxHz - comp.FrequencyMinHz >= 1000 &&
+            if (comp == null || post == null || comp.ParametricEQ != post.ParametricEQ ||
+                comp.BandCount != post.BandCount || (comp.BandCount != 5 && comp.BandCount != 10 && comp.BandCount != 18) ||
+                comp.FrequencyMaxHz - comp.FrequencyMinHz < 1000 || post.FrequencyMaxHz - post.FrequencyMinHz < 1000)
+                return false;
+
+            // MW0LGE(ai) The old CFC passed compression frequencies and both sets of gains/Q by index.
+            // Reconcile only complete Q pairs in the decoded copy, before fitting either curve.
+            IEnumerable<ucParametricEq.EqJsonPoint> points = comp.Points.Concat(post.Points);
+            if (points.All(p => !p.Weight.HasValue && p.LegacyQ > 0 && p.LegacyQ <= double.MaxValue))
+            {
+                post.FrequencyMinHz = comp.FrequencyMinHz;
+                post.FrequencyMaxHz = comp.FrequencyMaxHz;
+                for (int i = 0; i < comp.BandCount; i++)
+                    post.Points[i].FrequencyHz = comp.Points[i].FrequencyHz;
+                return true;
+            }
+
+            return points.All(p => p.Weight.HasValue && !p.LegacyQ.HasValue) &&
                 comp.Points.Select(p => p.FrequencyHz).SequenceEqual(post.Points.Select(p => p.FrequencyHz));
+        }
+
+        // MW0LGE(ai) Only a complete, valid weighted pair can be replaced without an original backup.
+        internal bool IsWeightedProfile(string json)
+        {
+            return readPair(json?.Split(new[] { "<SEP>" }, StringSplitOptions.None), out ucParametricEq.EqJsonState comp, out _) &&
+                comp.Points[0].Weight.HasValue;
         }
 
         private string SerializePair() => ucCFC_comp.SaveToJson() + "<SEP>" + ucCFC_eq.SaveToJson();
@@ -570,7 +588,8 @@ namespace Thetis
                 try
                 {
                     ucCFC_comp.SelectedIndex = ucCFC_eq.SelectedIndex = -1;
-                    if (readPair(pair, out var comp, out var post))
+                    _pending_profile_warning = false;
+                    if (readPair(pair, out ucParametricEq.EqJsonState comp, out ucParametricEq.EqJsonState post))
                     {
                         LegacyCurveFit.Convert(96000.0 / 2048, comp, post); // MW0LGE(ai) Original CFC FFT bin width.
                         ucCFC_comp.LoadProfile(comp);
@@ -579,10 +598,12 @@ namespace Thetis
                     else
                     {
                         // Never leave compression from one TX profile paired with EQ from another.
-                        if (!string.IsNullOrEmpty(value))
-                            Audio.console?.DspWarning("Invalid CFC profile. Using defaults.", false);
-                        foreach (var curve in new[] { ucCFC_comp, ucCFC_eq })
+                        _pending_profile_warning = !string.IsNullOrEmpty(value);
+                        foreach (ucParametricEq curve in new[] { ucCFC_comp, ucCFC_eq })
                         {
+                            // MW0LGE(ai) Reset the range too, even when the preceding profile started above 4 kHz.
+                            curve.FrequencyMinHz = 0;
+                            curve.FrequencyMaxHz = 4000;
                             curve.BandCount = 10;
                             curve.GlobalGainDb = 0;
                             curve.ParametricEQ = false;

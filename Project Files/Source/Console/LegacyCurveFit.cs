@@ -24,7 +24,7 @@ namespace Thetis
 
         internal static void Convert(double bin_hz, params Profile[] profiles)
         {
-            var first = profiles[0];
+            Profile first = profiles[0];
             int bands = first.BandCount;
             if (!first.ParametricEQ || (bands != 5 && bands != 10 && bands != 18) ||
                 first.FrequencyMaxHz - first.FrequencyMinHz < 1000 ||
@@ -33,19 +33,19 @@ namespace Thetis
             // Sample the original band centres as well as the space between them, including narrow peaks.
             double low = first.FrequencyMinHz, high = first.FrequencyMaxHz;
             int steps = Math.Max(256, (int)Math.Ceiling((high - low) / 10));
-            var hz = Enumerable.Range(1, steps - 1).Select(i => low + i * (high - low) / steps)
+            double[] hz = Enumerable.Range(1, steps - 1).Select(i => low + i * (high - low) / steps)
                 .Concat(first.Points.Select(p => p.FrequencyHz)).Distinct().OrderBy(x => x).ToArray();
-            var targets = profiles.Select(c => response(c, hz, bin_hz, profiles.Length == 2)).ToArray();
+            double[][] targets = profiles.Select(c => response(c, hz, bin_hz, profiles.Length == 2)).ToArray();
             double[] best = null;
             double best_score = double.MaxValue, peak = double.MaxValue;
             foreach (int count in new[] { 5, 10, 18 })
             {
                 if (count < bands) continue;
-                var fit = new LegacyCurveFit(count, hz, targets);
+                LegacyCurveFit fit = new LegacyCurveFit(count, hz, targets);
                 if (count == bands)
                 {
                     // Include the unit-weight import as a baseline. Flat profiles need no changes.
-                    var original = fit.initial(profiles);
+                    double[] original = fit.initial(profiles);
                     fit.consider(original, ref best, ref best_score, ref peak);
                     if (peak <= _tolerance) break;
                 }
@@ -62,7 +62,7 @@ namespace Thetis
             int stride = 1 + 2 * profiles.Length;
             for (int k = 0; k < profiles.Length; k++)
             {
-                var points = new List<Point>();
+                List<Point> points = new List<Point>();
                 for (int i = 0; i < best.Length; i += stride)
                     points.Add(new Point { FrequencyHz = best[i], GainDb = best[i + 1 + 2 * k], Weight = best[i + 2 + 2 * k] });
                 profiles[k].Points = points;
@@ -76,8 +76,8 @@ namespace Thetis
         {
             double mix = cfc ? 0.08 : 0.15;
             double tail = cfc ? mix / (1 + mix) : mix;
-            var db = new double[hz.Length];
-            foreach (var p in curve.Points)
+            double[] db = new double[hz.Length];
+            foreach (Point p in curve.Points)
             {
                 if (p.GainDb == 0) continue;
                 double width = Math.Max(2 * bin_hz, 1000.0 / p.LegacyQ.Value);
@@ -108,7 +108,7 @@ namespace Thetis
         // Start with both ends. Split the interval with the largest error on either curve.
         private double[] initial(Profile[] original)
         {
-            var indices = new List<int> { 0, _hz.Length - 1 };
+            List<int> indices = new List<int> { 0, _hz.Length - 1 };
             while (original == null && indices.Count < _count)
             {
                 double worst = -1;
@@ -121,7 +121,7 @@ namespace Thetis
                         double gap = Math.Min(_hz[i] - _hz[a], _hz[b] - _hz[i]);
                         if (gap < _spacing) continue;
                         double t = (_hz[i] - _hz[a]) / (_hz[b] - _hz[a]);
-                        foreach (var db in _target)
+                        foreach (double[] db in _target)
                         {
                             double error = Math.Abs(db[i] - db[a] - t * (db[b] - db[a])) + gap * 1e-6;
                             if (error > worst) { worst = error; next = i; }
@@ -130,7 +130,7 @@ namespace Thetis
                 }
                 indices.Insert(~indices.BinarySearch(next), next);
             }
-            var p = new double[_rhs.Length];
+            double[] p = new double[_rhs.Length];
             for (int i = 0; i < _count; i++)
             {
                 int j = i * _stride;
@@ -307,7 +307,7 @@ namespace Thetis
         // Score the values the editor will actually save, including rounding and peak error.
         private void consider(double[] p, ref double[] best, ref double best_score, ref double best_peak)
         {
-            var rounded = (double[])p.Clone();
+            double[] rounded = (double[])p.Clone();
             constrain(rounded, true);
             double sum = evaluate(rounded, false, out double peak);
             double score = sum / (_hz.Length * _target.Length) + 0.04 * peak * peak;
@@ -322,7 +322,7 @@ namespace Thetis
         private void refine(double[] p, ref double[] best, ref double best_score, ref double best_peak, double bias = 0)
         {
             double damping = 0.1;
-            var trial = new double[p.Length];
+            double[] trial = new double[p.Length];
             for (int step = 0; step < 28 && damping < 10000; step++)
             {
                 double cost = evaluate(p, true, out double peak, bias);
@@ -332,7 +332,7 @@ namespace Thetis
                 constrain(trial, false);
                 if (evaluate(trial, false, out _, bias) < cost)
                 {
-                    var old = p;
+                    double[] old = p;
                     p = trial;
                     trial = old;
                     damping = Math.Max(0.0001, damping * 0.5);
