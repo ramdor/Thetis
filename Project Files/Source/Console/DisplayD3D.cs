@@ -59,7 +59,7 @@ namespace Thetis
             initDensityControls(); // MW0LGE(ai)
             comboDisplayRenderer.SelectedIndex = 0;
             comboDisplayRenderer.SelectedIndexChanged += (s, e) => Display.UseShaders = comboDisplayRenderer.SelectedIndex == 1;
-            toolTip1.SetToolTip(comboDisplayRenderer, "Classic uses the original display. Shaders use the graphics card to draw the panadapter and waterfall. You can switch back at any time.");
+            toolTip1.SetToolTip(comboDisplayRenderer, "Classic uses the original display. Shaders use the graphics card to draw the panadapter, waterfall and meter containers. You can switch back at any time.");
             const string waterfall_help = "Sets the time between waterfall lines using the selected FPS. If new spectrum data arrives more slowly, the waterfall waits for it.";
             toolTip1.SetToolTip(udDisplayWaterfallUpdatePeriod, waterfall_help);
             toolTip1.SetToolTip(udRX2DisplayWaterfallUpdatePeriod, waterfall_help);
@@ -68,9 +68,16 @@ namespace Thetis
                 string error = Display.ShaderError;
                 string text = error != null ? "Using Classic instead" : Display.ShadersActive ? "Shaders active" :
                     Display.UseShaders ? "Waiting for display" : "Classic active";
-                if (lblRendererStatus.Text == text) return;
-                lblRendererStatus.Text = text;
-                toolTip1.SetToolTip(lblRendererStatus, error ?? "The renderer currently used by the main display.");
+                // MW0LGE(ai) A single meter can fall back while the main display continues using shaders.
+                string warning = console == null ? null : MeterManager.RendererWarning;
+                string help = error ?? "The renderer currently used by the main display.";
+                if (warning != null)
+                {
+                    text += Environment.NewLine + "Meter warning";
+                    help += Environment.NewLine + warning;
+                }
+                if (lblRendererStatus.Text != text) lblRendererStatus.Text = text;
+                if (toolTip1.GetToolTip(lblRendererStatus) != help) toolTip1.SetToolTip(lblRendererStatus, help);
             }
             tmrDisplayRenderer.Tick += (s, e) => update();
             grpDisplayDriverEngine.VisibleChanged += (s, e) =>
@@ -85,6 +92,9 @@ namespace Thetis
     partial class Display
     {
         private static volatile bool _use_shaders;
+        // MW0LGE(ai) Idle containers also observe an off/on toggle between frames.
+        private static int _shader_generation;
+        internal static int ShaderGeneration => System.Threading.Volatile.Read(ref _shader_generation);
         private static volatile string _shader_error;
         private static volatile ShaderRenderer _shaders;
         internal static bool UseShaders
@@ -94,6 +104,7 @@ namespace Thetis
             {
                 if (_use_shaders == value) return;
                 _use_shaders = value;
+                System.Threading.Interlocked.Increment(ref _shader_generation);
                 _shader_error = null;
                 _dpx_error = null; // MW0LGE(ai) Retry optional resources after switching engines.
             }

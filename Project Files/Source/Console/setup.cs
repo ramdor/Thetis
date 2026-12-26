@@ -1635,13 +1635,6 @@ namespace Thetis
             a.Add("global_voice_playrec_mapping", ((int)_globalPlayRecordInterrupKeybind).ToString());
 
             //
-            DB.PurgeMeters(MeterManager.GetFormGuidList()); // clear the db of any meter info before we try to add it
-            if (!MeterManager.StoreSettings2(ref a))
-            {
-                MessageBox.Show("There was an issue storing the settings for MultiMeter.", "MultiMeter StoreSettings",
-                                    MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
-            }
-            //
             a.Add("multimeter_io2", MultiMeterIO.GetSaveData());
             //
 
@@ -1654,11 +1647,28 @@ namespace Thetis
             // remove any outdated options from the DB MW0LGE_22b
             removeOutdatedOptions();
 
+            saveMeterSettings(a); // MW0LGE(ai)
             DB.SaveVarsDictionary("Options", ref a, true);
 
             DB.WriteDB();
 
             _savingOptions = false;
+        }
+
+        // MW0LGE(ai) Keep the last saved layout and window positions if a renderer is stuck.
+        private static void saveMeterSettings(Dictionary<string, string> options)
+        {
+            if (!MeterManager.TryGetSettings2(out Dictionary<string, string> settings, out List<string> form_ids))
+            {
+                const string message = "Could not save the current meter layout. The previous layout has been kept.";
+                if (MeterManager.Stopping) Trace.WriteLine(message);
+                else MessageBox.Show(message, "MultiMeter StoreSettings", MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
+                return;
+            }
+
+            foreach (KeyValuePair<string, string> setting in settings) options.Add(setting.Key, setting.Value);
+            DB.PurgeMeters(form_ids);
         }
 
         private void InitTransmitTab(List<string> recoveryList = null)
@@ -2069,6 +2079,10 @@ namespace Thetis
                 ucRadioList_Radios.ClearRadios();
             }
 
+            // MW0LGE(ai) Cancel on a database saved before continuous recording was available.
+            if (needsRecovering(recoveryList, nameof(chkRecording_continueRXTX)) && !a.ContainsKey(nameof(chkRecording_continueRXTX)))
+                chkRecording_continueRXTX.Checked = false;
+
             // MW0LGE(ai) Also restore a cancelled Follow change on an older database.
             if (needsRecovering(recoveryList, "chkFollowMonitor") && !a.ContainsKey("chkFollowMonitor"))
                 chkFollowMonitor.Checked = false;
@@ -2331,6 +2345,7 @@ namespace Thetis
             chkVAC2ExclusiveOut_CheckedChanged(this, e);
             // 
             chkRecording_disable_during_playback(this, e);
+            chkRecording_continueRXTX_CheckedChanged(this, e); // MW0LGE(ai)
             radRecording_storage_CheckedChanged(this, e);
 
             // Calibration Tab
@@ -2467,7 +2482,7 @@ namespace Thetis
             udRXAMSQMaxTail_ValueChanged(this, e);
             radANFPreAGC_CheckedChanged(this, e);
             radANF2PreAGC_CheckedChanged(this, e);
-            ApplyNNRSettings();
+            applyNNRSettings(); // MW0LGE(ai)
             chkMNFAutoIncrease_CheckedChanged(this, e);
             udCWEdgeLength_ValueChanged(this, e);
             chkShowAGC_CheckedChanged(this, e);
@@ -35040,8 +35055,10 @@ namespace Thetis
 
         private void initNoiseReductionPage()
         {
-            initNNRGroup(grpNNR1, chkNNRPremium1, udNNRFloor1, lblNNRFloor1, lblNNRHint1, lblNNRStatus1);
-            initNNRGroup(grpNNR2, chkNNRPremium2, udNNRFloor2, lblNNRFloor2, lblNNRHint2, lblNNRStatus2);
+            initNNRGroup(grpNNR1, chkNNRPremium1, udNNRFloor1, chkNNRCWPremium1, udNNRCWFloor1,
+                lblNNRModel1, lblNNRFloor1, lblNNRHint1, lblNNRStatus1);
+            initNNRGroup(grpNNR2, chkNNRPremium2, udNNRFloor2, chkNNRCWPremium2, udNNRCWFloor2,
+                lblNNRModel2, lblNNRFloor2, lblNNRHint2, lblNNRStatus2);
             setNRToolTip("CW NR3 needs a wider signal. These filters work again when you switch CW NR3 off.", lblNNRCW);
             setNRToolTip("Set up noise reduction and automatic notch filtering for each receiver.", tpDSPNR);
             setNRToolTip("Choose when NR1, NR2 and ANF run. NR3 chooses its own position automatically.", groupBoxTS4, groupBoxTS5);
@@ -35092,24 +35109,31 @@ namespace Thetis
             }
         }
 
-        private void initNNRGroup(GroupBoxTS group, CheckBoxTS premium, NumericUpDownTS floor, LabelTS mask_label, LabelTS hint, LabelTS status)
+        // MW0LGE(ai) Separate live settings for Voice and CW on each receiver.
+        private void initNNRGroup(GroupBoxTS group, CheckBoxTS premium, NumericUpDownTS floor,
+            CheckBoxTS cw_premium, NumericUpDownTS cw_floor, LabelTS model_label, LabelTS mask_label, LabelTS hint, LabelTS status)
         {
             // MW0LGE(ai) NR3 position is automatic, independent of the NR1/NR2/ANF controls.
-            setNRToolTip("NR3 uses a neural network to reduce background noise. It picks a model for your receive mode.", group, hint);
-            setNRToolTip("Tick for Premium or leave unticked for Standard. Premium uses more processing power.", premium);
-            setNRToolTip("How much background noise you hear. Move towards -50 dB for less noise or -10 dB for more.", mask_label, floor);
+            setNRToolTip("NR3 uses the CW settings in CWL and CWU. It uses the Voice settings in other modes.", group, hint);
+            setNRToolTip("Tick for Premium or leave unticked for Standard. Premium uses more processing power.", model_label, premium, cw_premium);
+            setNRToolTip("How much background noise you hear. Move towards -50 dB for less noise or -10 dB for more.", mask_label, floor, cw_floor);
             setNRToolTip("Shows the model actually in use. NR3 chooses its position automatically.\r\n" +
                 "Voice uses the level set by automatic gain control (AGC).\r\nCW needs a wider signal, so it runs before AGC.", status);
-            premium.CheckedChanged += (sender, e) => { if (!initializing) ApplyNNRSettings(); };
-            floor.ValueChanged += (sender, e) => { if (!initializing) ApplyNNRSettings(); };
+            EventHandler changed = (sender, e) => { if (!initializing) applyNNRSettings(); };
+            premium.CheckedChanged += changed;
+            floor.ValueChanged += changed;
+            cw_premium.CheckedChanged += changed;
+            cw_floor.ValueChanged += changed;
         }
 
-        private void ApplyNNRSettings()
+        private void applyNNRSettings()
         {
             for (int sub = 0; sub < 2; sub++)
             {
-                console.radio.GetDSPRX(0, sub).ConfigureNNR(chkNNRPremium1.Checked, (double)udNNRFloor1.Value);
-                console.radio.GetDSPRX(1, sub).ConfigureNNR(chkNNRPremium2.Checked, (double)udNNRFloor2.Value);
+                console.radio.GetDSPRX(0, sub).ConfigureNNRModes(chkNNRPremium1.Checked, (double)udNNRFloor1.Value,
+                    chkNNRCWPremium1.Checked, (double)udNNRCWFloor1.Value);
+                console.radio.GetDSPRX(1, sub).ConfigureNNRModes(chkNNRPremium2.Checked, (double)udNNRFloor2.Value,
+                    chkNNRCWPremium2.Checked, (double)udNNRCWFloor2.Value);
             }
         }
 
@@ -36643,6 +36667,12 @@ namespace Thetis
         private void chkRecording_playbackMox_CheckedChanged(object sender, EventArgs e)
         {
             console.ARP.MoxOnPlayback = chkRecording_playbackMox.Checked;
+        }
+
+        // MW0LGE(ai) Recording only. Playback keeps its existing MOX behaviour.
+        private void chkRecording_continueRXTX_CheckedChanged(object sender, EventArgs e)
+        {
+            if (console != null) console.ARP.ContinueRecordingOnRXTX = chkRecording_continueRXTX.Checked;
         }
 
         private void chkRecording_generateMP3s_CheckedChanged(object sender, EventArgs e)

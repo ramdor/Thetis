@@ -62,5 +62,5 @@ with tempfile.TemporaryDirectory(prefix="thetis-forms-") as tmp:
     shutil.copyfile(app / "Thetis.exe.config", Path(tmp) / "sliders.exe.config")
     references = ["/r:" + dll.name for dll in Path(tmp).glob("SharpDX*.dll")]
     subprocess.run([csc, "/nologo", "/platform:x64", "/r:Thetis.exe", *references,
-                    "/out:sliders.exe", source / "SliderChecks.cs"], cwd=tmp, check=True)
+                    "/out:sliders.exe", source / "SliderChecks.cs", source / "MeterShaderChecks.cs"], cwd=tmp, check=True)
     subprocess.run([Path(tmp) / "sliders.exe", *(["--benchmark"] if args.benchmark else [])], cwd=tmp, check=True, timeout=120)

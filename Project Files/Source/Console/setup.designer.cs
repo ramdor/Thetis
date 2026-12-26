@@ -75,12 +75,18 @@ namespace Thetis
         private System.Windows.Forms.GroupBoxTS grpNNR1;
         private System.Windows.Forms.CheckBoxTS chkNNRPremium1;
         private System.Windows.Forms.NumericUpDownTS udNNRFloor1;
+        private System.Windows.Forms.CheckBoxTS chkNNRCWPremium1;
+        private System.Windows.Forms.NumericUpDownTS udNNRCWFloor1;
+        private System.Windows.Forms.LabelTS lblNNRModel1;
         private System.Windows.Forms.LabelTS lblNNRFloor1;
         private System.Windows.Forms.LabelTS lblNNRHint1;
         private System.Windows.Forms.LabelTS lblNNRStatus1;
         private System.Windows.Forms.GroupBoxTS grpNNR2;
         private System.Windows.Forms.CheckBoxTS chkNNRPremium2;
         private System.Windows.Forms.NumericUpDownTS udNNRFloor2;
+        private System.Windows.Forms.CheckBoxTS chkNNRCWPremium2;
+        private System.Windows.Forms.NumericUpDownTS udNNRCWFloor2;
+        private System.Windows.Forms.LabelTS lblNNRModel2;
         private System.Windows.Forms.LabelTS lblNNRFloor2;
         private System.Windows.Forms.LabelTS lblNNRHint2;
         private System.Windows.Forms.LabelTS lblNNRStatus2;
@@ -328,12 +334,18 @@ namespace Thetis
             this.grpNNR1 = new System.Windows.Forms.GroupBoxTS();
             this.chkNNRPremium1 = new System.Windows.Forms.CheckBoxTS();
             this.udNNRFloor1 = new System.Windows.Forms.NumericUpDownTS();
+            this.chkNNRCWPremium1 = new System.Windows.Forms.CheckBoxTS();
+            this.udNNRCWFloor1 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblNNRModel1 = new System.Windows.Forms.LabelTS();
             this.lblNNRFloor1 = new System.Windows.Forms.LabelTS();
             this.lblNNRHint1 = new System.Windows.Forms.LabelTS();
             this.lblNNRStatus1 = new System.Windows.Forms.LabelTS();
             this.grpNNR2 = new System.Windows.Forms.GroupBoxTS();
             this.chkNNRPremium2 = new System.Windows.Forms.CheckBoxTS();
             this.udNNRFloor2 = new System.Windows.Forms.NumericUpDownTS();
+            this.chkNNRCWPremium2 = new System.Windows.Forms.CheckBoxTS();
+            this.udNNRCWFloor2 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblNNRModel2 = new System.Windows.Forms.LabelTS();
             this.lblNNRFloor2 = new System.Windows.Forms.LabelTS();
             this.lblNNRHint2 = new System.Windows.Forms.LabelTS();
             this.lblNNRStatus2 = new System.Windows.Forms.LabelTS();
@@ -2117,6 +2129,7 @@ namespace Thetis
             this.radRecording_storageCustom = new System.Windows.Forms.RadioButtonTS();
             this.radRecording_storageMusic = new System.Windows.Forms.RadioButtonTS();
             this.chkRecording_generateMP3s = new System.Windows.Forms.CheckBoxTS();
+            this.chkRecording_continueRXTX = new System.Windows.Forms.CheckBoxTS();
             this.chkRecording_playbackMox = new System.Windows.Forms.CheckBoxTS();
             this.chkBypassVACPlayingRecording = new System.Windows.Forms.CheckBoxTS();
             this.lblRecording_unable_to_get_space = new System.Windows.Forms.LabelTS();
@@ -4805,8 +4818,10 @@ namespace Thetis
             ((System.ComponentModel.ISupportInitialize)(this.udBroadcastSQ)).BeginInit();
             this.grpNNR1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.udNNRFloor1)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udNNRCWFloor1)).BeginInit();
             this.grpNNR2.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.udNNRFloor2)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udNNRCWFloor2)).BeginInit();
             this.grpTCIWeb.SuspendLayout();
             this.tpVacRouting.SuspendLayout();
             this.tcSetup.SuspendLayout();
@@ -8529,6 +8544,9 @@ namespace Thetis
             // 
             this.grpNNR1.Controls.Add(this.chkNNRPremium1);
             this.grpNNR1.Controls.Add(this.udNNRFloor1);
+            this.grpNNR1.Controls.Add(this.chkNNRCWPremium1);
+            this.grpNNR1.Controls.Add(this.udNNRCWFloor1);
+            this.grpNNR1.Controls.Add(this.lblNNRModel1);
             this.grpNNR1.Controls.Add(this.lblNNRFloor1);
             this.grpNNR1.Controls.Add(this.lblNNRHint1);
             this.grpNNR1.Controls.Add(this.lblNNRStatus1);
@@ -8543,20 +8561,21 @@ namespace Thetis
             // 
             this.chkNNRPremium1.AutoSize = true;
             this.chkNNRPremium1.Image = null;
-            this.chkNNRPremium1.Location = new System.Drawing.Point(12, 24);
+            this.chkNNRPremium1.Location = new System.Drawing.Point(12, 37);
             this.chkNNRPremium1.Name = "chkNNRPremium1";
-            this.chkNNRPremium1.Size = new System.Drawing.Size(97, 17);
+            this.chkNNRPremium1.Size = new System.Drawing.Size(98, 17);
             this.chkNNRPremium1.TabIndex = 0;
-            this.chkNNRPremium1.Text = "Premium model";
+            this.chkNNRPremium1.Text = "Voice Premium";
             // 
             // udNNRFloor1
             // 
+            this.udNNRFloor1.AccessibleName = "RX1 Voice mask floor (dB)";
             this.udNNRFloor1.Increment = new decimal(new int[] {
             1,
             0,
             0,
             0});
-            this.udNNRFloor1.Location = new System.Drawing.Point(145, 53);
+            this.udNNRFloor1.Location = new System.Drawing.Point(145, 35);
             this.udNNRFloor1.Maximum = new decimal(new int[] {
             10,
             0,
@@ -8577,24 +8596,73 @@ namespace Thetis
             0,
             -2147483648});
             // 
+            // chkNNRCWPremium1
+            // 
+            this.chkNNRCWPremium1.AutoSize = true;
+            this.chkNNRCWPremium1.Image = null;
+            this.chkNNRCWPremium1.Location = new System.Drawing.Point(12, 62);
+            this.chkNNRCWPremium1.Name = "chkNNRCWPremium1";
+            this.chkNNRCWPremium1.Size = new System.Drawing.Size(86, 17);
+            this.chkNNRCWPremium1.TabIndex = 2;
+            this.chkNNRCWPremium1.Text = "CW Premium";
+            // 
+            // udNNRCWFloor1
+            // 
+            this.udNNRCWFloor1.AccessibleName = "RX1 CW mask floor (dB)";
+            this.udNNRCWFloor1.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udNNRCWFloor1.Location = new System.Drawing.Point(145, 60);
+            this.udNNRCWFloor1.Maximum = new decimal(new int[] {
+            10,
+            0,
+            0,
+            -2147483648});
+            this.udNNRCWFloor1.Minimum = new decimal(new int[] {
+            50,
+            0,
+            0,
+            -2147483648});
+            this.udNNRCWFloor1.Name = "udNNRCWFloor1";
+            this.udNNRCWFloor1.Size = new System.Drawing.Size(70, 20);
+            this.udNNRCWFloor1.TabIndex = 3;
+            this.udNNRCWFloor1.TinyStep = false;
+            this.udNNRCWFloor1.Value = new decimal(new int[] {
+            25,
+            0,
+            0,
+            -2147483648});
+            // 
+            // lblNNRModel1
+            // 
+            this.lblNNRModel1.AutoSize = true;
+            this.lblNNRModel1.Image = null;
+            this.lblNNRModel1.Location = new System.Drawing.Point(12, 17);
+            this.lblNNRModel1.Name = "lblNNRModel1";
+            this.lblNNRModel1.Size = new System.Drawing.Size(36, 13);
+            this.lblNNRModel1.TabIndex = 4;
+            this.lblNNRModel1.Text = "Model";
+            // 
             // lblNNRFloor1
             // 
             this.lblNNRFloor1.AutoSize = true;
             this.lblNNRFloor1.Image = null;
-            this.lblNNRFloor1.Location = new System.Drawing.Point(12, 56);
+            this.lblNNRFloor1.Location = new System.Drawing.Point(140, 17);
             this.lblNNRFloor1.Name = "lblNNRFloor1";
             this.lblNNRFloor1.Size = new System.Drawing.Size(78, 13);
-            this.lblNNRFloor1.TabIndex = 2;
+            this.lblNNRFloor1.TabIndex = 5;
             this.lblNNRFloor1.Text = "Mask floor (dB)";
             // 
             // lblNNRHint1
             // 
             this.lblNNRHint1.AutoSize = true;
             this.lblNNRHint1.Image = null;
-            this.lblNNRHint1.Location = new System.Drawing.Point(12, 82);
+            this.lblNNRHint1.Location = new System.Drawing.Point(12, 86);
             this.lblNNRHint1.Name = "lblNNRHint1";
             this.lblNNRHint1.Size = new System.Drawing.Size(177, 13);
-            this.lblNNRHint1.TabIndex = 3;
+            this.lblNNRHint1.TabIndex = 6;
             this.lblNNRHint1.Text = "CW in CWL/CWU, voice otherwise.";
             // 
             // lblNNRStatus1
@@ -8603,12 +8671,15 @@ namespace Thetis
             this.lblNNRStatus1.Location = new System.Drawing.Point(12, 105);
             this.lblNNRStatus1.Name = "lblNNRStatus1";
             this.lblNNRStatus1.Size = new System.Drawing.Size(215, 32);
-            this.lblNNRStatus1.TabIndex = 4;
+            this.lblNNRStatus1.TabIndex = 7;
             // 
             // grpNNR2
             // 
             this.grpNNR2.Controls.Add(this.chkNNRPremium2);
             this.grpNNR2.Controls.Add(this.udNNRFloor2);
+            this.grpNNR2.Controls.Add(this.chkNNRCWPremium2);
+            this.grpNNR2.Controls.Add(this.udNNRCWFloor2);
+            this.grpNNR2.Controls.Add(this.lblNNRModel2);
             this.grpNNR2.Controls.Add(this.lblNNRFloor2);
             this.grpNNR2.Controls.Add(this.lblNNRHint2);
             this.grpNNR2.Controls.Add(this.lblNNRStatus2);
@@ -8623,20 +8694,21 @@ namespace Thetis
             // 
             this.chkNNRPremium2.AutoSize = true;
             this.chkNNRPremium2.Image = null;
-            this.chkNNRPremium2.Location = new System.Drawing.Point(12, 24);
+            this.chkNNRPremium2.Location = new System.Drawing.Point(12, 37);
             this.chkNNRPremium2.Name = "chkNNRPremium2";
-            this.chkNNRPremium2.Size = new System.Drawing.Size(97, 17);
+            this.chkNNRPremium2.Size = new System.Drawing.Size(98, 17);
             this.chkNNRPremium2.TabIndex = 0;
-            this.chkNNRPremium2.Text = "Premium model";
+            this.chkNNRPremium2.Text = "Voice Premium";
             // 
             // udNNRFloor2
             // 
+            this.udNNRFloor2.AccessibleName = "RX2 Voice mask floor (dB)";
             this.udNNRFloor2.Increment = new decimal(new int[] {
             1,
             0,
             0,
             0});
-            this.udNNRFloor2.Location = new System.Drawing.Point(145, 53);
+            this.udNNRFloor2.Location = new System.Drawing.Point(145, 35);
             this.udNNRFloor2.Maximum = new decimal(new int[] {
             10,
             0,
@@ -8657,24 +8729,73 @@ namespace Thetis
             0,
             -2147483648});
             // 
+            // chkNNRCWPremium2
+            // 
+            this.chkNNRCWPremium2.AutoSize = true;
+            this.chkNNRCWPremium2.Image = null;
+            this.chkNNRCWPremium2.Location = new System.Drawing.Point(12, 62);
+            this.chkNNRCWPremium2.Name = "chkNNRCWPremium2";
+            this.chkNNRCWPremium2.Size = new System.Drawing.Size(86, 17);
+            this.chkNNRCWPremium2.TabIndex = 2;
+            this.chkNNRCWPremium2.Text = "CW Premium";
+            // 
+            // udNNRCWFloor2
+            // 
+            this.udNNRCWFloor2.AccessibleName = "RX2 CW mask floor (dB)";
+            this.udNNRCWFloor2.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udNNRCWFloor2.Location = new System.Drawing.Point(145, 60);
+            this.udNNRCWFloor2.Maximum = new decimal(new int[] {
+            10,
+            0,
+            0,
+            -2147483648});
+            this.udNNRCWFloor2.Minimum = new decimal(new int[] {
+            50,
+            0,
+            0,
+            -2147483648});
+            this.udNNRCWFloor2.Name = "udNNRCWFloor2";
+            this.udNNRCWFloor2.Size = new System.Drawing.Size(70, 20);
+            this.udNNRCWFloor2.TabIndex = 3;
+            this.udNNRCWFloor2.TinyStep = false;
+            this.udNNRCWFloor2.Value = new decimal(new int[] {
+            25,
+            0,
+            0,
+            -2147483648});
+            // 
+            // lblNNRModel2
+            // 
+            this.lblNNRModel2.AutoSize = true;
+            this.lblNNRModel2.Image = null;
+            this.lblNNRModel2.Location = new System.Drawing.Point(12, 17);
+            this.lblNNRModel2.Name = "lblNNRModel2";
+            this.lblNNRModel2.Size = new System.Drawing.Size(36, 13);
+            this.lblNNRModel2.TabIndex = 4;
+            this.lblNNRModel2.Text = "Model";
+            // 
             // lblNNRFloor2
             // 
             this.lblNNRFloor2.AutoSize = true;
             this.lblNNRFloor2.Image = null;
-            this.lblNNRFloor2.Location = new System.Drawing.Point(12, 56);
+            this.lblNNRFloor2.Location = new System.Drawing.Point(140, 17);
             this.lblNNRFloor2.Name = "lblNNRFloor2";
             this.lblNNRFloor2.Size = new System.Drawing.Size(78, 13);
-            this.lblNNRFloor2.TabIndex = 2;
+            this.lblNNRFloor2.TabIndex = 5;
             this.lblNNRFloor2.Text = "Mask floor (dB)";
             // 
             // lblNNRHint2
             // 
             this.lblNNRHint2.AutoSize = true;
             this.lblNNRHint2.Image = null;
-            this.lblNNRHint2.Location = new System.Drawing.Point(12, 82);
+            this.lblNNRHint2.Location = new System.Drawing.Point(12, 86);
             this.lblNNRHint2.Name = "lblNNRHint2";
             this.lblNNRHint2.Size = new System.Drawing.Size(177, 13);
-            this.lblNNRHint2.TabIndex = 3;
+            this.lblNNRHint2.TabIndex = 6;
             this.lblNNRHint2.Text = "CW in CWL/CWU, voice otherwise.";
             // 
             // lblNNRStatus2
@@ -8683,7 +8804,7 @@ namespace Thetis
             this.lblNNRStatus2.Location = new System.Drawing.Point(12, 105);
             this.lblNNRStatus2.Name = "lblNNRStatus2";
             this.lblNNRStatus2.Size = new System.Drawing.Size(215, 32);
-            this.lblNNRStatus2.TabIndex = 4;
+            this.lblNNRStatus2.TabIndex = 7;
             // 
             // lblNNRCW
             // 
@@ -33197,6 +33318,7 @@ namespace Thetis
             this.groupBoxTS60.Controls.Add(this.radRecording_storageCustom);
             this.groupBoxTS60.Controls.Add(this.radRecording_storageMusic);
             this.groupBoxTS60.Controls.Add(this.chkRecording_generateMP3s);
+            this.groupBoxTS60.Controls.Add(this.chkRecording_continueRXTX);
             this.groupBoxTS60.Controls.Add(this.chkRecording_playbackMox);
             this.groupBoxTS60.Controls.Add(this.chkBypassVACPlayingRecording);
             this.groupBoxTS60.Controls.Add(this.lblRecording_unable_to_get_space);
@@ -33372,7 +33494,7 @@ namespace Thetis
             this.chkRecording_enable_monIfMox.Checked = true;
             this.chkRecording_enable_monIfMox.CheckState = System.Windows.Forms.CheckState.Checked;
             this.chkRecording_enable_monIfMox.Image = null;
-            this.chkRecording_enable_monIfMox.Location = new System.Drawing.Point(21, 51);
+            this.chkRecording_enable_monIfMox.Location = new System.Drawing.Point(21, 39);
             this.chkRecording_enable_monIfMox.Name = "chkRecording_enable_monIfMox";
             this.chkRecording_enable_monIfMox.Size = new System.Drawing.Size(125, 17);
             this.chkRecording_enable_monIfMox.TabIndex = 4;
@@ -33550,7 +33672,7 @@ namespace Thetis
             // 
             this.chkRecording_generateMP3s.AutoSize = true;
             this.chkRecording_generateMP3s.Image = null;
-            this.chkRecording_generateMP3s.Location = new System.Drawing.Point(21, 96);
+            this.chkRecording_generateMP3s.Location = new System.Drawing.Point(21, 79);
             this.chkRecording_generateMP3s.Name = "chkRecording_generateMP3s";
             this.chkRecording_generateMP3s.Size = new System.Drawing.Size(206, 17);
             this.chkRecording_generateMP3s.TabIndex = 86;
@@ -33558,13 +33680,28 @@ namespace Thetis
             this.chkRecording_generateMP3s.UseVisualStyleBackColor = true;
             this.chkRecording_generateMP3s.CheckedChanged += new System.EventHandler(this.chkRecording_generateMP3s_CheckedChanged);
             // 
+            // chkRecording_continueRXTX
+            //
+            this.chkRecording_continueRXTX.AutoSize = true;
+            this.chkRecording_continueRXTX.Image = null;
+            this.chkRecording_continueRXTX.Location = new System.Drawing.Point(21, 99);
+            this.chkRecording_continueRXTX.Name = "chkRecording_continueRXTX";
+            this.chkRecording_continueRXTX.Size = new System.Drawing.Size(197, 17);
+            this.chkRecording_continueRXTX.TabIndex = 87;
+            this.chkRecording_continueRXTX.Text = "Keep recording on RX/TX changes";
+            this.toolTip1.SetToolTip(this.chkRecording_continueRXTX, "Keep recording both sides of a contact. Select RX Audio and MIC Audio above.\r\n" +
+    "PC recordings keep using the same device. IQ recordings still stop on a change.\r\n" +
+    "Long recordings continue in numbered WAV files in the same folder.");
+            this.chkRecording_continueRXTX.UseVisualStyleBackColor = true;
+            this.chkRecording_continueRXTX.CheckedChanged += new System.EventHandler(this.chkRecording_continueRXTX_CheckedChanged);
+            //
             // chkRecording_playbackMox
             // 
             this.chkRecording_playbackMox.AutoSize = true;
             this.chkRecording_playbackMox.Checked = true;
             this.chkRecording_playbackMox.CheckState = System.Windows.Forms.CheckState.Checked;
             this.chkRecording_playbackMox.Image = null;
-            this.chkRecording_playbackMox.Location = new System.Drawing.Point(21, 28);
+            this.chkRecording_playbackMox.Location = new System.Drawing.Point(21, 19);
             this.chkRecording_playbackMox.Name = "chkRecording_playbackMox";
             this.chkRecording_playbackMox.Size = new System.Drawing.Size(134, 17);
             this.chkRecording_playbackMox.TabIndex = 0;
@@ -33577,7 +33714,7 @@ namespace Thetis
             this.chkBypassVACPlayingRecording.Checked = true;
             this.chkBypassVACPlayingRecording.CheckState = System.Windows.Forms.CheckState.Checked;
             this.chkBypassVACPlayingRecording.Image = null;
-            this.chkBypassVACPlayingRecording.Location = new System.Drawing.Point(21, 74);
+            this.chkBypassVACPlayingRecording.Location = new System.Drawing.Point(21, 59);
             this.chkBypassVACPlayingRecording.Name = "chkBypassVACPlayingRecording";
             this.chkBypassVACPlayingRecording.Size = new System.Drawing.Size(220, 16);
             this.chkBypassVACPlayingRecording.TabIndex = 84;
@@ -73584,9 +73721,11 @@ namespace Thetis
             this.grpNNR1.ResumeLayout(false);
             this.grpNNR1.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.udNNRFloor1)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udNNRCWFloor1)).EndInit();
             this.grpNNR2.ResumeLayout(false);
             this.grpNNR2.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.udNNRFloor2)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udNNRCWFloor2)).EndInit();
             this.grpTCIWeb.ResumeLayout(false);
             this.grpTCIWeb.PerformLayout();
             this.tpVacRouting.ResumeLayout(false);
@@ -79437,6 +79576,7 @@ namespace Thetis
         private LabelTS labelTS88;
         private LabelTS labelTS16;
         private CheckBoxTS chkRecording_generateMP3s;
+        private CheckBoxTS chkRecording_continueRXTX;
         private NumericUpDownTS nudRecording_gainOutput;
         private LabelTS labelTS647;
         private NumericUpDownTS nudRecording_gainInput;

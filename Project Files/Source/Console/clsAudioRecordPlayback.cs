@@ -43,6 +43,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using NAudio.Wave;
 using NAudio.MediaFoundation;
 using NAudio.CoreAudioApi;
@@ -105,6 +106,16 @@ namespace Thetis
 
         public string Mp3File { get; set; } = "";
         public long? Mp3FileSizeBytes { get; set; }
+
+        // MW0LGE(ai) Each numbered file starts at its own sample offset.
+        internal RecordingDetails ForPart(double seconds)
+        {
+            RecordingDetails part = (RecordingDetails)MemberwiseClone();
+            part.UtcTime = UtcTime.AddSeconds(seconds);
+            part.Mp3File = "";
+            part.Mp3FileSizeBytes = null;
+            return part;
+        }
     }
 
     public sealed class AudioDeviceInfo
@@ -174,7 +185,13 @@ namespace Thetis
         private bool _is_playing;
 
         private IWaveIn _pc_wave_in;
-        private NAudio.Wave.WaveFileWriter _pc_wave_writer;
+        // MW0LGE(ai) The recording identity stays on the first file across a rollover.
+        private RecordingFile _record_files;
+        private AudioBitDepthMode _pc_record_depth;
+        private bool _record_audio;
+        private volatile bool _closing;
+        private Task _pending_parts = Task.CompletedTask;
+        public bool ContinueRecordingOnRXTX { get; set; }
 
         private string _active_record_id;
         private string _active_record_filename;
@@ -556,13 +573,44 @@ namespace Thetis
             }
         }
 
+        // MW0LGE(ai) Only follow RX/TX for an audio pair (or a fixed PC input). Never splice IQ into audio.
+        internal bool HoldsVacBypass
+        {
+            get
+            {
+                lock (_sync) return _is_playing || (_is_recording && !(_record_audio && ContinueRecordingOnRXTX));
+            }
+        }
+
         private void OnPreMox(int rx, bool oldMox, bool newMox)
         {
             if (oldMox != newMox)
             {
-                try { StopRecord(out string _); } catch { }
+                bool keep_recording;
+                lock (_sync) keep_recording = _is_recording && _record_audio && ContinueRecordingOnRXTX;
+                if (!keep_recording)
+                {
+                    try { StopRecord(out string _); } catch { }
+                }
                 try { StopPlayback(out string _); } catch { }
             }
+        }
+
+        // MW0LGE(ai) Keep the UI pumping while final JSON and MP3 files are being written.
+        internal Task FinishRecordingForExitAsync()
+        {
+            StopRecordingForExit();
+            lock (_sync) return _pending_parts;
+        }
+
+        // MW0LGE(ai) PC drivers can post RecordingStopped after the final UI message loop has ended.
+        internal void StopRecordingForExit()
+        {
+            _closing = true;
+            StopRecord(out _);
+            IWaveIn input;
+            lock (_sync) input = _pc_wave_in;
+            if (input != null) onPcRecordingStopped(input, null);
         }
 
         public void Dispose()
@@ -570,7 +618,7 @@ namespace Thetis
             if (_disposed) return;
             _disposed = true;
 
-            try { StopRecord(out string _); } catch { }
+            try { StopRecordingForExit(); } catch { }
             try { StopPlayback(out string _); } catch { }
 
             lock (_sync)
@@ -583,11 +631,6 @@ namespace Thetis
                     _pc_wave_in = null;
                 }
 
-                if (_pc_wave_writer != null)
-                {
-                    try { _pc_wave_writer.Dispose(); } catch { }
-                    _pc_wave_writer = null;
-                }
             }
 
             stopRecordSpaceTimer();
@@ -850,6 +893,11 @@ namespace Thetis
                 lock (_sync)
                 {
                     activeRec = _active_record_filename;
+                    if (_is_recording && _record_files != null && targets.Contains(_record_files.CurrentPath))
+                    {
+                        error = "Cannot delete an active recording.";
+                        return false;
+                    }
                     activePlay = _active_play_filename;
                     isRec = _is_recording;
                     isPlay = _is_playing;
@@ -1164,13 +1212,13 @@ namespace Thetis
                     return null;
                 }
 
-                if (_is_recording)
+                if (_is_recording || _closing)
                 {
-                    error = "Already recording.";
+                    error = _closing ? "Thetis is closing." : "Already recording.";
                     return null;
                 }
 
-                if (SampleRate < 6000)
+                if (SampleRate < 6000 || SampleRate > 1536000) // MW0LGE(ai) Maximum 2048 frames per recording callback.
                 {
                     error = "SampleRate is invalid.";
                     return null;
@@ -1284,6 +1332,8 @@ namespace Thetis
                     WaveThing.wave_file_writer[_active_record_wfw_id].DitherEnabled = DitherEnabled;
                     WaveThing.wave_file_writer[_active_record_wfw_id].DitherAmount = DitherAmount;
 
+                    // MW0LGE(ai) Use the sources chosen at record start even if Setup subsequently changes.
+                    bindRecordingFiles(WaveThing.wave_file_writer[_active_record_wfw_id].Files, !recRXPreProc && recTXPreProc);
                     Audio.WaveRecord = true;
                     setRecordingState(true);
                     startRecordSpaceTimer();
@@ -1338,9 +1388,9 @@ namespace Thetis
 
             lock (_sync)
             {
-                if (_is_recording)
+                if (_is_recording || _closing)
                 {
-                    error = "Already recording.";
+                    error = _closing ? "Thetis is closing." : "Already recording.";
                     return null;
                 }
 
@@ -1470,7 +1520,8 @@ namespace Thetis
                     _pc_wave_in.DataAvailable += onPcDataAvailable;
                     _pc_wave_in.RecordingStopped += onPcRecordingStopped;
 
-                    _pc_wave_writer = new NAudio.Wave.WaveFileWriter(full_target, fmt);
+                    _pc_record_depth = BitDepthMode;
+                    bindRecordingFiles(new RecordingFile(full_target, fmt, true), true); // MW0LGE(ai)
 
                     Thread.Sleep(50);
 
@@ -1592,10 +1643,9 @@ namespace Thetis
 
                 try
                 {
-                    Audio.WaveRecord = false;
-
                     if (_active_record_wfw_id >= 0)
                     {
+                        Audio.WaveRecord = false; // MW0LGE(ai) A PC capture may have no powered radio.
                         writer = WaveThing.wave_file_writer[_active_record_wfw_id];
                         if (writer != null)
                         {
@@ -1632,7 +1682,7 @@ namespace Thetis
                 {
                     if (writer.WaitForStop(WaveThingStopWaitMs))
                     {
-                        completeRecordStateIfCurrent(recordId, filename);
+                        completeRecordStateIfCurrent(recordId, filename, writer.Files);
                     }
                 }
                 catch { }
@@ -1654,9 +1704,9 @@ namespace Thetis
             if (src == PCInputSource.Both) return;
 
             int bytesPerSample;
-            if (BitDepthMode == AudioBitDepthMode.Pcm8) bytesPerSample = 1;
-            else if (BitDepthMode == AudioBitDepthMode.Pcm16) bytesPerSample = 2;
-            else if (BitDepthMode == AudioBitDepthMode.Pcm24) bytesPerSample = 3;
+            if (_pc_record_depth == AudioBitDepthMode.Pcm8) bytesPerSample = 1;
+            else if (_pc_record_depth == AudioBitDepthMode.Pcm16) bytesPerSample = 2;
+            else if (_pc_record_depth == AudioBitDepthMode.Pcm24) bytesPerSample = 3;
             else bytesPerSample = 4;
 
             int frameBytes = bytesPerSample * 2;
@@ -2204,7 +2254,7 @@ namespace Thetis
 
             lock (_sync)
             {
-                if (_pc_wave_writer == null || _active_record_failed) return;
+                if (sender != _pc_wave_in || _record_files == null || _active_record_failed) return;
 
                 try
                 {
@@ -2215,7 +2265,7 @@ namespace Thetis
                         {
                             _pc_record_gain_buffer = new byte[e.BytesRecorded];
                         }
-                        if (BitDepthMode == AudioBitDepthMode.Pcm8)
+                        if (_pc_record_depth == AudioBitDepthMode.Pcm8)
                         {
                             int i = 0;
                             while (i < e.BytesRecorded)
@@ -2228,8 +2278,7 @@ namespace Thetis
                         {
                             Array.Clear(_pc_record_gain_buffer, 0, e.BytesRecorded);
                         }
-                        _pc_wave_writer.Write(_pc_record_gain_buffer, 0, e.BytesRecorded);
-                        _pc_wave_writer.Flush();
+                        _record_files.Write(_pc_record_gain_buffer, 0, e.BytesRecorded);
                         return;
                     }
 
@@ -2237,8 +2286,7 @@ namespace Thetis
                 
                     if (gain == 1.0f && src == PCInputSource.Both)
                     {
-                        _pc_wave_writer.Write(e.Buffer, 0, e.BytesRecorded);
-                        _pc_wave_writer.Flush();
+                        _record_files.Write(e.Buffer, 0, e.BytesRecorded);
                         return;
                     }
 
@@ -2256,14 +2304,13 @@ namespace Thetis
                 
                     if (gain == 1.0f)
                     {
-                        _pc_wave_writer.Write(_pc_record_gain_buffer, 0, e.BytesRecorded);
-                        _pc_wave_writer.Flush();
+                        _record_files.Write(_pc_record_gain_buffer, 0, e.BytesRecorded);
                         return;
                     }
 
                     int max = e.BytesRecorded;
 
-                    if (BitDepthMode == AudioBitDepthMode.IeeeFloat32)
+                    if (_pc_record_depth == AudioBitDepthMode.IeeeFloat32)
                     {
                         int i = 0;
                         while (i + 3 < max)
@@ -2280,7 +2327,7 @@ namespace Thetis
                             i += 4;
                         }
                     }
-                    else if (BitDepthMode == AudioBitDepthMode.Pcm32)
+                    else if (_pc_record_depth == AudioBitDepthMode.Pcm32)
                     {
                         int i = 0;
                         while (i + 3 < max)
@@ -2297,7 +2344,7 @@ namespace Thetis
                             i += 4;
                         }
                     }
-                    else if (BitDepthMode == AudioBitDepthMode.Pcm24)
+                    else if (_pc_record_depth == AudioBitDepthMode.Pcm24)
                     {
                         int i = 0;
                         while (i + 2 < max)
@@ -2316,7 +2363,7 @@ namespace Thetis
                             i += 3;
                         }
                     }
-                    else if (BitDepthMode == AudioBitDepthMode.Pcm8)
+                    else if (_pc_record_depth == AudioBitDepthMode.Pcm8)
                     {
                         int i = 0;
                         while (i < max)
@@ -2346,8 +2393,7 @@ namespace Thetis
                         }
                     }
 
-                    _pc_wave_writer.Write(_pc_record_gain_buffer, 0, e.BytesRecorded);
-                    _pc_wave_writer.Flush();
+                    _record_files.Write(_pc_record_gain_buffer, 0, e.BytesRecorded);
                 }
                 catch (Exception ex)
                 {
@@ -2374,6 +2420,7 @@ namespace Thetis
 
             lock (_sync)
             {
+                if (_pc_wave_in == null || sender != _pc_wave_in) return; // MW0LGE(ai) Late device callback.
                 if (e != null && e.Exception != null)
                 {
                     markActiveRecordFailureLocked(e.Exception);
@@ -2384,30 +2431,31 @@ namespace Thetis
                 mp3 = _active_record_mp3_filename;
                 details = _active_record_details;
                 unique_id = _active_record_id;
+                cleanupPcRecording(false);
                 success = !_active_record_failed;
                 failure = _active_record_failure_message;
-
-                cleanupPcRecording();
             }
 
+            // MW0LGE(ai) WASAPI can wait for a final DataAvailable call. Release _sync before joining it.
+            try { ((IWaveIn)sender).Dispose(); } catch { }
             recordCompleted(unique_id, wav, json, mp3, details, success, failure);
         }
 
-        private void cleanupPcRecording()
+        private void cleanupPcRecording(bool dispose_input = true)
         {
             if (_pc_wave_in != null)
             {
                 try { _pc_wave_in.DataAvailable -= onPcDataAvailable; } catch { }
                 try { _pc_wave_in.RecordingStopped -= onPcRecordingStopped; } catch { }
-                try { _pc_wave_in.Dispose(); } catch { }
+                if (dispose_input)
+                {
+                    try { _pc_wave_in.Dispose(); } catch { }
+                }
                 _pc_wave_in = null;
             }
 
-            if (_pc_wave_writer != null)
-            {
-                try { _pc_wave_writer.Dispose(); } catch { }
-                _pc_wave_writer = null;
-            }
+            try { _record_files?.Dispose(); }
+            catch (Exception ex) { markActiveRecordFailureLocked(ex); }
         }
 
         private void onWdspPlaybackFinished(Exception ex)
@@ -2486,98 +2534,140 @@ namespace Thetis
             recordCompleted(unique_id, wav, json, mp3, details, success, failure);
         }
 
+        // MW0LGE(ai) A completed part has its own metadata, without a stop/start notification or DSP restart.
+        private void bindRecordingFiles(RecordingFile files, bool audio)
+        {
+            _record_audio = audio;
+            _record_files = files;
+            string id = _active_record_id;
+            RecordingDetails details = _active_record_details;
+            bool json = _active_record_json_filename != null;
+            bool mp3 = _active_record_mp3_filename != null;
+            if (details == null || (!json && !mp3)) return;
+
+            files.PartCompleted = (path, seconds) => queueRecordPart(id, path,
+                json ? Path.ChangeExtension(path, ".json") : null,
+                mp3 ? Path.ChangeExtension(path, ".mp3") : null, details.ForPart(seconds));
+        }
+
+        // MW0LGE(ai) Serialise exports away from the capture thread and retain the last task for shutdown.
+        private void queueRecordPart(string id, string path, string json, string mp3, RecordingDetails details)
+        {
+            if (json == null && mp3 == null) return;
+            lock (_sync)
+            {
+                _pending_parts = _pending_parts.ContinueWith(delegate(Task previous)
+                {
+                    try { finishRecordFile(id, path, json, mp3, details); }
+                    catch (Exception ex) { raiseRecordError(id, path, ex.Message); }
+                }, TaskScheduler.Default);
+            }
+        }
+
         private void recordCompleted(string unique_id, string wav, string json, string mp3, RecordingDetails details, bool recordSucceeded, string failureMessage)
         {
-            Action a = delegate
+            RecordingFile files = _record_files;
+            string path = files?.CurrentPath ?? wav;
+            if (path != wav)
             {
-                if (recordSucceeded && details != null)
-                {
-                    details.UtcTime = ensureUtc(details.UtcTime);
+                details = details?.ForPart(files.StartSeconds);
+                if (json != null) json = Path.ChangeExtension(path, ".json");
+                if (mp3 != null) mp3 = Path.ChangeExtension(path, ".mp3");
+            }
 
-                    if (!string.IsNullOrWhiteSpace(wav))
+            // MW0LGE(ai) Queue the final export before StopRecord joins the writer on shutdown.
+            bool export_on_exit = _closing && recordSucceeded;
+            if (export_on_exit)
+                queueRecordPart(unique_id, path, GenerateJSON ? json : null, GenerateMP3File ? mp3 : null, details);
+
+            Action finish = delegate
+            {
+                if (recordSucceeded)
+                {
+                    if (!export_on_exit)
+                        finishRecordFile(unique_id, path, GenerateJSON ? json : null, GenerateMP3File ? mp3 : null, details);
+                }
+                else if (!string.IsNullOrWhiteSpace(failureMessage))
+                    raiseRecordError(unique_id, path, failureMessage);
+
+                completeRecordStateIfCurrent(unique_id, wav, files);
+            };
+
+            if (_sync_context != null && !(_closing && SynchronizationContext.Current == _sync_context))
+                _sync_context.Post(delegate { finish(); }, null);
+            else finish();
+        }
+
+        private void finishRecordFile(string unique_id, string wav, string json, string mp3, RecordingDetails details)
+        {
+            if (details != null)
+            {
+                details.UtcTime = ensureUtc(details.UtcTime);
+
+                if (!string.IsNullOrWhiteSpace(wav))
+                {
+                    details.WavFile = Path.GetFileName(wav) ?? "";
+                    try
                     {
-                        details.WavFile = Path.GetFileName(wav) ?? "";
-                        try
+                        if (File.Exists(wav))
                         {
-                            if (File.Exists(wav))
-                            {
-                                FileInfo fi = new FileInfo(wav);
-                                details.WavFileSizeBytes = fi.Length;
-                                details.WavFileLastWriteUtc = DateTime.SpecifyKind(fi.LastWriteTimeUtc, DateTimeKind.Utc);
-                                details.PlayDurationSeconds = tryGetWavDurationSeconds(wav);
-                            }
-                            else
-                            {
-                                details.WavFileSizeBytes = null;
-                                details.WavFileLastWriteUtc = null;
-                            }
+                            FileInfo fi = new FileInfo(wav);
+                            details.WavFileSizeBytes = fi.Length;
+                            details.WavFileLastWriteUtc = DateTime.SpecifyKind(fi.LastWriteTimeUtc, DateTimeKind.Utc);
+                            details.PlayDurationSeconds = tryGetWavDurationSeconds(wav);
                         }
-                        catch
+                        else
                         {
                             details.WavFileSizeBytes = null;
+                            details.WavFileLastWriteUtc = null;
                         }
+                    }
+                    catch
+                    {
+                        details.WavFileSizeBytes = null;
                     }
                 }
+            }
 
-                string mp3Path = null;
+            if (mp3 != null && details != null && !string.IsNullOrWhiteSpace(wav) && File.Exists(wav))
+            {
+                try { if (File.Exists(mp3)) File.Delete(mp3); } catch { }
 
-                if (recordSucceeded && GenerateMP3File && details != null && !string.IsNullOrWhiteSpace(wav) && File.Exists(wav))
+                bool mp3Ok = generateMp3FromWav(wav, mp3);
+                if (!mp3Ok)
                 {
-                    mp3Path = Path.ChangeExtension(wav, ".mp3");
-                    try { if (File.Exists(mp3Path)) File.Delete(mp3Path); } catch { }
-
-                    bool mp3Ok = generateMp3FromWav(wav, mp3Path);
-                    if (!mp3Ok)
+                    try { if (File.Exists(mp3)) File.Delete(mp3); } catch { }
+                }
+                else
+                {
+                    details.Mp3File = Path.GetFileName(mp3) ?? "";
+                    try
                     {
-                        try { if (File.Exists(mp3Path)) File.Delete(mp3Path); } catch { }
-                        mp3Path = null;
-                    }
-                    else
-                    {
-                        details.Mp3File = Path.GetFileName(mp3Path) ?? "";
-                        try
+                        if (File.Exists(mp3))
                         {
-                            if (File.Exists(mp3Path))
-                            {
-                                FileInfo fi = new FileInfo(mp3Path);
-                                details.Mp3FileSizeBytes = fi.Length;
-                            }
-                            else
-                            {
-                                details.Mp3FileSizeBytes = null;
-                            }
+                            FileInfo fi = new FileInfo(mp3);
+                            details.Mp3FileSizeBytes = fi.Length;
                         }
-                        catch
+                        else
                         {
                             details.Mp3FileSizeBytes = null;
                         }
                     }
-                }
-
-                if (recordSucceeded && GenerateJSON && details != null && !string.IsNullOrWhiteSpace(json))
-                {
-                    try { if (File.Exists(json)) File.Delete(json); } catch { }
-                    bool ok = writeRecordingJson(unique_id, json, details);
-                    if (!ok)
+                    catch
                     {
-                        try { if (File.Exists(json)) File.Delete(json); } catch { }
+                        details.Mp3FileSizeBytes = null;
                     }
                 }
-                else if (!recordSucceeded && !string.IsNullOrWhiteSpace(failureMessage))
-                {
-                    raiseRecordError(unique_id, wav, failureMessage);
-                }
-
-                completeRecordStateIfCurrent(unique_id, wav);
-            };
-
-            if (_sync_context != null)
-            {
-                _sync_context.Post(delegate { a(); }, null);
             }
-            else
+
+            if (details != null && !string.IsNullOrWhiteSpace(json))
             {
-                a();
+                try { if (File.Exists(json)) File.Delete(json); } catch { }
+                bool ok = writeRecordingJson(unique_id, json, details);
+                if (!ok)
+                {
+                    try { if (File.Exists(json)) File.Delete(json); } catch { }
+                }
             }
         }
 
@@ -2761,6 +2851,8 @@ namespace Thetis
             _active_record_mp3_filename = null;
             _active_record_details = null;
             _active_record_wfw_id = -1;
+            _record_files = null;
+            _record_audio = false;
             _active_record_sample_rate = 0;
             _active_record_failed = false;
             _active_record_failure_message = null;
@@ -2772,7 +2864,7 @@ namespace Thetis
                 string.Equals(_active_record_filename, wav, StringComparison.OrdinalIgnoreCase);
         }
 
-        private void completeRecordStateIfCurrent(string unique_id, string wav)
+        private void completeRecordStateIfCurrent(string unique_id, string wav, RecordingFile files)
         {
             bool raise = false;
             string record_id = null;
@@ -2780,7 +2872,7 @@ namespace Thetis
 
             lock (_sync)
             {
-                if (!isActiveRecordMatchLocked(unique_id, wav)) return;
+                if (files != _record_files || !isActiveRecordMatchLocked(unique_id, wav)) return;
 
                 raise = _is_recording;
                 record_id = _active_record_id;
@@ -3143,6 +3235,115 @@ namespace Thetis
         public int chunk_size;
     }
 
+    // MW0LGE(ai) Keep each RIFF file within the signed length used by Thetis, including header space.
+    // The radio writer and PC capture use the same frame boundaries and keep their original WAV formats.
+    internal sealed class RecordingFile : IDisposable
+    {
+        private const int MaxDataBytes = int.MaxValue - 4095;
+        private readonly string _first_path;
+        private readonly WaveFormat _format;
+        private readonly bool _pc;
+        private readonly int _limit;
+        private int _part = 1;
+        private int _bytes;
+        private long _frames;
+        private Stream _stream;
+        private BinaryWriter _header;
+
+        internal string CurrentPath { get; private set; }
+        internal double StartSeconds => (double)_frames / _format.SampleRate;
+        internal Action<string, double> PartCompleted { get; set; }
+
+        internal RecordingFile(string path, WaveFormat format, bool pc, int limit = MaxDataBytes)
+        {
+            _first_path = path;
+            _format = format;
+            _pc = pc;
+            _limit = Math.Min(limit, MaxDataBytes) / format.BlockAlign * format.BlockAlign;
+            if (_limit < format.BlockAlign) throw new ArgumentOutOfRangeException(nameof(limit));
+            openPart(path, FileMode.Create);
+        }
+
+        private void openPart(string path, FileMode mode)
+        {
+            FileStream file = File.Open(path, mode, FileAccess.Write, FileShare.None);
+            try
+            {
+                _bytes = 0;
+                if (_pc)
+                    _stream = new NAudio.Wave.WaveFileWriter(file, _format);
+                else
+                {
+                    _stream = file;
+                    _header = new BinaryWriter(file);
+                    writeHeader();
+                }
+                CurrentPath = path;
+            }
+            catch
+            {
+                file.Dispose();
+                _stream = null;
+                _header = null;
+                throw;
+            }
+        }
+
+        private void writeHeader()
+        {
+            _header.Seek(0, SeekOrigin.Begin);
+            WaveFileWriter.WriteWaveHeader(ref _header, (short)_format.Channels, _format.SampleRate,
+                (short)_format.Encoding, (short)_format.BitsPerSample, _bytes);
+        }
+
+        private void nextPart()
+        {
+            Dispose();
+            PartCompleted?.Invoke(CurrentPath, StartSeconds);
+            _frames += _bytes / _format.BlockAlign;
+            string stem = Path.Combine(Path.GetDirectoryName(_first_path) ?? "", Path.GetFileNameWithoutExtension(_first_path));
+            while (true)
+            {
+                string path = stem + "-part" + (++_part).ToString("D3", CultureInfo.InvariantCulture) + ".wav";
+                if (File.Exists(path) || File.Exists(Path.ChangeExtension(path, ".json")) ||
+                    File.Exists(Path.ChangeExtension(path, ".mp3"))) continue;
+                openPart(path, FileMode.CreateNew);
+                break;
+            }
+        }
+
+        internal void Write(byte[] data, int offset, int count)
+        {
+            if (count % _format.BlockAlign != 0) throw new InvalidDataException("Incomplete recording frame.");
+            while (count > 0)
+            {
+                if (_bytes == _limit) nextPart();
+                int bytes = Math.Min(count, _limit - _bytes);
+                _stream.Write(data, offset, bytes);
+                _bytes += bytes;
+                offset += bytes;
+                count -= bytes;
+            }
+            if (_pc) _stream.Flush();
+        }
+
+        public void Dispose()
+        {
+            if (_stream == null) return;
+            try
+            {
+                if (_header != null) writeHeader();
+            }
+            finally
+            {
+                Stream stream = _stream;
+                _stream = null;
+                _header = null;
+                stream.Dispose();
+            }
+        }
+    }
+
     unsafe public class WaveFileWriter
     {
         public bool DitherEnabled;
@@ -3151,13 +3352,14 @@ namespace Thetis
         private readonly Random rnd = new Random();
 
         private int _id;
-        private BinaryWriter _writer;
+        // MW0LGE(ai) The capture ring stays live while the writer rolls over to another WAV.
+        internal RecordingFile Files { get; private set; }
+        private int _capturing;
         private volatile bool _record;
         private readonly Thread _thread;
         private short _channels;
         private short _format_tag;
         private short _bit_depth;
-        private int _length_counter;
         private RingBufferFloat _rb_l;
         private RingBufferFloat _rb_r;
         private float[] _in_buf_l;
@@ -3241,7 +3443,7 @@ namespace Thetis
             _format_tag = formatTag;
             _bit_depth = bitDepth;
 
-            int outBlock = (int)Math.Ceiling(IN_BLOCK * (double)_sample_rate / (double)Math.Min(_rcvr_size, _xmtr_size));
+            const int outBlock = IN_BLOCK; // MW0LGE(ai) The callback already resampled the data.
             _rb_l = new RingBufferFloat(IN_BLOCK * 16);
             _rb_r = new RingBufferFloat(IN_BLOCK * 16);
             _in_buf_l = new float[IN_BLOCK];
@@ -3251,28 +3453,47 @@ namespace Thetis
             _out_buf = new float[outBlock * 2];
             _byte_buf = new byte[outBlock * 2 * 4];
 
-            _length_counter = 0;
             _record = true;
 
-            if (_sample_rate != _rcvr_rate)
+            try
             {
-                _rcvr_resamp_l = WDSP.create_resampleFV(_rcvr_rate, _sample_rate);
-                _rcvr_resamp_r = WDSP.create_resampleFV(_rcvr_rate, _sample_rate);
-            }
+                if (_sample_rate != _rcvr_rate)
+                {
+                    _rcvr_resamp_l = WDSP.create_resampleFV(_rcvr_rate, _sample_rate);
+                    _rcvr_resamp_r = WDSP.create_resampleFV(_rcvr_rate, _sample_rate);
+                }
 
-            if (_sample_rate != _xmtr_rate)
+                if (_sample_rate != _xmtr_rate)
+                {
+                    _xmtr_resamp_l = WDSP.create_resampleFV(_xmtr_rate, _sample_rate);
+                    _xmtr_resamp_r = WDSP.create_resampleFV(_xmtr_rate, _sample_rate);
+                }
+
+                WaveFormat format = formatTag == 3 ? WaveFormat.CreateIeeeFloatWaveFormat(samp_rate, chan) :
+                    new WaveFormat(samp_rate, bitDepth, chan);
+                Files = new RecordingFile(file, format, false);
+
+                _thread = new Thread(new ThreadStart(ProcessRecordBuffers));
+                _thread.Name = "Wave File Write Thread";
+                _thread.IsBackground = true;
+                _thread.Priority = ThreadPriority.Normal;
+                _thread.Start();
+            }
+            catch
             {
-                _xmtr_resamp_l = WDSP.create_resampleFV(_xmtr_rate, _sample_rate);
-                _xmtr_resamp_r = WDSP.create_resampleFV(_xmtr_rate, _sample_rate);
+                Files?.Dispose();
+                releaseResamplers();
+                throw;
             }
+        }
 
-            _writer = new BinaryWriter(File.Open(file, FileMode.Create));
-
-            _thread = new Thread(new ThreadStart(ProcessRecordBuffers));
-            _thread.Name = "Wave File Write Thread";
-            _thread.IsBackground = true;
-            _thread.Priority = ThreadPriority.Normal;
-            _thread.Start();
+        // MW0LGE(ai) A recording owns both pairs until its final capture has returned.
+        private void releaseResamplers()
+        {
+            if (_rcvr_resamp_l != null) WDSP.destroy_resampleFV(_rcvr_resamp_l);
+            if (_rcvr_resamp_r != null) WDSP.destroy_resampleFV(_rcvr_resamp_r);
+            if (_xmtr_resamp_l != null) WDSP.destroy_resampleFV(_xmtr_resamp_l);
+            if (_xmtr_resamp_r != null) WDSP.destroy_resampleFV(_xmtr_resamp_r);
         }
 
         public float RecordGain
@@ -3295,33 +3516,23 @@ namespace Thetis
 
         public void UpdateMox()
         {
-            switch (_id)
-            {
-                case 0:
-                    _mox = Audio.MOX && (Audio.console.VFOATX || (Audio.console.VFOBTX && !Audio.console.RX2Enabled));
-                    break;
-                case 1:
-                    _mox = Audio.MOX && Audio.console.RX2Enabled && Audio.console.VFOBTX;
-                    break;
-                default:
-                    _mox = Audio.MOX;
-                    break;
-            }
+            // MW0LGE(ai) Both recording slots follow the transmitter, including split and RX2.
+            _mox = Audio.MOX;
         }
 
         private void ProcessRecordBuffers()
         {
             try
             {
-                WriteWaveHeader(ref _writer, _channels, _sample_rate, _format_tag, _bit_depth, 0);
-
-                while ((_record == true || _rb_l.ReadSpace() > 0) && _failure == null)
+                while (true)
                 {
-                    while ((_rb_l.ReadSpace() > IN_BLOCK || (_record == false && _rb_l.ReadSpace() > 0)) && _failure == null)
-                    {
-                        WriteBuffer(ref _writer, ref _length_counter);
-                    }
-                    if (_failure == null) Thread.Sleep(3);
+                    bool draining = !_record && Volatile.Read(ref _capturing) == 0;
+                    int available = Math.Min(_rb_l.ReadSpace(), _rb_r.ReadSpace());
+                    if (draining && available == 0) break;
+                    if (available > IN_BLOCK || draining)
+                        WriteBuffer(Math.Min(IN_BLOCK, available));
+                    else
+                        Thread.Sleep(3);
                 }
             }
             catch (Exception ex)
@@ -3330,39 +3541,62 @@ namespace Thetis
                 _record = false;
             }
 
-            try
-            {
-                if (_writer != null)
-                {
-                    if (_failure == null)
-                    {
-                        _writer.Seek(0, SeekOrigin.Begin);
-                        WriteWaveHeader(ref _writer, _channels, _sample_rate, _format_tag, _bit_depth, _length_counter);
-                        _writer.Flush();
-                    }
+            while (Volatile.Read(ref _capturing) != 0) Thread.Sleep(1);
+            try { Files.Dispose(); }
+            catch (Exception ex) { if (_failure == null) _failure = ex; }
+            releaseResamplers();
 
-                    _writer.Close();
-                }
-            }
-            catch (Exception ex)
-            {
-                if (_failure == null) _failure = ex;
-                try { _writer.Close(); } catch { }
-            }
-
-            try
-            {
-                Action<string, Exception> f = _finished;
-                if (f != null) f(_file, _failure);
-            }
+            try { _finished?.Invoke(_file, _failure); }
             catch { }
         }
 
         unsafe public void AddWriteBuffer(float* left, float* right, int nsamps)
         {
-            if (!_record || _failure != null) return;
-            _rb_l.WritePtr(left, nsamps);
-            _rb_r.WritePtr(right, nsamps);
+            if (!BeginCapture()) return;
+            try { CaptureBlock(left, right, nsamps, _mox); }
+            finally { EndCapture(); }
+        }
+
+        // MW0LGE(ai) Keep the resamplers alive until both channels are queued. Never wait in a callback.
+        internal bool BeginCapture()
+        {
+            if (!_record || Interlocked.CompareExchange(ref _capturing, 1, 0) != 0) return false;
+            if (_record) return true;
+            EndCapture();
+            return false;
+        }
+
+        internal void EndCapture()
+        {
+            Volatile.Write(ref _capturing, 0);
+        }
+
+        internal void CaptureFailed(string reason)
+        {
+            _failure = new IOException(reason);
+            Stop();
+        }
+
+        // MW0LGE(ai) Capture gain with each block. The disk thread can span several MOX transitions.
+        internal void CaptureBlock(float* left, float* right, int frames, bool transmit)
+        {
+            if (frames <= 0) return;
+            if (frames > _rb_l.WriteSpace() || frames > _rb_r.WriteSpace())
+            {
+                CaptureFailed("The recording buffer filled before the audio could be written.");
+                return;
+            }
+            float gain = transmit ? 1f : _fInverseGain;
+            if (gain == 1f)
+            {
+                _rb_l.WritePtr(left, frames);
+                _rb_r.WritePtr(right, frames);
+            }
+            else
+            {
+                _rb_l.WriteScaled(left, frames, gain);
+                _rb_r.WriteScaled(right, frames, gain);
+            }
         }
 
         public void Stop()
@@ -3378,12 +3612,10 @@ namespace Thetis
             return _thread.Join(timeout_ms);
         }
 
-        private void WriteBuffer(ref BinaryWriter w, ref int count)
+        private void WriteBuffer(int frames)
         {
-            float fGain = (!_mox) ? _fInverseGain : 1f;
-
-            int cntL = _rb_l.Read(_in_buf_l, IN_BLOCK);
-            int cntR = _rb_r.Read(_in_buf_r, IN_BLOCK);
+            int cntL = _rb_l.Read(_in_buf_l, frames);
+            int cntR = _rb_r.Read(_in_buf_r, frames);
             if (cntL != cntR) return;
 
             int out_cnt = cntL;
@@ -3395,11 +3627,11 @@ namespace Thetis
             {
                 for (int i = 0; i < out_cnt; i++)
                 {
-                    _out_buf[i * 2] = _out_buf_l[i] * fGain;
+                    _out_buf[i * 2] = _out_buf_l[i];
                     if (_out_buf[i * 2] > 1.0f) _out_buf[i * 2] = 1.0f;
                     else if (_out_buf[i * 2] < -1.0f) _out_buf[i * 2] = -1.0f;
 
-                    _out_buf[i * 2 + 1] = _out_buf_r[i] * fGain;
+                    _out_buf[i * 2 + 1] = _out_buf_r[i];
                     if (_out_buf[i * 2 + 1] > 1.0f) _out_buf[i * 2 + 1] = 1.0f;
                     else if (_out_buf[i * 2 + 1] < -1.0f) _out_buf[i * 2 + 1] = -1.0f;
                 }
@@ -3408,7 +3640,6 @@ namespace Thetis
             {
                 for (int i = 0; i < out_cnt; i++)
                 {
-                    _out_buf_l[i] = _out_buf_l[i] * fGain;
                     if (_out_buf_l[i] > 1.0f) _out_buf_l[i] = 1.0f;
                     else if (_out_buf_l[i] < -1.0f) _out_buf_l[i] = -1.0f;
                 }
@@ -3419,39 +3650,32 @@ namespace Thetis
             int length = out_cnt;
             if (_channels > 1) length *= 2;
 
-            if (_bit_depth == 32) Write_32(length, ref count, out_cnt, w);
-            else if (_bit_depth == 24) Write_24(length, ref count, out_cnt, w);
-            else if (_bit_depth == 16) Write_16(length, ref count, out_cnt, w);
-            else if (_bit_depth == 8) Write_8(length, ref count, out_cnt, w);
+            if (_bit_depth == 32) Write_32(length);
+            else if (_bit_depth == 24) Write_24(length);
+            else if (_bit_depth == 16) Write_16(length);
+            else if (_bit_depth == 8) Write_8(length);
+            Files.Write(_byte_buf, 0, length * (_bit_depth / 8));
         }
 
-        private void Write_32(int length, ref int count, int out_cnt, BinaryWriter w)
+        private void Write_32(int length)
         {
+            if (_format_tag == 3)
+            {
+                // MW0LGE(ai) Avoid one allocation per sample during long float recordings.
+                Buffer.BlockCopy(_out_buf, 0, _byte_buf, 0, length * sizeof(float));
+                return;
+            }
             for (int i = 0; i < length; i++)
             {
-                if (_format_tag == 3)
-                {
-                    byte[] temp = BitConverter.GetBytes(_out_buf[i]);
-                    _byte_buf[i * 4] = temp[0];
-                    _byte_buf[i * 4 + 1] = temp[1];
-                    _byte_buf[i * 4 + 2] = temp[2];
-                    _byte_buf[i * 4 + 3] = temp[3];
-                }
-                else
-                {
-                    int intSample = dither32(_out_buf[i] * 0x80000000);
-                    _byte_buf[i * 4 + 3] = (byte)(intSample >> 24);
-                    _byte_buf[i * 4 + 2] = (byte)(((uint)intSample >> 16) & 0xFF);
-                    _byte_buf[i * 4 + 1] = (byte)(((uint)intSample >> 8) & 0xFF);
-                    _byte_buf[i * 4] = (byte)(intSample & 0xFF);
-                }
+                int intSample = dither32(_out_buf[i] * 0x80000000);
+                _byte_buf[i * 4 + 3] = (byte)(intSample >> 24);
+                _byte_buf[i * 4 + 2] = (byte)(((uint)intSample >> 16) & 0xFF);
+                _byte_buf[i * 4 + 1] = (byte)(((uint)intSample >> 8) & 0xFF);
+                _byte_buf[i * 4] = (byte)(intSample & 0xFF);
             }
-
-            w.Write(_byte_buf, 0, out_cnt * 2 * 4);
-            count += out_cnt * 2 * 4;
         }
 
-        private void Write_24(int length, ref int count, int out_cnt, BinaryWriter w)
+        private void Write_24(int length)
         {
             for (int i = 0; i < length; i++)
             {
@@ -3460,12 +3684,9 @@ namespace Thetis
                 _byte_buf[i * 3 + 1] = (byte)(((uint)intSample >> 8) & 0xFF);
                 _byte_buf[i * 3] = (byte)(intSample & 0xFF);
             }
-
-            w.Write(_byte_buf, 0, out_cnt * 2 * 3);
-            count += out_cnt * 2 * 3;
         }
 
-        private void Write_16(int length, ref int count, int out_cnt, BinaryWriter w)
+        private void Write_16(int length)
         {
             for (int i = 0; i < length; i++)
             {
@@ -3473,21 +3694,15 @@ namespace Thetis
                 _byte_buf[i * 2 + 1] = (byte)(intSample >> 8);
                 _byte_buf[i * 2] = (byte)(intSample & 0xFF);
             }
-
-            w.Write(_byte_buf, 0, out_cnt * 2 * 2);
-            count += out_cnt * 2 * 2;
         }
 
-        private void Write_8(int length, ref int count, int out_cnt, BinaryWriter w)
+        private void Write_8(int length)
         {
             for (int i = 0; i < length; i++)
             {
                 sbyte v = dither8(_out_buf[i] * 0x80);
                 _byte_buf[i] = (byte)(v + 128);
             }
-
-            w.Write(_byte_buf, 0, out_cnt * 2);
-            count += out_cnt * 2;
         }
 
         private float getDitherAmp()
@@ -3550,7 +3765,7 @@ namespace Thetis
             return (sbyte)(sample < 0 ? (sample - 0.5f) : (sample + 0.5f));
         }
 
-        private static void WriteWaveHeader(ref BinaryWriter w, short channels, int sample_rate, short format_tag, short bit_depth, int data_length)
+        internal static void WriteWaveHeader(ref BinaryWriter w, short channels, int sample_rate, short format_tag, short bit_depth, int data_length)
         {
             w.Write(0x46464952);
             w.Write(data_length + 36);

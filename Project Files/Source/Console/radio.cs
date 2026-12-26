@@ -312,7 +312,8 @@ namespace Thetis
             this.RXANR2Run = rx.rx_nr2_run;
             this.RXANR2Position = rx.rx_nr2_position;
             //
-            ConfigureNNR(rx.nnrPremium, rx.nnrFloor);
+            // MW0LGE(ai) Copy both profiles, including the one currently inactive.
+            ConfigureNNRModes(rx._nnr_voice_premium, rx._nnr_voice_floor, rx._nnr_cw_premium, rx._nnr_cw_floor);
             this.RXANR3Run = rx.rx_nr3_run;
             //
             this.RXFilterLow = rx.rx_filter_low;
@@ -2208,8 +2209,10 @@ namespace Thetis
 
         // MW0LGE(ai) WDSP NNR
         private int rx_nr3_run;
-        private bool nnrPremium;
-        private double nnrFloor = -25;
+        private bool _nnr_voice_premium;
+        private double _nnr_voice_floor = -25;
+        private bool _nnr_cw_premium;
+        private double _nnr_cw_floor = -25;
         public int RXANR3Run
         {
             get { return rx_nr3_run; }
@@ -2222,11 +2225,28 @@ namespace Thetis
             }
         }
 
+        // MW0LGE(ai) Keep the shared setting for callers using the original API.
         public void ConfigureNNR(bool premium, double floor)
         {
-            nnrPremium = premium;
-            nnrFloor = floor;
-            if (update && rx_nr3_run != 0) ApplyNNR();
+            ConfigureNNRModes(premium, floor, premium, floor);
+        }
+
+        private bool useCWNNR()
+        {
+            return dsp_mode == DSPMode.CWL || dsp_mode == DSPMode.CWU;
+        }
+
+        // MW0LGE(ai) Editing the inactive mode or the other receiver must not disturb live audio.
+        internal void ConfigureNNRModes(bool voice_premium, double voice_floor, bool cw_premium, double cw_floor)
+        {
+            bool changed = useCWNNR()
+                ? _nnr_cw_premium != cw_premium || _nnr_cw_floor != cw_floor
+                : _nnr_voice_premium != voice_premium || _nnr_voice_floor != voice_floor;
+            _nnr_voice_premium = voice_premium;
+            _nnr_voice_floor = voice_floor;
+            _nnr_cw_premium = cw_premium;
+            _nnr_cw_floor = cw_floor;
+            if (changed && update && rx_nr3_run != 0) ApplyNNR();
         }
 
         // MW0LGE(ai) WDSP 2.2.0 chooses the position from the loaded model and receive mode.
@@ -2248,11 +2268,14 @@ namespace Thetis
         private void ApplyNNR()
         {
             int channel = WDSP.id(thread, subrx);
-            int slot = (dsp_mode == DSPMode.CWL || dsp_mode == DSPMode.CWU ? 2 : 0) + (nnrPremium ? 1 : 0);
+            // MW0LGE(ai) Select the matching floor whenever the model changes.
+            bool cw = useCWNNR();
+            bool premium = cw ? _nnr_cw_premium : _nnr_voice_premium;
+            int slot = (cw ? 2 : 0) + (premium ? 1 : 0);
             int active = WDSP.SetRXANNRModel(channel, slot);
             if (active != slot)
                 Audio.console?.DspWarning($"NNR channel {channel} could not load model {slot}. Active model is {GetNNRStatus(out _)}.", false);
-            WDSP.SetRXANNRMaskFloor(channel, nnrFloor);
+            WDSP.SetRXANNRMaskFloor(channel, cw ? _nnr_cw_floor : _nnr_voice_floor);
         }
         #endregion
     }

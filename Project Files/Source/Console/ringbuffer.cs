@@ -213,6 +213,16 @@ namespace Thetis
             return to_write;
         }
 
+        // MW0LGE(ai) Apply the recording gain as the block enters the ring, leaving input samples intact.
+        internal void WriteScaled(float* src, int frames, float gain)
+        {
+            int write = wptr;
+            int count = Math.Min(frames, WriteSpace());
+            for (int i = 0; i < count; i++)
+                buf[(write + i) & mask] = src[i] * gain;
+            wptr = (write + count) & mask;
+        }
+
         /// <summary>
         /// Writes from the array pointed to by src into the ringbuffer.
         /// </summary>

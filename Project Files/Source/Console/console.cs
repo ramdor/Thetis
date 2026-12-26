@@ -2796,7 +2796,7 @@ namespace Thetis
             shutdownLogStringToPath("Inside ExitConsole()");
 
             shutdownLogStringToPath("Before recorder/player stops");
-            ARP.StopRecord(out _);
+            ARP.StopRecordingForExit(); // MW0LGE(ai) Finalise the current WAV before disposing the console.
             ARP.StopPlayback(out _);
 
             shutdownLogStringToPath("Before finder WriteXmlFinderFile()");
@@ -25734,7 +25734,7 @@ namespace Thetis
                         }
 
                         //VACBypass
-                        if (!(ARP.IsBusy && BypassVACWhenPlayingWAV)) // dont change vac bypass if it being used by ARP
+                        if (!(ARP.HoldsVacBypass && BypassVACWhenPlayingWAV)) // MW0LGE(ai) Continuous recording follows the selected input.
                         {
                             if (VacRouter.BypassApplies(chkVAC1.Checked) && (((mic_ptt || cw_ptt) && _allow_vac_bypass) || (VOXEnable && _allow_micvox_bypass)))
                             {
@@ -25856,7 +25856,7 @@ namespace Thetis
                         }
 
                         //VACBypass
-                        if (!(ARP.IsBusy && BypassVACWhenPlayingWAV)) // dont change vac bypass if it being used by ARP
+                        if (!(ARP.HoldsVacBypass && BypassVACWhenPlayingWAV)) // MW0LGE(ai) Continuous recording follows the selected input.
                         {
                             if (VacRouter.BypassApplies(chkVAC1.Checked) && vac_bypass_disable)
                             {
@@ -26989,7 +26989,7 @@ namespace Thetis
                                     chkMOX.Checked = !chkMOX.Checked;
 
                                     //VACBypass
-                                    if (!(ARP.IsBusy && BypassVACWhenPlayingWAV)) // dont change vac bypass if it being used by ARP
+                                    if (!(ARP.HoldsVacBypass && BypassVACWhenPlayingWAV)) // MW0LGE(ai) Continuous recording follows the selected input.
                                     {                                        
                                         if (chkMOX.Checked)
                                         {
@@ -28424,6 +28424,7 @@ namespace Thetis
                     //[2.10.3.12]MW0LGE added incase anything needs to close down instantly irrespective of console closing
                     //PSform is an example of this, as the timer1/2 threads get blocked on UI calls as the main UI thread is busy closing down
                     await run_console_closing_handlers_async();
+                    if (_arp != null) await _arp.FinishRecordingForExitAsync(); // MW0LGE(ai) Finish all WAV parts before power down.
 
                     //then try again to close the console
                     Close();
@@ -28481,6 +28482,7 @@ namespace Thetis
             AriesCATEnabled = false;
             GanymedeCATEnabled = false;
 
+            MeterManager.BeginShutdown(); // MW0LGE(ai) Stop meter callbacks before power-down and saving.
             shutdownLogStringToPath("Before power off");
             if (chkPower.Checked == true)  // If we're quitting without first clicking off the "Power" button            
                 chkPower.Checked = false;
@@ -29680,7 +29682,7 @@ namespace Thetis
             }
 
             //VACBypass
-            if (!(ARP.IsBusy && BypassVACWhenPlayingWAV)) // dont change vac bypass if it being used by ARP
+            if (!(ARP.HoldsVacBypass && BypassVACWhenPlayingWAV)) // MW0LGE(ai) Continuous recording follows the selected input.
             {
                 if (allow_mox_bypass && _current_ptt_mode != PTTMode.MIC &&
                                         _current_ptt_mode != PTTMode.SPACE &&

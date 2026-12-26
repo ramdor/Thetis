@@ -42,6 +42,8 @@ mw0lge@grange-lane.co.uk
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.Design;
+using System.Data;
+using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
@@ -90,6 +92,93 @@ internal static class DesignerChecks
         Console.WriteLine("Designer host and standalone forms passed");
     }
 
+    // MW0LGE(ai) Upgrade each missing setting independently and never replace a saved CW choice.
+    private static void nnrOptions()
+    {
+        Type db = typeof(Thetis.Setup).Assembly.GetType("Thetis.DB", true);
+        MethodInfo restore = db.GetMethod("restoreNNROptions", BindingFlags.Static | BindingFlags.NonPublic);
+        DataTable options = new DataTable("Options");
+        options.PrimaryKey = new[] { options.Columns.Add("Key") };
+        options.Columns.Add("Value");
+        restore.Invoke(null, new object[] { options, null });
+        check(options.Rows.Count == 0, "NR3 fresh defaults");
+        options.Rows.Add("chkNNRPremium1", "True");
+        options.Rows.Add("udNNRFloor1", "-42");
+        options.Rows.Add("chkNNRPremium2", "False");
+        options.Rows.Add("udNNRFloor2", "-17");
+        DataTable legacy = options.Copy();
+        restore.Invoke(null, new object[] { options, null });
+        check(options.Rows.Count == 8 && (string)options.Rows.Find("chkNNRCWPremium1")["Value"] == "True" &&
+            (string)options.Rows.Find("udNNRCWFloor2")["Value"] == "-17", "Shared NR3 settings");
+        options.Rows.Find("chkNNRCWPremium1")["Value"] = "False";
+        options.Rows.Remove(options.Rows.Find("udNNRCWFloor1"));
+        options.Rows.Remove(options.Rows.Find("chkNNRCWPremium2"));
+        options.Rows.Find("udNNRCWFloor2")["Value"] = "-30";
+        restore.Invoke(null, new object[] { options, null });
+        restore.Invoke(null, new object[] { options, null });
+        check(options.Rows.Count == 8 && (string)options.Rows.Find("chkNNRCWPremium1")["Value"] == "False" &&
+            (string)options.Rows.Find("udNNRCWFloor1")["Value"] == "-42" && (string)options.Rows.Find("chkNNRCWPremium2")["Value"] == "False" &&
+            (string)options.Rows.Find("udNNRCWFloor2")["Value"] == "-30" && (string)options.Rows.Find("chkNNRPremium1")["Value"] == "True" &&
+            (string)options.Rows.Find("udNNRFloor2")["Value"] == "-17", "Independent NR3 settings");
+        DataTable imported = legacy.Clone();
+        restore.Invoke(null, new object[] { imported, options });
+        check(imported.Rows.Count == 8 && (string)imported.Rows.Find("udNNRCWFloor2")["Value"] == "-30", "Import split NR3 settings");
+        restore.Invoke(null, new object[] { imported, legacy });
+        check((string)imported.Rows.Find("udNNRCWFloor2")["Value"] == "-17" &&
+            (string)imported.Rows.Find("chkNNRCWPremium1")["Value"] == "True", "Import shared NR3 settings");
+        Console.WriteLine("NR3 defaults, shared, partial, split and imported Voice/CW options passed");
+    }
+
+    // MW0LGE(ai) Exercise real radio and PC headers with a small, deliberately unaligned split limit.
+    private static void recordingFiles()
+    {
+        Type type = typeof(Thetis.Setup).Assembly.GetType("Thetis.RecordingFile", true);
+        ConstructorInfo constructor = type.GetConstructors(_members)[0];
+        Type format_type = constructor.GetParameters()[1].ParameterType;
+        object format = Activator.CreateInstance(format_type, 48000, 24, 2);
+        foreach (bool pc in new[] { false, true })
+        {
+            string stem = pc ? "pc" : "slot_1";
+            byte[] samples = new byte[60];
+            for (int i = 0; i < samples.Length; i++) samples[i] = (byte)i;
+            File.WriteAllText(stem + "-part002.wav", "keep");
+            File.WriteAllText(stem + "-part003.json", "keep");
+            List<string> files = new List<string>();
+            using (IDisposable output = (IDisposable)constructor.Invoke(new object[] { stem + ".wav", format, pc, 26 }))
+            {
+                Action<string, double> completed = (path, seconds) =>
+                {
+                    check(seconds == files.Count * 4 / 48000.0, "Recording part timestamp");
+                    files.Add(path);
+                };
+                type.GetProperty("PartCompleted", _members).SetValue(output, completed);
+                MethodInfo write = type.GetMethod("Write", _members);
+                write.Invoke(output, new object[] { samples, 0, 24 });
+                check(files.Count == 0 && !File.Exists(stem + "-part004.wav"), "Empty recording part");
+                write.Invoke(output, new object[] { samples, 24, 36 });
+                files.Add((string)type.GetProperty("CurrentPath", _members).GetValue(output));
+            }
+            check(files.Count == 3 && files[0] == stem + ".wav" && files[1] == stem + "-part004.wav" &&
+                files[2] == stem + "-part005.wav", "Recording names");
+            check(File.ReadAllText(stem + "-part002.wav") == "keep" && File.ReadAllText(stem + "-part003.json") == "keep",
+                "Overwritten recording");
+            int index = 0;
+            foreach (string file in files)
+            {
+                byte[] bytes = File.ReadAllBytes(file);
+                check(BitConverter.ToInt32(bytes, 4) == bytes.Length - 8, "RIFF size");
+                int offset = 12;
+                while (BitConverter.ToInt32(bytes, offset) != 0x61746164)
+                    offset += 8 + BitConverter.ToInt32(bytes, offset + 4);
+                int length = BitConverter.ToInt32(bytes, offset + 4);
+                check(length == Math.Min(24, samples.Length - index) && offset + 8 + length == bytes.Length, "WAV size");
+                for (int i = 0; i < length; i++) check(bytes[offset + 8 + i] == samples[index++], "Lost recording frame");
+            }
+            check(index == samples.Length, "Recording length");
+        }
+        Console.WriteLine("Radio and PC WAV splitting, stereo frames, headers, timestamps and collisions passed");
+    }
+
     private static void settings(Thetis.Setup setup)
     {
         Dictionary<string, Control> controls = new Dictionary<string, Control>();
@@ -98,6 +187,11 @@ internal static class DesignerChecks
             "chkBroadcast2", "chkBroadcast384", "chkBroadcast50", "udBroadcastSQ", "chkNNRPremium1",
             "chkNNRPremium2", "udNNRFloor1", "udNNRFloor2", "chkFollowMonitor", "comboDisplayRenderer" })
             check(controls.ContainsKey(key) && controls[key] == child(setup, key), "Missing Setup setting " + key);
+        // MW0LGE(ai) Preserve stop-on-MOX for new and existing users.
+        CheckBox continuous = (CheckBox)controls["chkRecording_continueRXTX"];
+        check(!continuous.Checked && continuous.Parent.ClientRectangle.Contains(continuous.Bounds), "Continuous recording default or bounds");
+        foreach (Control item in continuous.Parent.Controls)
+            check(continuous == item || !continuous.Bounds.IntersectsWith(item.Bounds), "Recording option overlaps " + item.Name);
         // MW0LGE(ai) All original and grouped switches must participate in normal Setup persistence.
         Control legacy_page = child(setup, "tpLegacyItems");
         foreach (Control left in legacy_page.Controls)
@@ -121,8 +215,21 @@ internal static class DesignerChecks
             "Broadcast FM defaults");
         foreach (string rx in new[] { "1", "2" })
         {
-            NumericUpDown floor = (NumericUpDown)controls["udNNRFloor" + rx];
-            check(floor.Minimum == -50 && floor.Maximum == -10 && floor.Value == -25, "NR3 limits for RX" + rx);
+            // MW0LGE(ai) Voice keeps the original keys. Both rows must participate in Setup save and Cancel.
+            Control group = child(setup, "grpNNR" + rx);
+            foreach (string mode in new[] { "", "CW" })
+            {
+                CheckBox premium = (CheckBox)controls["chkNNR" + mode + "Premium" + rx];
+                NumericUpDown floor = (NumericUpDown)controls["udNNR" + mode + "Floor" + rx];
+                check(premium.Parent == group && floor.Parent == group && !premium.Checked, "NR3 controls for RX" + rx);
+                check(floor.Minimum == -50 && floor.Maximum == -10 && floor.Value == -25, "NR3 limits for RX" + rx);
+            }
+            foreach (Control item in group.Controls)
+            {
+                check(group.ClientRectangle.Contains(item.Bounds), "Clipped " + item.Name);
+                foreach (Control other in group.Controls)
+                    check(item == other || !item.Bounds.IntersectsWith(other.Bounds), item.Name + " overlaps " + other.Name);
+            }
             child(child(setup, "grpVAC" + rx + "ResamplerAdvanced"), "btnVAC" + rx + "Optimise");
         }
         Control phase = child(setup, "grpPhRot");
@@ -258,6 +365,8 @@ internal static class DesignerChecks
             designHost();
             using (Thetis.Setup setup = new Thetis.Setup(null))
             {
+                recordingFiles(); // MW0LGE(ai)
+                nnrOptions(); // MW0LGE(ai)
                 settings(setup);
                 routing(setup);
                 density(setup); // MW0LGE(ai)

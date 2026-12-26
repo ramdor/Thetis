@@ -52,7 +52,7 @@ using DX = SharpDX.DXGI;
 using Bar = Thetis.PrettyTrackBar;
 using Radio = Thetis.Console;
 
-internal static class SliderChecks
+internal static partial class SliderChecks
 {
     private const BindingFlags _flags = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
     private static readonly Type _manager = typeof(Radio).Assembly.GetType("Thetis.MeterManager", true);
@@ -1347,8 +1347,8 @@ internal static class SliderChecks
         {
             return (worker.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0;
         }, 3000), "Meter worker failed to enter idle wait");
-        _manager.GetMethod("Shutdown", _flags).Invoke(null, null);
-        check(!worker.IsAlive, "Shutdown returned before the meter thread stopped");
+        shutdownWhileRendering(); // MW0LGE(ai) Exercise global shutdown with delayed device cleanup.
+        check(!worker.IsAlive, "Meter updater did not stop after the frame locks were released");
         call(meter, "RemoveAllMeterTypes", true);
         Console.WriteLine("Live meter thread shutdown with a TX profile and three sliders passed");
     }
@@ -1396,6 +1396,7 @@ internal static class SliderChecks
         ((ComboBox)get(radio, "comboVACSampleRate")).Items.AddRange(new string[] { "48000", "96000" });
         set(radio, "_rx1_step_att_enabled", true);
         radio.initializing = false;
+        compareGroups(radio); // MW0LGE(ai) The real console controls are bound here.
         int groups = 0;
         foreach (Thetis.MeterType type in Enum.GetValues(typeof(Thetis.MeterType)))
         {
@@ -1816,6 +1817,7 @@ internal static class SliderChecks
                 set(recorder, "_sync", new object());
                 set(recorder, "_audio_folder", System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test-recordings"));
                 set(radio, "_arp", recorder);
+                meterShaders(radio, Array.IndexOf(args, "--benchmark") >= 0); // MW0LGE(ai)
                 restoredLimits(Thetis.MeterType.WEB_IMAGE, 30, 7200);
                 restoredLimits(Thetis.MeterType.SIGNAL_STRENGTH, 15, 5000);
                 restoredLimits(Thetis.MeterType.SIGNAL_TEXT, 15, 5000);

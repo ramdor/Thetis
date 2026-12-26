@@ -39,6 +39,8 @@ rem MW0LGE(ai) Rebuild the embedded shaders with the Windows SDK's fxc.exe.
 setlocal
 pushd "%~dp0"
 rem MW0LGE(ai) Include the two DPX peak shaders.
+rem MW0LGE(ai) Optional container layers.
+for %%s in (meterVS meterPS) do call :compile Meter %%s || goto failed
 for %%s in (spectrumVS spectrumPS dpxLinePS) do call :compile Spectrum %%s || goto failed
 for %%s in (waterfallVS waterfallPS clearPS) do call :compile Waterfall %%s || goto failed
 for %%s in (dpxVS dpxPS dpxFadePS dpxColourPS dpxPeakPS) do call :compile Density %%s || goto failed

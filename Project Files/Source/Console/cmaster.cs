@@ -2137,14 +2137,14 @@ namespace Thetis
             set { id = value; }
         }
 
-        private bool run = false;
+        private volatile bool run = false; // MW0LGE(ai)
         public bool Run
         {
             get { return run; }
             set { run = value; }
         }
 
-        private int condx = 0;
+        private volatile int condx = 0;
         public int Condx
         {
             get { return condx; }
@@ -2174,90 +2174,42 @@ namespace Thetis
         // 'wrecord()' is called by ChannelMaster.dll
         unsafe public void wrecord(int state, int pos, double* data)
         {
-            if (run && (condx == state))    // if run && (!MOX and calling with receive data, or, MOX and calling with transmit data)
+            // MW0LGE(ai) Keep the callback source with the samples across RX/TX and split changes.
+            bool transmit = state == 1;
+            if (!run || condx != state || (pos == 0) != (transmit ? txpre : rxpre)) return;
+            if (System.Threading.Interlocked.Exchange(ref busy, 1) != 0) return;
+            try
             {
-                if (System.Threading.Interlocked.Exchange(ref busy, 1) != 1)
+                WaveFileWriter writer = WaveThing.wave_file_writer[id];
+                if (!run || condx != state || writer == null || !writer.BeginCapture()) return;
+                try
                 {
-                    try
+                    int channel = transmit ? 0 : id;
+                    int rate = pos == 0 ? cmaster.GetInputRate(state, channel) : cmaster.GetChannelOutputRate(state, channel);
+                    int size = cmaster.GetBuffSize(rate);
+                    if (rate != (transmit ? writer.XmtrRate : writer.RcvrRate) || size <= 0 || size > left.Length)
                     {
-                        fixed (float* pleft = &left[0], pright = &right[0], pltemp = &ltemp[0], prtemp = &rtemp[0])
-                        {
-                            if (pos == 0)   // calling from the "pre" location
-                            {
-                                if ((state == 0) && rxpre)  // getting receive data and want receive data for 'pre' position
-                                {
-                                    int rcvr_inrate = cmaster.GetInputRate(0, id);  // could just read these from WaveThing.wave_file_writer[id]
-                                    int rcvr_insize = cmaster.GetBuffSize(rcvr_inrate);
-                                    deswizzle(rcvr_insize, data, pleft, pright);
-                                    if (WaveThing.wave_file_writer[id].BaseRate != rcvr_inrate)
-                                    {
-                                        int outsamps;
-                                        WDSP.xresampleFV(pleft, pltemp, rcvr_insize, &outsamps, WaveThing.wave_file_writer[id].RcvrResampL);
-                                        WDSP.xresampleFV(pright, prtemp, rcvr_insize, &outsamps, WaveThing.wave_file_writer[id].RcvrResampR);
-                                        WaveThing.wave_file_writer[id].AddWriteBuffer(pltemp, prtemp, outsamps);
-                                    }
-                                    else
-                                        WaveThing.wave_file_writer[id].AddWriteBuffer(pleft, pright, rcvr_insize);
-                                }
-                                if ((state == 1) && txpre)  // getting transmit data and want transmit data for 'pre' position
-                                {
-                                    int xmtr_inrate = cmaster.GetInputRate(1, 0);
-                                    int xmtr_insize = cmaster.GetBuffSize(xmtr_inrate);
-                                    deswizzle(xmtr_insize, data, pleft, pright);
-                                    if (WaveThing.wave_file_writer[id].BaseRate != xmtr_inrate)
-                                    {
-                                        int outsamps;
-                                        WDSP.xresampleFV(pleft, pltemp, xmtr_insize, &outsamps, WaveThing.wave_file_writer[id].XmtrResampL);
-                                        WDSP.xresampleFV(pright, prtemp, xmtr_insize, &outsamps, WaveThing.wave_file_writer[id].XmtrResampR);
-                                        WaveThing.wave_file_writer[id].AddWriteBuffer(pltemp, prtemp, outsamps);
-                                    }
-                                    else
-                                        WaveThing.wave_file_writer[id].AddWriteBuffer(pleft, pright, xmtr_insize);
-                                }
-                            }
-                            if (pos == 1)   // calling from "post" location
-                            {
-                                if ((state == 0) && !rxpre) // getting receive data and want receive data for 'post' position
-                                {
-                                    int rcvr_outrate = cmaster.GetChannelOutputRate(0, id);
-                                    int rcvr_outsize = cmaster.GetBuffSize(rcvr_outrate);
-                                    deswizzle(rcvr_outsize, data, pleft, pright);
-                                    if (WaveThing.wave_file_writer[id].BaseRate != rcvr_outrate)
-                                    {
-                                        int outsamps;
-                                        WDSP.xresampleFV(pleft, pltemp, rcvr_outsize, &outsamps, WaveThing.wave_file_writer[id].RcvrResampL);
-                                        WDSP.xresampleFV(pright, prtemp, rcvr_outsize, &outsamps, WaveThing.wave_file_writer[id].RcvrResampR);
-                                        WaveThing.wave_file_writer[id].AddWriteBuffer(pltemp, prtemp, outsamps);
-                                    }
-                                    else
-                                        WaveThing.wave_file_writer[id].AddWriteBuffer(pleft, pright, rcvr_outsize);
-                                }
-                                if ((state == 1) && !txpre) // getting transmit data and want transmit data for 'post' position
-                                {
-                                    int xmtr_outrate = cmaster.GetChannelOutputRate(1, 0);
-                                    int xmtr_outsize = cmaster.GetBuffSize(xmtr_outrate);
-                                    deswizzle(xmtr_outsize, data, pleft, pright);
-                                    if (WaveThing.wave_file_writer[id].BaseRate != xmtr_outrate)
-                                    {
-                                        int outsamps;
-                                        WDSP.xresampleFV(pleft, pltemp, xmtr_outsize, &outsamps, WaveThing.wave_file_writer[id].XmtrResampL);
-                                        WDSP.xresampleFV(pright, prtemp, xmtr_outsize, &outsamps, WaveThing.wave_file_writer[id].XmtrResampR);
-                                        WaveThing.wave_file_writer[id].AddWriteBuffer(pltemp, prtemp, outsamps);
-                                    }
-                                    else
-                                        WaveThing.wave_file_writer[id].AddWriteBuffer(pleft, pright, xmtr_outsize);
-                                }
-                            }
-                        }
-                        //System.Threading.Interlocked.Exchange(ref busy, 0);
+                        writer.CaptureFailed("Recording source rate changed or is unsupported.");
+                        return;
                     }
-                    catch { }
-                    finally
+                    fixed (float* pleft = left, pright = right, pltemp = ltemp, prtemp = rtemp)
                     {
-                        System.Threading.Interlocked.Exchange(ref busy, 0);
+                        deswizzle(size, data, pleft, pright);
+                        if (writer.BaseRate == rate)
+                            writer.CaptureBlock(pleft, pright, size, transmit);
+                        else
+                        {
+                            int samples = 0;
+                            WDSP.xresampleFV(pleft, pltemp, size, &samples, transmit ? writer.XmtrResampL : writer.RcvrResampL);
+                            WDSP.xresampleFV(pright, prtemp, size, &samples, transmit ? writer.XmtrResampR : writer.RcvrResampR);
+                            writer.CaptureBlock(pltemp, prtemp, samples, transmit);
+                        }
                     }
                 }
+                catch (Exception ex) { writer.CaptureFailed(ex.Message); }
+                finally { writer.EndCapture(); }
             }
+            finally { System.Threading.Interlocked.Exchange(ref busy, 0); }
         }
 
         unsafe private static void deswizzle(int n, double* C, float* I, float* Q)

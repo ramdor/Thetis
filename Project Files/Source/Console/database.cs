@@ -9536,6 +9536,33 @@ namespace Thetis
         // Public Member Functions 
         // ======================================================
 
+        // MW0LGE(ai) Voice keeps the shared NR3 keys. Seed each missing CW option from the same RX.
+        // Imports can have different keys on either side, so use the incoming values before falling back.
+        private static void restoreNNROptions(DataTable options, DataTable imported = null)
+        {
+            if (options == null) return;
+            DataTable source = imported ?? options;
+            for (int rx = 1; rx <= 2; rx++)
+            {
+                restoreNNROption(options, source, "chkNNRPremium" + rx, "chkNNRCWPremium" + rx);
+                restoreNNROption(options, source, "udNNRFloor" + rx, "udNNRCWFloor" + rx);
+            }
+        }
+
+        private static void restoreNNROption(DataTable options, DataTable source, string voice_key, string cw_key)
+        {
+            DataRow[] voice = source.Select("Key = '" + voice_key + "'");
+            DataRow[] cw = source.Select("Key = '" + cw_key + "'");
+            if (source != options && voice.Length > 0 && options.Select("Key = '" + voice_key + "'").Length == 0)
+                options.ImportRow(voice[0]);
+            if (cw.Length == 0 && voice.Length == 0) return;
+
+            DataRow[] current = source == options ? cw : options.Select("Key = '" + cw_key + "'");
+            object value = cw.Length > 0 ? cw[0]["Value"] : voice[0]["Value"];
+            if (current.Length == 0) options.Rows.Add(cw_key, value);
+            else if (!Equals(current[0]["Value"], value)) current[0]["Value"] = value;
+        }
+
         public static bool Init()
         {
             _merged = false;
@@ -9555,6 +9582,7 @@ namespace Thetis
             }                
 
             VerifyTables();
+            restoreNNROptions(ds.Tables["Options"]); // MW0LGE(ai) Also covers Cancel before the first save.
 
             CheckBandTextValid();                       
 
@@ -11309,6 +11337,9 @@ namespace Thetis
                     }
                 }
             }
+
+            // MW0LGE(ai) Use the imported NR3 pair even if the destination has no CW keys yet.
+            restoreNNROptions(newDB.Tables["Options"], being_importedDB.Tables["Options"]);
 
             // If we've gotten this far, activate the newly merged DB
             if (!ignore_merged) _merged = true;

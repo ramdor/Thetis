@@ -277,12 +277,15 @@ namespace Thetis
         private static Dictionary<string, clsMeter> _meters;
         private static Dictionary<int, bool> _readingIgnore;
         private static Thread _meterThread;
-        private static bool _meterThreadRunning;
+        // MW0LGE(ai) One stop signal and one bounded wait for all containers, including recent removals.
+        private static readonly ManualResetEventSlim _meter_stop = new ManualResetEventSlim(false, 0);
+        private static bool _shutdown_started; // MW0LGE(ai) Final cleanup follows the settings save.
+        private static readonly List<Task> _meter_releases = new List<Task>();
         //private static object _readingsLock = new object();
 
         private static double _s9Frequency;
-        private static bool _rx1VHForAbove;
-        private static bool _rx2VHForAbove;
+        private static volatile bool _rx1VHForAbove; // MW0LGE(ai) Read by independent render threads.
+        private static volatile bool _rx2VHForAbove;
 
         private static HPSDRModel _currentHPSDRmodel;
         private static bool _alexPresent;
@@ -291,6 +294,7 @@ namespace Thetis
         private static int _transverterIndex;
 
         private static Object _imageLock = new Object();
+        private static int _image_generation; // MW0LGE(ai) Invalidate retained layers when shared artwork changes.
         private static Object _metersLock = new Object();
 
         private static Dictionary<string, MemoryStream> _image_streamdata_cache;
@@ -394,7 +398,6 @@ namespace Thetis
             _readingIgnore.Add(1, false);
             _readingIgnore.Add(2, false);
 
-            _meterThreadRunning = false;
 
             _snap_freqs_sidebands = new float[0];
             _snap_freqs_cw = new float[0];
@@ -2411,8 +2414,7 @@ namespace Thetis
         {
             List<Reading> readingsUsed = new List<Reading>();
 
-            _meterThreadRunning = true;
-            while (_meterThreadRunning)
+            while (!_meter_stop.IsSet) // MW0LGE(ai) An immediate shutdown must survive a late thread start.
             {
                 if (_finishedSetup)
                 {
@@ -2422,6 +2424,7 @@ namespace Thetis
                         // udpate any meter
                         foreach (KeyValuePair<string, clsMeter> kvp in _meters)
                         {
+                            if (_meter_stop.IsSet) break; // MW0LGE(ai)
                             clsMeter m = kvp.Value;
 
                             if (m.Enabled || m.UpdateAlways())
@@ -2445,11 +2448,11 @@ namespace Thetis
                         }
                     }
                     if (nDelay == int.MaxValue) nDelay = 250;
-                    Thread.Sleep(nDelay);
+                    _meter_stop.Wait(nDelay); // MW0LGE(ai) Interrupt even a long saved update interval.
                 }
                 else
                 {
-                    Thread.Sleep(250);
+                    _meter_stop.Wait(250);
                 }
             }
         }
@@ -2637,6 +2640,7 @@ namespace Thetis
 
                 _image_cache[sKey].Dispose();
                 _image_cache.Remove(sKey);
+                Interlocked.Increment(ref _image_generation); // MW0LGE(ai)
 
                 if (_image_streamdata_cache != null)
                 {
@@ -2652,15 +2656,13 @@ namespace Thetis
         }
         private static bool addBitmap(string sKey, System.Drawing.Bitmap image)
         {
-            bool bRet = true;
             lock (_imageLock)
             {
-                if (_image_cache == null) bRet = false;
-                if (_image_cache.ContainsKey(sKey)) bRet = false;
-
+                if (_image_cache == null || _image_cache.ContainsKey(sKey)) return false;
                 _image_cache.Add(sKey, image);
+                Interlocked.Increment(ref _image_generation); // MW0LGE(ai)
+                return true;
             }
-            return bRet;
         }
         internal static System.Drawing.Bitmap GetBitmap(string sKey)
         {
@@ -2762,6 +2764,7 @@ namespace Thetis
         {
             lock (_metersLock)
             {
+                if (_meter_stop.IsSet) return; // MW0LGE(ai)
                 if (_lstUCMeters == null) return;
                 if (!_lstUCMeters.ContainsKey(sId)) return;
 
@@ -2771,7 +2774,7 @@ namespace Thetis
                 {
                     uc.BeginInvoke(new MethodInvoker(() =>
                     {
-                        uc.ChangeHeight(height);
+                        if (!_meter_stop.IsSet && !uc.IsDisposed) uc.ChangeHeight(height); // MW0LGE(ai)
                     }));
                 }
             }
@@ -3384,6 +3387,8 @@ namespace Thetis
             initAntennaArrays();
             addDelegates();
 
+            _shutdown_started = false; // MW0LGE(ai)
+            _meter_stop.Reset(); // MW0LGE(ai)
             _meterThread = new Thread(new ThreadStart(UpdateMeters))
             {
                 Name = "Multimeter Thread",
@@ -3423,6 +3428,7 @@ namespace Thetis
             }
 
             loadImages();
+            loadResouceImages(); // MW0LGE(ai) A full refresh also removed the built-in icons.
         }
         private static void loadDXSkinImages()
         {
@@ -3445,10 +3451,9 @@ namespace Thetis
 
             DXRenderer r = _DXrenderers[sId];
 
-            r.RunDisplay(); // causes dx to initialise
-
             loadImages(init);
             loadResouceImages();
+            r.RunDisplay(); // MW0LGE(ai) Publish artwork before the first frame can be cached.
         }
         public static void RunAllRendererDisplays()
         {
@@ -3555,8 +3560,26 @@ namespace Thetis
             }
             return ids;
         }
+        // MW0LGE(ai) Power-down callbacks and the settings save precede final cleanup.
+        internal static bool Stopping => _meter_stop.IsSet;
+
+        internal static void BeginShutdown()
+        {
+            if (Stopping) return;
+            _meter_stop.Set();
+            removeDelegates();
+        }
+
         public static void Shutdown()
         {
+            if (_shutdown_started) return;
+            _shutdown_started = true;
+            BeginShutdown();
+            foreach (DXRenderer renderer in _DXrenderers.Values) renderer.ShutdownDX();
+
+            Thread updater = _meterThread;
+            if (updater != null && updater.IsAlive) _meter_releases.Add(Task.Run(() => updater.Join()));
+
             _cat_queue_system.stopAll(); // stop the cat queue
 
             MeterScriptEngine.Stop();
@@ -3566,35 +3589,16 @@ namespace Thetis
 
             MultiMeterIO.StopConnections();
 
-            removeDelegates();
-
             MiniSpec.ShutdownAllRX();
 
-            foreach (KeyValuePair<string, DXRenderer> kvp in _DXrenderers)
+            // MW0LGE(ai) Slow devices finish in the background with their shared images intact.
+            Task cleanup = Task.WhenAll(_meter_releases).ContinueWith(completed =>
             {
-                kvp.Value.ShutdownDX();
-            }
-
-            DisposeImageData();
-
-            _meterThreadRunning = false;
-            if (_meterThread != null && _meterThread.IsAlive)
-            {
-                int nWait = 0;
-                lock (_metersLock)
-                {
-                    foreach (KeyValuePair<string, clsMeter> kvp in _meters)
-                    {
-                        clsMeter m = kvp.Value;
-
-                        int nTmp = m.DelayForUpdate();
-                        // MW0LGE(ai) Match UpdateMeters' idle wait before adding the join margin.
-                        if (nTmp == int.MaxValue) nTmp = 250;
-                        if (nTmp > nWait) nWait = nTmp;
-                    }
-                }
-                _meterThread.Join(nWait + 100); // slightly longer
-            }
+                if (completed.IsFaulted) Trace.WriteLine(completed.Exception);
+                DisposeImageData();
+            }, TaskScheduler.Default);
+            _meter_releases.Clear();
+            cleanup.Wait(350);
 
             foreach (KeyValuePair<string, frmMeterDisplay> kvp in _lstMeterDisplayForms)
             {
@@ -3763,8 +3767,8 @@ namespace Thetis
 
             _console.TXFrequncyChangedHandlers -= OnTXFrequencyChanged;
 
-            _console.VfoALockChangedHandlers += OnVFOaLockChanged;
-            _console.VfoBLockChangedHandlers += OnVFObLockChanged;
+            _console.VfoALockChangedHandlers -= OnVFOaLockChanged; // MW0LGE(ai)
+            _console.VfoBLockChangedHandlers -= OnVFObLockChanged; // MW0LGE(ai)
 
             _console.VFOSyncChangedHandlers -= OnVFOSyncChanged;
 
@@ -3816,7 +3820,7 @@ namespace Thetis
             _console.CWXShownHandlers -= OnCWXShown;
 
             ContainerEnabledHandlers -= OnContainerEnabled;
-            ContainerHiddenByMacroHandlers += OnContainerHiddenByMacro;
+            ContainerHiddenByMacroHandlers -= OnContainerHiddenByMacro; // MW0LGE(ai)
 
             _console.GlobalKeyPressDownHandlers -= onGlobalKeyDown;
             _console.GlobalKeyPressUpHandlers -= onGlobalKeyUp;
@@ -5599,6 +5603,7 @@ namespace Thetis
         // meters
         public static int QuickestUpdateInterval(int rx, bool mox)
         {
+            if (Stopping) return 250; // MW0LGE(ai) Power-down must not wait for a frame to release the meter locks.
             int updateRate = int.MaxValue;
 
             lock (_metersLock)
@@ -6176,22 +6181,6 @@ namespace Thetis
 
             return bRestoreOk;
         }
-        public static List<string> GetFormGuidList()
-        {
-            List<string> sGuidList = new List<string>();
-
-            lock (_metersLock)
-            {
-                foreach (KeyValuePair<string, frmMeterDisplay> kvp in _lstMeterDisplayForms)
-                {
-                    frmMeterDisplay fmd = kvp.Value;
-
-                    sGuidList.Add(fmd.ID);
-                }
-            }
-
-            return sGuidList;
-        }
         public static string ContainerToString(string id)
         {
             Dictionary<string, string> data = new Dictionary<string, string>();
@@ -6461,62 +6450,66 @@ namespace Thetis
             return null;
         }
 
-        public static bool StoreSettings2(ref Dictionary<string, string> a)
+        // MW0LGE(ai) One lock budget for the whole layout. Publish only a complete snapshot.
+        internal static bool TryGetSettings2(out Dictionary<string, string> settings, out List<string> form_ids)
         {
-            if (a == null) return false;
-
-            bool bStoreOk = true;
-
+            settings = null;
+            form_ids = null;
+            int timeout_ms = Stopping ? 350 : 1000;
+            Stopwatch elapsed = Stopwatch.StartNew();
+            if (!Monitor.TryEnter(_metersLock, timeout_ms)) return false;
             try
             {
-                lock (_metersLock)
+                Dictionary<string, string> a = new Dictionary<string, string>();
+                foreach (KeyValuePair<string, ucMeter> kvp in _lstUCMeters)
                 {
-                    // meter container data
-                    foreach (KeyValuePair<string, ucMeter> kvp in _lstUCMeters)
+                    clsMeter m = MeterFromId(kvp.Value.ID);
+                    if (m == null || !Monitor.TryEnter(m._meterItemsLock, Math.Max(0, timeout_ms - (int)elapsed.ElapsedMilliseconds)))
+                        return false;
+                    try
                     {
                         a.Add("meterContData_" + kvp.Value.ID, kvp.Value.ToString());
+                        a.Add("meterData_" + kvp.Value.ID, m.ToString());
 
-                        // then the meter itself which holds multiple meter items
-                        clsMeter m = MeterFromId(kvp.Value.ID);
-                        if (m != null)
+                        Dictionary<string, clsItemGroup> groupItems = m.getMeterGroups();
+
+                        // then each meter item which are groups in this case
+                        foreach (KeyValuePair<string, clsItemGroup> ig in groupItems)
                         {
-                            a.Add("meterData_" + kvp.Value.ID, m.ToString());
-
-                            Dictionary<string, clsItemGroup> groupItems = m.getMeterGroups();
-
-                            // then each meter item which are groups in this case
-                            foreach (KeyValuePair<string, clsItemGroup> ig in groupItems)
+                            Dictionary<string, clsMeterItem> mis = m.itemsFromID(ig.Value.ID);
+                            if (mis != null)
                             {
-                                Dictionary<string, clsMeterItem> mis = m.itemsFromID(ig.Value.ID);
-                                if (mis != null)
+                                foreach (KeyValuePair<string, clsMeterItem> kvp2 in mis.Where(o => o.Value.StoreSettings == true))
                                 {
-                                    foreach (KeyValuePair<string, clsMeterItem> kvp2 in mis.Where(o => o.Value.StoreSettings == true))
+                                    clsMeterItem mi = kvp2.Value;
+                                    if (mi != null && mi.ItemType == clsMeterItem.MeterItemType.ITEM_GROUP)
                                     {
-                                        clsMeterItem mi = kvp2.Value;
-                                        if (mi != null && mi.ItemType == clsMeterItem.MeterItemType.ITEM_GROUP)
-                                        {
-                                            a.Add("meterIGData_" + kvp2.Value.ID, mi.ToString());
-                                        }
+                                        a.Add("meterIGData_" + kvp2.Value.ID, mi.ToString());
                                     }
                                 }
+                            }
 
-                                clsIGSettings igs = m.GetSettingsForMeterGroup(ig.Value.MeterType, ig.Value.Order);
-                                if (igs != null)
-                                {
-                                    //a.Add("meterIGSettings_" + ig.Value.ID, igs.ToString()); //[2.10.3.6]MW0LGE not used
-                                    a.Add("meterIGSettings_2_" + ig.Value.ID, igs.ToString2());
-                                }
+                            clsIGSettings igs = m.GetSettingsForMeterGroup(ig.Value.MeterType, ig.Value.Order);
+                            if (igs != null)
+                            {
+                                //a.Add("meterIGSettings_" + ig.Value.ID, igs.ToString()); //[2.10.3.6]MW0LGE not used
+                                a.Add("meterIGSettings_2_" + ig.Value.ID, igs.ToString2());
                             }
                         }
                     }
+                    finally { Monitor.Exit(m._meterItemsLock); }
                 }
-            }
-            catch
-            {
-                bStoreOk = false;
-            }
 
-            return bStoreOk;
+                form_ids = _lstMeterDisplayForms.Values.Select(form => form.ID).ToList();
+                settings = a;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine(ex);
+                return false;
+            }
+            finally { Monitor.Exit(_metersLock); }
         }
         //public static bool StoreSettings(ref ArrayList a)
         //{
@@ -6747,6 +6740,7 @@ namespace Thetis
             private PointF _displayTopLeft; // 0-1,0-1
             private SizeF _size;  // 0-1,0-1
             private int _zOrder; // lower first
+            internal int SampleRevision; // MW0LGE(ai) Timed layer invalidation.
             private int _msUpdateInterval; //ms
             private float _attackRatio; // 0f - 1f
             private float _decayRatio; // 0f - 1f
@@ -21507,6 +21501,7 @@ namespace Thetis
             }
             public override void ClearHistory()
             {
+                SampleRevision++; // MW0LGE(ai) Clear cached peaks immediately.
                 lock (_historyLock)
                 {
                     _history.Clear();
@@ -21821,7 +21816,8 @@ namespace Thetis
             }
             public override void ClearHistory()
             {
-                lock (_historyLock)
+                SampleRevision++; // MW0LGE(ai) Clear cached peaks immediately.
+            lock (_historyLock)
                 {
                     _history.Clear();
 
@@ -22189,6 +22185,7 @@ namespace Thetis
             }
             public override void ClearHistory()
             {
+                SampleRevision++; // MW0LGE(ai) Clear cached peaks immediately.
                 lock (_historyLock)
                 {
                     _history.Clear();
@@ -26989,6 +26986,7 @@ namespace Thetis
             {
                 lock (_meterItemsLock)
                 {
+                    System.Threading.Interlocked.Increment(ref RenderRevision); // MW0LGE(ai) Appearance changes invalidate retained layers.
                     if (_meterItems == null) return;
 
                     bool bRebuild = false;
@@ -29853,6 +29851,7 @@ namespace Thetis
             {
                 _quickestRXUpdate = QuickestUpdateInterval(false, false);
                 _quickestTXUpdate = QuickestUpdateInterval(true, false);
+                System.Threading.Interlocked.Increment(ref RenderRevision); // MW0LGE(ai)
             }
             public void Rebuild()
             {
@@ -29887,6 +29886,7 @@ namespace Thetis
                         }
                     }
                 }
+                System.Threading.Interlocked.Increment(ref RenderRevision); // MW0LGE(ai) Positions are final.
                 if (HasSliders) SliderChanged(); // MW0LGE(ai) Redraw after positioning the rows.
             }
             private void setupSortedZOrder()
@@ -31132,6 +31132,7 @@ namespace Thetis
                 else
                     all_readings.Add(reading, value);
             }
+            internal int RenderRevision; // MW0LGE(ai)
             public void Update(ref List<Reading> readingsUsed)
             {
                 lock (_meterItemsLock)
@@ -31151,6 +31152,7 @@ namespace Thetis
                             if (mi.ItemType != clsMeterItem.MeterItemType.DATA_OUT)
                             {
                                 mi.Update(_rx, ref readingsUsed);
+                                mi.SampleRevision++; // MW0LGE(ai)
                             }
                             else
                             {
@@ -31404,9 +31406,10 @@ namespace Thetis
         //based on display.cs
         private partial class DXRenderer // MW0LGE(ai)
         {
+            private readonly List<clsMeterItem> _overlays = new List<clsMeterItem>(); // MW0LGE(ai)
             private const SharpDX.Direct2D1.AlphaMode _ALPHA_MODE = SharpDX.Direct2D1.AlphaMode.Premultiplied;
             private bool _bDXSetup;
-            private bool _dxDisplayThreadRunning;
+            private volatile bool _dxDisplayThreadRunning; // MW0LGE(ai)
             private Thread _dxRenderThread;
             private PresentFlags _NoVSYNCpresentFlag;
             private SharpDX.DXGI.Factory1 _factory1;
@@ -31468,10 +31471,10 @@ namespace Thetis
             private bool _highlightEdge;
             private int _targetWidth;
             private int _targetHeight;
-            private int _newTargetWidth;
-            private int _newTargetHeight;
-            private bool _targetVisible;
-            private bool _enabled;
+            private volatile int _newTargetWidth; // MW0LGE(ai) Published by the UI thread.
+            private volatile int _newTargetHeight;
+            private volatile bool _targetVisible; // MW0LGE(ai)
+            private volatile bool _enabled;
 
             private bool _waterfall_row_added;
 
@@ -31599,12 +31602,13 @@ namespace Thetis
             {
                 dxInit(DriverType.Hardware, _adaptor);
 
-                _dxDisplayThreadRunning = false;
+                if (!_bDXSetup) return; // MW0LGE(ai) Publish before Start so an immediate shutdown cannot be lost.
+                _dxDisplayThreadRunning = true;
                 _dxRenderThread = new Thread(new ThreadStart(dxRender))
                 {
                     Name = "Multimeter DX Render Thread",
                     Priority = ThreadPriority.Lowest,
-                    IsBackground = false
+                    IsBackground = true // MW0LGE(ai) A stalled driver cannot keep Thetis alive.
                 };
                 //_dxRenderThread.SetApartmentState(ApartmentState.STA); //[2.10.3]
                 _dxRenderThread.Start();
@@ -31663,27 +31667,15 @@ namespace Thetis
                 if (string.IsNullOrEmpty(sID)) return;
                 if (_images.ContainsKey(sID)) return;
 
-                System.Drawing.Bitmap cachedBMP = MeterManager.GetBitmap(sID);
-                if (cachedBMP != null)
+                // MW0LGE(ai) Keep the bitmap and its shared stream valid throughout the first upload.
+                lock (_imageLock)
                 {
+                    System.Drawing.Bitmap cachedBMP = MeterManager.GetBitmap(sID);
+                    if (cachedBMP == null) return;
                     SharpDX.Direct2D1.Bitmap dxImg = bitmapFromSystemBitmap(_renderTarget, cachedBMP, sID);
-                    if (dxImg != null)
-                    {
-                        dxImg.Tag = cachedBMP.Tag; // true if this image is a skinimage
-                        _images.Add(sID, dxImg);
-
-                        //if (make_bitmap_brush && !_bitmap_brushes.ContainsKey(sID))
-                        //{
-                        //    // also add the bitmap brush
-                        //    BitmapBrush bb = new BitmapBrush(_renderTarget, dxImg, new BitmapBrushProperties()
-                        //    {
-                        //        ExtendModeX = ExtendMode.Clamp,
-                        //        ExtendModeY = ExtendMode.Clamp,
-                        //        InterpolationMode = BitmapInterpolationMode.Linear
-                        //    });
-                        //    _bitmap_brushes.Add(sID, bb);
-                        //}
-                    }
+                    if (dxImg == null) return;
+                    dxImg.Tag = cachedBMP.Tag;
+                    _images.Add(sID, dxImg);
                 }
             }
             private int getMaxSamples()
@@ -32017,22 +32009,34 @@ namespace Thetis
 
                 _dxDisplayThreadRunning = false;
                 if (_meter.HasSliders) _meter.SliderChanged(); // MW0LGE(ai)
-                if (_dxRenderThread != null && _dxRenderThread.IsAlive && !bFromRenderThread)
+                Thread worker = _dxRenderThread;
+                if (!bFromRenderThread && Thread.CurrentThread != worker)
                 {
-                    int nWait = 0;
-                    clsMeter m = _meter;
-                    lock (m._meterItemsLock)
+                    // MW0LGE(ai) Removal can finish inline. Application shutdown shares one deadline.
+                    int interval = _meter.MOX ? _meter.QuickestTXUpdate : _meter.QuickestRXUpdate;
+                    int wait_ms = 100 + Math.Max(0, Math.Min(250, interval));
+                    if (_meter_stop.IsSet || (worker != null && worker.IsAlive && !worker.Join(wait_ms)))
                     {
-                        int nTmp = m.MOX ? m.QuickestTXUpdate : m.QuickestRXUpdate;
-                        if (nTmp > nWait) nWait = nTmp;
+                        _meter_releases.RemoveAll(task => task.IsCompleted);
+                        _meter_releases.Add(Task.Run(() =>
+                        {
+                            if (worker != null && worker.IsAlive) worker.Join();
+                            lock (_DXlock) releaseMeterDevice();
+                        }));
+                        return;
                     }
-                    if (nWait > 250) nWait = 250; // maxint can be returned if no meteritem entries
-
-                    _dxRenderThread.Join(nWait + 100); // slightly longer
                 }
 
+                lock (_DXlock) releaseMeterDevice();
+            }
+
+            // MW0LGE(ai) An in-flight resize, shader compile or blocked Present may outlive the bounded UI wait.
+            private void releaseMeterDevice()
+            {
+                if (!_bDXSetup) return;
                 try
                 {
+                    releaseMeterShaders(false); // MW0LGE(ai)
                     if (_device != null && _device.ImmediateContext != null)
                     {
                         _device.ImmediateContext.ClearState();
@@ -32100,15 +32104,15 @@ namespace Thetis
                 }
                 catch (Exception e)
                 {
-                    MessageBox.Show("Problem Shutting Down Meter DirectX !" + System.Environment.NewLine + System.Environment.NewLine + "[" + e.ToString() + "]", "DirectX", MessageBoxButtons.OK, MessageBoxIcon.Exclamation, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
+                    if (_meter_stop.IsSet) Trace.WriteLine(e); // MW0LGE(ai) Never prompt from deferred application cleanup.
+                    else MessageBox.Show("Problem Shutting Down Meter DirectX !" + System.Environment.NewLine + System.Environment.NewLine + "[" + e.ToString() + "]", "DirectX", MessageBoxButtons.OK, MessageBoxIcon.Exclamation, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
                 }
             }
             internal void RemoveAllDXImages()
             {
-                if (_images == null || _images.Count == 0) return;
-
                 lock (_DXlock)
                 {
+                    if (_images == null || _images.Count == 0) return; // MW0LGE(ai) Synchronise with the first upload.
                     foreach (KeyValuePair<string, SharpDX.Direct2D1.Bitmap> kvp in _images)
                     {
                         SharpDX.Direct2D1.Bitmap b = kvp.Value;
@@ -32120,20 +32124,20 @@ namespace Thetis
                     //    Utilities.Dispose(ref b);
                     //}
                     _images.Clear();
+                    _meter_gpu?.InvalidateImages(); // MW0LGE(ai)
                     //_bitmap_brushes.Clear();
                 }
             }
             internal void RemoveDXImage(string sKey)
             {
-                if (_images == null || _images.Count == 0) return;
-
                 lock (_DXlock)
                 {
-                    if (_images.ContainsKey(sKey))
+                    if (_images != null && _images.ContainsKey(sKey)) // MW0LGE(ai)
                     {
                         SharpDX.Direct2D1.Bitmap b = _images[sKey];
                         Utilities.Dispose(ref b);
                         _images.Remove(sKey);
+                        _meter_gpu?.InvalidateImages(); // MW0LGE(ai)
                     }
                     //if (_bitmap_brushes.ContainsKey(sKey))
                     //{
@@ -32161,13 +32165,9 @@ namespace Thetis
 
                 HiPerfTimer objStopWatch = new HiPerfTimer();
 
-#if !DEBUG
-                try
+                try // MW0LGE(ai) A failed target must also stop cleanly in a debug build.
                 {
-#endif
-                    _dxDisplayThreadRunning = true;
-
-                    while (_dxDisplayThreadRunning)
+                    while (_dxDisplayThreadRunning && !_meter_stop.IsSet) // MW0LGE(ai)
                     {
                         int height = int.MinValue;
                         int nSleepTime = int.MaxValue;
@@ -32176,26 +32176,32 @@ namespace Thetis
 
                         if (_enabled && _targetVisible)
                         {
-                            //fps
-                            //_dElapsedFrameStart = _objFrameStartTimer.ElapsedMsec;
+                            // MW0LGE(ai) No Present while all layers are unchanged. Never sleep under a graphics lock.
+                            if (meterIdle())
+                            {
+                                if (_meter.HasSliders)
+                                {
+                                    _meter.BeginSliderFrame();
+                                    if (meterIdle()) _meter.WaitForSlider(_meter_gpu.IdleDelay, 0);
+                                }
+                                else Thread.Sleep(_meter_gpu.IdleDelay);
+                                continue;
+                            }
 
+                            if (_dx_fail_retry > 0 && _meter_stop.Wait(50)) break; // MW0LGE(ai) Back off outside the graphics lock.
                             lock (_DXlock)
                             {
+                                if (!_dxDisplayThreadRunning) break;
                                 if (_meter.HasSliders) _meter.BeginSliderFrame(); // MW0LGE(ai)
                                 if (targetWidth != _newTargetWidth || targetHeight != _newTargetHeight)
                                 {
                                     targetWidth = _newTargetWidth;
                                     targetHeight = _newTargetHeight;
 
-                                    //Debug.Print(">> dx is resizing from dxRender <<");
-                                    if (!resizeDX(out string err))
-                                    {
-                                        ShutdownDX();
-                                        MessageBox.Show("Unable to resize DirectX render target (target size changed). DirectX has been shut down.\n\n" + err, "Thetis DirectX", MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
-                                        break;
-                                    }
+                                    if (!resizeDX(out string error)) throw new InvalidOperationException(error); // MW0LGE(ai)
                                 }
 
+                                prepareMeterRenderer(); // MW0LGE(ai) Switch between frames on the container thread.
                                 _renderTarget.BeginDraw();
 
                                 // middle pixel align shift
@@ -32212,7 +32218,21 @@ namespace Thetis
 
 
                                 // all draw routines
-                                nSleepTime = drawMeters(out height);
+                                try { nSleepTime = drawMeters(out height); }
+                                catch (Exception ex) when (_meter_gpu != null) // MW0LGE(ai) Isolate a failing container.
+                                {
+                                    _meter_gpu.CancelLayer();
+                                    _renderTarget.Transform = Matrix3x2.Identity;
+                                    try { _renderTarget.EndDraw(); }
+                                    catch (SharpDXException end) when (end.ResultCode == SharpDX.Direct2D1.ResultCode.RecreateTarget)
+                                    {
+                                        recoverMeterTarget(end.ResultCode); // MW0LGE(ai)
+                                        continue;
+                                    }
+                                    catch (SharpDXException end) { Trace.WriteLine(end); }
+                                    meterShaderFailure(ex);
+                                    continue;
+                                }
 
                                 if (nSleepTime > 250) nSleepTime = 250; // sleep max of 250ms for some sensible redraw
                                                                         // maxint can be returned if no meteritem entries
@@ -32235,13 +32255,14 @@ namespace Thetis
                                 }
                                 catch (SharpDXException ex) when (ex.ResultCode == SharpDX.Direct2D1.ResultCode.RecreateTarget)
                                 {
-                                    if (_dx_fail_retry < 10)
-                                    {
-                                        resizeDX(out _);
-                                        _dx_fail_retry++;
-                                        Thread.Sleep(50);
-                                        continue;
-                                    }
+                                    recoverMeterTarget(ex.ResultCode); // MW0LGE(ai) Never present a failed frame.
+                                    continue;
+                                }
+                                catch (SharpDXException ex) when (_meter_gpu != null)
+                                {
+                                    // MW0LGE(ai) Direct2D can defer a failed layer composition until EndDraw.
+                                    meterShaderFailure(ex);
+                                    continue;
                                 }
 
                                 // render
@@ -32251,6 +32272,21 @@ namespace Thetis
                                 PresentFlags pf = _nVBlanks == 0 ? _NoVSYNCpresentFlag : PresentFlags.None;
                                 Result r = _swapChain1.TryPresent(_nVBlanks, pf);
 
+                                if (_meter_gpu != null) _meter_gpu.Presented(r == Result.Ok && !_highlightEdge); // MW0LGE(ai)
+                                if (r != Result.Ok) _slider_only_frame = false; // MW0LGE(ai) Retry a missed presentation.
+                                if (r != Result.Ok && !(
+                                    r == SharpDX.DXGI.ResultCode.WasStillDrawing/*0x887A000A*/ ||
+                                    r == 0x087A0001/*DXGI_STATUS_OCCLUDED*/
+                                    ) )
+                                {
+                                    if (r == SharpDX.DXGI.ResultCode.DeviceRemoved || r == SharpDX.DXGI.ResultCode.DeviceReset)
+                                    {
+                                        recoverMeterTarget(r); // MW0LGE(ai)
+                                        continue;
+                                    }
+                                    if (r.Failure) throw new SharpDXException(r);
+                                }
+
                                 // check fps delay
                                 if (nSleepTime != _oldRedrawDelay)
                                 {
@@ -32258,33 +32294,6 @@ namespace Thetis
                                     _oldRedrawDelay = nSleepTime;
                                 }
                             //
-
-                                if (r != Result.Ok) _slider_only_frame = false; // MW0LGE(ai) Retry a missed presentation.
-                                if (r != Result.Ok && !(
-                                    r == SharpDX.DXGI.ResultCode.WasStillDrawing/*0x887A000A*/ ||
-                                    r == 0x087A0001/*DXGI_STATUS_OCCLUDED*/
-                                    ) )
-                                {
-                                    if ((r == SharpDX.DXGI.ResultCode.DeviceRemoved || r == SharpDX.DXGI.ResultCode.DeviceReset) && _dx_fail_retry < 10)
-                                    {
-                                        resizeDX(out _);
-                                        _dx_fail_retry++;
-                                        Thread.Sleep(50);
-                                        continue;
-                                    }
-
-                                    string sMsg = "";
-                                    if (r == SharpDX.DXGI.ResultCode.InvalidCall/*0x887A0001*/) sMsg = "Present Device Invalid Call" + Environment.NewLine + "" + Environment.NewLine + "[ " + r.ToString() + " ]";    //DXGI_ERROR_INVALID_CALL
-                                    if (r == SharpDX.DXGI.ResultCode.DeviceReset/*0x887A0007*/) sMsg = "Present Device Reset" + Environment.NewLine + "" + Environment.NewLine + "[ " + r.ToString() + " ]";           //DXGI_ERROR_DEVICE_RESET
-                                    if (r == SharpDX.DXGI.ResultCode.DeviceRemoved/*0x887A0005*/) sMsg = "Present Device Removed" + Environment.NewLine + "" + Environment.NewLine + "[ " + r.ToString() + " ]";         //DXGI_ERROR_DEVICE_REMOVED
-                                    //if (r == 0x88760870) sMsg = "Present Device DD3DDI Removed" + Environment.NewLine + "" + Environment.NewLine + "[ " + r.ToString() + " ]";  //D3DDDIERR_DEVICEREMOVED
-
-                                    if (_dx_fail_retry > 0)
-                                    {
-                                        sMsg += "\n\nDirectX failures during present have occurred " + _dx_fail_retry.ToString() + " times before this.";
-                                    }
-                                    if (sMsg != "") throw (new Exception(sMsg));
-                                }
                             }
                             
                             int nMs = (int)objStopWatch.ElapsedMsec; // dont worry about fractions of ms
@@ -32294,19 +32303,19 @@ namespace Thetis
                             // deadline for other items and periodically recheck visibility and shutdown.
                             if (_meter.HasSliders)
                             {
-                                if (_slider_only_frame && height != int.MinValue)
+                                if (_dxDisplayThreadRunning && _slider_only_frame && height != int.MinValue) // MW0LGE(ai)
                                 {
                                     MeterManager.SetContainerHeight(_meter.ID, height);
                                     height = int.MinValue;
                                 }
                                 while (!_meter.WaitForSlider(nSleepTime, nMs) && _slider_only_frame &&
-                                    _dxDisplayThreadRunning && _enabled && _targetVisible && _meter.HasSliders)
+                                    _shader_generation == Display.ShaderGeneration && _dxDisplayThreadRunning && !Stopping && _enabled && _targetVisible && _meter.HasSliders) // MW0LGE(ai)
                                 {
                                     nSleepTime = 250;
                                     nMs = 0;
                                 }
                             }
-                            else Thread.Sleep(nSleepTime);
+                            else _meter_stop.Wait(nSleepTime); // MW0LGE(ai)
 
                             _delta_time_ms = objStopWatch.ElapsedMsec;
 
@@ -32314,22 +32323,39 @@ namespace Thetis
                         }
                         else
                         {
-                            Thread.Sleep(250); // if not visible, sleep for quarter second
+                            // MW0LGE(ai) Free hidden shader layers on Classic, retaining the circular waterfall.
+                            if (_shader_generation != Display.ShaderGeneration || (_meter_gpu != null && !Display.UseShaders))
+                            {
+                                lock (_DXlock) selectMeterShaders();
+                            }
+                            _meter_stop.Wait(250); // MW0LGE(ai) Wake hidden containers on shutdown.
                             _delta_time_ms = objStopWatch.ElapsedMsec;
                         }
 
-                        if (height != int.MinValue)
+                        if (_dxDisplayThreadRunning && height != int.MinValue) // MW0LGE(ai)
                             MeterManager.SetContainerHeight(_meter.ID, height);
                     }
-#if !DEBUG
                 }
                 catch (Exception e)
                 {
+                    // MW0LGE(ai) Preserve the failure for Setup. Other containers and the main display keep running.
+                    _meter_render_error = meterLabel + " stopped drawing. " + e.Message;
+                    Trace.WriteLine(_meter_render_error + Environment.NewLine + e);
                     ShutdownDX(true);
-                    MessageBox.Show("Problem in DirectX Meter Renderer !" + System.Environment.NewLine + System.Environment.NewLine + "[ " + e.ToString() + " ]", "DirectX", MessageBoxButtons.OK, MessageBoxIcon.Exclamation, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
+                    if (!_meter_stop.IsSet)
+                        MessageBox.Show(_meter_render_error, "DirectX", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
-#endif
             }
+
+            // MW0LGE(ai) A failed ResizeBuffers can leave the target null. Only retry a successful rebuild.
+            private void recoverMeterTarget(Result reason)
+            {
+                if (_dx_fail_retry >= 10)
+                    throw new InvalidOperationException("Could not recover the meter display after 10 attempts. " + reason);
+                _dx_fail_retry++;
+                if (!resizeDX(out string error)) throw new InvalidOperationException(reason + Environment.NewLine + error);
+            }
+
             private void setupAliasing()
             {
                 if (!_bDXSetup) return;
@@ -32523,6 +32549,7 @@ namespace Thetis
 
                     try
                     {
+                        releaseMeterShaders(true); // MW0LGE(ai) Resolve circular rows before the surface changes.
                         Utilities.Dispose(ref _renderTarget);
                         Utilities.Dispose(ref _surface);
 
@@ -32543,6 +32570,7 @@ namespace Thetis
                         // clear measure string cache
                         _stringMeasure.Clear();
                         _stringMeasureKeys.Clear();
+                        meterTargetReady(); // MW0LGE(ai) Allow one shader retry on a new target.
 
                         error = "";
                         return true;
@@ -32560,7 +32588,7 @@ namespace Thetis
                         //MessageBox.Show(msg, "DirectX", MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, Common.MB_TOPMOST);
 
                         error = e.Message;
-                        error += "\n\nDeviceRemovedReason : " + _device.DeviceRemovedReason.ToString();
+                        if (_device != null && !_device.IsDisposed) error += "\n\nDeviceRemovedReason : " + _device.DeviceRemovedReason.ToString(); // MW0LGE(ai)
                         return false;
                     }
                 }
@@ -32572,14 +32600,16 @@ namespace Thetis
                 //Debug.Print($"wdith new {_newTargetWidth} was {_displayTarget.Width} , height new {_newTargetHeight} was {_displayTarget.Height}");
                 // MW0LGE(ai) The captured thumb offset and limit position use the old pixel scale.
                 if (_drag_slider != null || _pressed_profile != null || _pressed_group != null) sliderUp(null);
-                _newTargetWidth = _displayTarget.Width;
-                _newTargetHeight = _displayTarget.Height;
+                // MW0LGE(ai) The border can make the panel smaller than the minimum render target.
+                _newTargetWidth = Math.Max(ucMeter.MIN_CONTAINER_WIDTH, _displayTarget.Width);
+                _newTargetHeight = Math.Max(ucMeter.MIN_CONTAINER_HEIGHT, _displayTarget.Height);
                 if (_meter.HasSliders) _meter.SliderChanged(); // MW0LGE(ai)
             }
             private void target_VisibleChanged(object sender, System.EventArgs e)
             {
                 //Debug.Print(">> target visible changed <<");
 
+                _meter_gpu?.Presented(false); // MW0LGE(ai) A newly exposed surface needs a complete frame.
                 _targetVisible = _displayTarget.Visible;
                 if (!_targetVisible) disposeSliderTip(); // MW0LGE(ai)
                 if (_meter.HasSliders) _meter.SliderChanged(); // MW0LGE(ai)
@@ -33048,7 +33078,9 @@ namespace Thetis
                 lock (m._meterItemsLock)
                 {                    
                     _slider_only_frame = m.SlidersOnly; // MW0LGE(ai)
-                    _quickest_update_interval = m.QuickestUpdateInterval(m.MOX, false); // so that items being rendered have access to this info without calling it themselves
+                    // MW0LGE(ai) The meter already tracks both redraw deadlines.
+                    _quickest_update_interval = _meter_gpu == null ? m.QuickestUpdateInterval(m.MOX, false) :
+                        (m.MOX ? m.QuickestTXUpdate : m.QuickestRXUpdate);
 
                     if (m.RX == _rx && m.SortedMeterItemsForZOrder != null && m.SortedMeterItemsForZOrder.Count > 0)
                     {
@@ -33057,7 +33089,8 @@ namespace Thetis
                         int nTmp = m.MOX ? m.QuickestTXUpdate : m.QuickestRXUpdate;
                         if (nTmp < nRedrawDelay) nRedrawDelay = nTmp;
 
-                        List<clsMeterItem> additionalDraws = new List<clsMeterItem>();
+                        List<clsMeterItem> additionalDraws = _overlays; // MW0LGE(ai) Reuse under the render lock.
+                        additionalDraws.Clear();
 
                         _waterfall_row_added = false;
 
@@ -33065,12 +33098,14 @@ namespace Thetis
                         float rh = m.YRatio;
                         SharpDX.RectangleF rect = new SharpDX.RectangleF(0, 0, tw * rw, tw * rh);
 
+                        _meter_gpu?.StartItems(m); // MW0LGE(ai)
                         foreach (clsMeterItem mi in m.SortedMeterItemsForZOrder)
                         {                          
                             bool bRender = ((m.MOX && mi.OnlyWhenTX) || (!m.MOX && mi.OnlyWhenRX)) || (!mi.OnlyWhenTX && !mi.OnlyWhenRX);
 
                             if (bRender && ((m.DisplayGroup == 0 || mi.DisplayGroup == 0) || (mi.DisplayGroup == m.DisplayGroup)))
                             {
+                                if (_meter_gpu != null && _meter_gpu.Replay(mi, m)) continue; // MW0LGE(ai)
                                 switch (mi.ItemType)
                                 {
                                     case clsMeterItem.MeterItemType.ITEM_GROUP:
@@ -33182,6 +33217,7 @@ namespace Thetis
                                         renderDialDisplay(rect, mi, m);
                                         break;
                                 }
+                                _meter_gpu?.FinishItem();
                             }
                         }
 
@@ -33190,14 +33226,17 @@ namespace Thetis
                             switch (mi.ItemType)
                             {
                                 case clsMeterItem.MeterItemType.TEXT_OVERLAY:
-                                    bool scrolling = renderTextOverlay(rect, mi, m, true);
+                                    if (_meter_gpu != null && _meter_gpu.Replay(mi, m, true)) continue; // MW0LGE(ai)
+                                bool scrolling = renderTextOverlay(rect, mi, m, true);
                                     if (scrolling && nRedrawDelay > 32) nRedrawDelay = 32; // ensure decent redraw if scroll text (30fps)
                                     break;
                                 case clsMeterItem.MeterItemType.LED:
                                     renderLed(rect, mi, m, true);
                                     break;
                             }
+                            _meter_gpu?.FinishItem();
                         }
+                        _meter_gpu?.EndItems();
                     }
                 }
                 return nRedrawDelay;
@@ -33351,7 +33390,7 @@ namespace Thetis
                 updateInterval = Math.Min(updateInterval, 500);
                 // fade to take half a second
                 int steps_needed = (int)Math.Ceiling(500 / (float)updateInterval);
-                int stepSize = (int)Math.Ceiling(207 / (float)steps_needed); // 255-48 = 207
+                int stepSize = fadeStep(steps_needed); // 255-48 = 207
 
                 if (mi.Disabled || (m.MOX && mi.FadeOnTx) || (!m.MOX && mi.FadeOnRx))
                 {
@@ -34198,6 +34237,12 @@ namespace Thetis
                 Utilities.Dispose(ref sharpGeometry);
                 sharpGeometry = null;
             }
+            // MW0LGE(ai) Account for variable frame lengths in Shaders, keeping the Classic fade rate.
+            private int fadeStep(int steps_needed)
+            {
+                if (_meter_gpu == null) return (int)Math.Ceiling(207 / (float)steps_needed);
+                return Math.Max(1, (int)(Math.Min(250, _delta_time_ms) * 207 / 500));
+            }
             private void renderLed(SharpDX.RectangleF rect, clsMeterItem mi, clsMeter m, bool draw_led)
             {
                 clsLed led = (clsLed)mi;
@@ -34208,7 +34253,7 @@ namespace Thetis
                 float h = rect.Height * (mi.Size.Height / m.YRatio);
 
                 bool do_cover_fade = (mi.FadeOnRx && !m.MOX) || (mi.FadeOnTx && m.MOX);
-                if (!do_cover_fade && (led.PanelBackColour1 != led.PanelBackColour2))
+                if ((_meter_gpu == null || !draw_led) && !do_cover_fade && (led.PanelBackColour1 != led.PanelBackColour2)) // MW0LGE(ai)
                 {
                     if (m.MOX != mi.MOXFadeToggle)
                     {
@@ -34221,7 +34266,7 @@ namespace Thetis
                         updateInterval = Math.Min(updateInterval, 500);
                         // fade to take half a second
                         int steps_needed = (int)Math.Ceiling(500 / (float)updateInterval);
-                        int stepSize = (int)Math.Ceiling(207 / (float)steps_needed); // 255-48 = 207
+                        int stepSize = fadeStep(steps_needed); // 255-48 = 207
 
                         mi.FadeValue += stepSize;
                         if (mi.FadeValue > 255) mi.FadeValue = 255;
@@ -34297,7 +34342,7 @@ namespace Thetis
                     int updateInterval = _quickest_update_interval;// m.QuickestUpdateInterval(m.MOX, false);
                     updateInterval = Math.Min(updateInterval, intervalSpeed);
                     int steps_needed = (int)Math.Ceiling(intervalSpeed / (float)updateInterval);
-                    float stepSize = 1 / (float)steps_needed;
+                    float stepSize = _meter_gpu == null ? 1 / (float)steps_needed : (float)Math.Min(1, Math.Max(1, _delta_time_ms) / intervalSpeed); // MW0LGE(ai)
 
                     System.Drawing.Color c;
                     if (led.PulsateUp)
@@ -34319,7 +34364,7 @@ namespace Thetis
                         float posY = y + led.OffsetY * (targetWidth * m.YRatio);
                         SharpDX.RectangleF igrect = new SharpDX.RectangleF(posX - (xSize / 2f), posY - (ySize / 2f), xSize, ySize);
 
-                        _renderTarget.FillRectangle(igrect, getDXBrushForColour(c, 255));
+                        meterFill(igrect, getDXBrushForColour(c, 255));
                     }
                 }
             }
@@ -34335,7 +34380,7 @@ namespace Thetis
                 bool scrolling = false;
 
                 bool do_cover_fade = (mi.FadeOnRx && !m.MOX) || (mi.FadeOnTx && m.MOX);
-                if (!do_cover_fade && (text_overlay.PanelBackColour1 != text_overlay.PanelBackColour2))
+                if ((_meter_gpu == null || !render_text) && !do_cover_fade && (text_overlay.PanelBackColour1 != text_overlay.PanelBackColour2)) // MW0LGE(ai)
                 {
                     if (m.MOX != mi.MOXFadeToggle)
                     {
@@ -34348,7 +34393,7 @@ namespace Thetis
                         updateInterval = Math.Min(updateInterval, 500);
                         // fade to take half a second
                         int steps_needed = (int)Math.Ceiling(500 / (float)updateInterval);
-                        int stepSize = (int)Math.Ceiling(207 / (float)steps_needed); // 255-48 = 207
+                        int stepSize = fadeStep(steps_needed); // 255-48 = 207
 
                         mi.FadeValue += stepSize;
                         if (mi.FadeValue > 255) mi.FadeValue = 255;
@@ -34477,7 +34522,8 @@ namespace Thetis
                 }
                 return scrolling;
             }
-            private (byte[], byte[], bool) buildWaterfall(clsFilterItem filter)
+            // MW0LGE(ai) WaterfallMin advances AGC. Use the same sample for the row and its palette.
+            private (byte[], byte[], bool) buildWaterfall(clsFilterItem filter, float low_threshold, float high_threshold, float[] colour_ramp = null)
             {
                 //B8G8R8A8
                 System.Drawing.Color low_colour = filter.WaterfallLowColour;
@@ -34485,9 +34531,7 @@ namespace Thetis
                 int R = 0, G = 0, B = 0;
                 int pixel_size = 4;
                 int pixel_wdith = MiniSpec.PIXELS;
-                float low_threshold = filter.WaterfallMin;
-                float high_threshold = filter.WaterfallMax;
-                float[] waterfall_data = filter.SpectrumData;
+                float[] waterfall_data = colour_ramp ?? filter.SpectrumData;
                 float[] greyscale_data = filter.GreyscaleData;
                 byte[] row_rx = new byte[pixel_wdith * pixel_size];
                 byte[] row_tx = new byte[pixel_wdith * pixel_size];
@@ -35423,6 +35467,7 @@ namespace Thetis
                         break;
                 }
 
+                if (colour_ramp != null) return (row_rx, row_tx, true); // MW0LGE(ai) Shader applies attenuation per bin.
                 // apply greyscale
                 for (int i = 0; i < pixel_wdith; i++)
                 {
@@ -35529,10 +35574,10 @@ namespace Thetis
                     hightlight3 = !dial.Pressed && outside_main_circle && zone3.Contains(mouse_raw_x, mouse_raw_y); // lock
                 }
 
-                _renderTarget.FillRectangle(new SharpDX.RectangleF(zone0.X, zone0.Y, zone0.Width, zone0.Height), dial.VFOA ? button_on : (hightlight0 ? button_highlight : button_off) );
-                _renderTarget.FillRectangle(new SharpDX.RectangleF(zone1.X, zone1.Y, zone1.Width, zone1.Height), !dial.VFOA ? button_on : (hightlight1 ? button_highlight : button_off));
-                _renderTarget.FillRectangle(new SharpDX.RectangleF(zone2.X, zone2.Y, zone2.Width, zone2.Height), dial.Accelerate ? button_on : (hightlight2 ? button_highlight : button_off));
-                _renderTarget.FillRectangle(new SharpDX.RectangleF(zone3.X, zone3.Y, zone3.Width, zone3.Height), dial.Lock ? button_on : (hightlight3 ? button_highlight : button_off));
+                meterFill(new SharpDX.RectangleF(zone0.X, zone0.Y, zone0.Width, zone0.Height), dial.VFOA ? button_on : (hightlight0 ? button_highlight : button_off) );
+                meterFill(new SharpDX.RectangleF(zone1.X, zone1.Y, zone1.Width, zone1.Height), !dial.VFOA ? button_on : (hightlight1 ? button_highlight : button_off));
+                meterFill(new SharpDX.RectangleF(zone2.X, zone2.Y, zone2.Width, zone2.Height), dial.Accelerate ? button_on : (hightlight2 ? button_highlight : button_off));
+                meterFill(new SharpDX.RectangleF(zone3.X, zone3.Y, zone3.Width, zone3.Height), dial.Lock ? button_on : (hightlight3 ? button_highlight : button_off));
 
                 dial.VFOAHighlighted = hightlight0 && !hightlight1;
                 dial.VFOBHighlighted = hightlight1 && !hightlight0;
@@ -35541,7 +35586,7 @@ namespace Thetis
 
                 //large circle                
                 Ellipse elipse = new Ellipse(centre, w / 2f, w / 2f);
-                _renderTarget.FillEllipse(elipse, main_circle_brush);
+                meterDisc(elipse, main_circle_brush);
 
                 float ring_radius = (w * 0.65f) / 2f;
                 elipse.RadiusX = ring_radius;
@@ -35565,10 +35610,11 @@ namespace Thetis
                                 speed_brush = marker_speed_brush;
                                 break;
                         }
-                        _renderTarget.DrawEllipse(elipse, speed_brush, (w * 0.025f));
+                        meterDisc(elipse, speed_brush, (w * 0.025f));
                     }
                 }
                 //dotted ring
+                _meter_gpu?.Flush(); // MW0LGE(ai)
                 _renderTarget.DrawEllipse(elipse, main_ring_brush, (w * 0.005f), _dash_style);
 
                 float mouse_x = (dial.MouseMovePoint.X - x) / w;
@@ -35629,7 +35675,7 @@ namespace Thetis
                 elipse.Point.Y = centre.Y - (float)Math.Sin(radians) * ring_radius;
                 elipse.RadiusX = marker_radius;
                 elipse.RadiusY = marker_radius;
-                _renderTarget.FillEllipse(elipse, dial.Pressed ? marker_pressed_brush : marker_brush);
+                meterDisc(elipse, dial.Pressed ? marker_pressed_brush : marker_brush);
 
                 //contrain mouse
                 //if (dial.Pressed)
@@ -35809,7 +35855,13 @@ namespace Thetis
                         int tot_data = filter.SpectrumData.Length;
                         float x_step = width_between_slopes / tot_data;                                                
 
-                        if (filter.DispMode == clsFilterItem.FIDisplayMode.PANADAPTOR || filter.DispMode == clsFilterItem.FIDisplayMode.PANAFALL)
+                        if (_meter_gpu != null && (filter.DispMode == clsFilterItem.FIDisplayMode.PANADAPTOR || filter.DispMode == clsFilterItem.FIDisplayMode.PANAFALL))
+                        {
+                            SharpDX.RectangleF area = new SharpDX.RectangleF(extent_l, top_pos, width_between_slopes, spectrum_height);
+                            _renderTarget.FillRectangle(area, getDXBrushForColour(meter_back_colour));
+                            _meter_gpu.Spectrum(filter, area, line_base_colour, fill_base_colour);
+                        }
+                        else if (filter.DispMode == clsFilterItem.FIDisplayMode.PANADAPTOR || filter.DispMode == clsFilterItem.FIDisplayMode.PANAFALL)
                         {
                             float spec_range = filter.SpectrumGridRange;
                             int grid_max = filter.SpectrumGridMax;
@@ -35888,9 +35940,14 @@ namespace Thetis
                             //waterfall
                             if (m.Power)
                             {
-                                if (!_waterfall_row_added && filter.FrameCount == 0)
+                                if (_meter_gpu != null)
                                 {
-                                    (byte[] waterfall_row_rx, byte[] waterfall_row_tx, bool row_ok) = buildWaterfall(filter);
+                                    if (!_waterfall_row_added && filter.FrameCount == 0)
+                                        _waterfall_row_added = _meter_gpu.Advance(filter);
+                                }
+                                else if (!_waterfall_row_added && filter.FrameCount == 0)
+                                {
+                                    (byte[] waterfall_row_rx, byte[] waterfall_row_tx, bool row_ok) = buildWaterfall(filter, filter.WaterfallMin, filter.WaterfallMax); // MW0LGE(ai)
 
                                     if (row_ok)
                                     {
@@ -35951,8 +36008,16 @@ namespace Thetis
                             _renderTarget.PushAxisAlignedClip(clip_rect, AntialiasMode.Aliased);
                             _renderTarget.FillRectangle(clip_rect, getDXBrushForColour(meter_back_colour));
 
-                            _renderTarget.DrawBitmap(_filter_display_waterfall_bmp_tx, dest_rect_tx, 1f, BitmapInterpolationMode.Linear);
-                            _renderTarget.DrawBitmap(_filter_display_waterfall_bmp, dest_rect_rx, 1f, BitmapInterpolationMode.Linear);
+                            if (_meter_gpu != null)
+                            {
+                                _meter_gpu.Blit(1, dest_rect_tx);
+                                _meter_gpu.Blit(0, dest_rect_rx);
+                            }
+                            else
+                            {
+                                _renderTarget.DrawBitmap(_filter_display_waterfall_bmp_tx, dest_rect_tx, 1f, BitmapInterpolationMode.Linear);
+                                _renderTarget.DrawBitmap(_filter_display_waterfall_bmp, dest_rect_rx, 1f, BitmapInterpolationMode.Linear);
+                            }
 
                             _renderTarget.PopAxisAlignedClip();
                         }
@@ -36526,7 +36591,7 @@ namespace Thetis
                         updateInterval = Math.Min(updateInterval, 500);
                         // fade to take half a second
                         int steps_needed = (int)Math.Ceiling(500 / (float)updateInterval);
-                        int stepSize = (int)Math.Ceiling(207 / (float)steps_needed); // 255-48 = 207
+                        int stepSize = fadeStep(steps_needed); // 255-48 = 207
 
                         mi.FadeValue += stepSize;
                         if (mi.FadeValue > 255) mi.FadeValue = 255;
@@ -36621,14 +36686,15 @@ namespace Thetis
 
                             clsHistoryItem.HistoryData hd1 = his.History1[n];
                             float end_y1 = (hd1.value - min1) * y_scale1;
-                            _renderTarget.DrawLine(
+                            meterLine(
                             new RawVector2(last_x, base_y - last_y1),
                             new RawVector2(end_x, base_y - end_y1),
                             getDXBrushForColour(his.Axis1Colour), data_line_width);
                             last_y1 = end_y1;
                             last_x = end_x;
                         }
-                        _renderTarget.PopAxisAlignedClip();
+                        try { _meter_gpu?.Flush(); } // MW0LGE(ai)
+                        finally { _renderTarget.PopAxisAlignedClip(); }
                     }
                 }
                 lock (his.DataLock0)
@@ -36673,7 +36739,7 @@ namespace Thetis
                             float end_x = start_x + (n * pix_spacing);
                             float end_y0 = (hd0.value - min0) * y_scale0;
 
-                            _renderTarget.DrawLine(
+                            meterLine(
                                 new RawVector2(last_x, base_y - last_y0),
                                 new RawVector2(end_x, base_y - end_y0),
                                 getDXBrushForColour(his.Axis0Colour), data_line_width);
@@ -36687,7 +36753,8 @@ namespace Thetis
 
                             last_x = end_x;
                         }
-                        _renderTarget.PopAxisAlignedClip();
+                        try { _meter_gpu?.Flush(); } // MW0LGE(ai)
+                        finally { _renderTarget.PopAxisAlignedClip(); }
 
                         // time tags
                         foreach (clsHistoryItem.HistoryData hd in time_tags)
@@ -36755,7 +36822,7 @@ namespace Thetis
                         updateInterval = Math.Min(updateInterval, 500);
                         // fade to take half a second
                         int steps_needed = (int)Math.Ceiling(500 / (float)updateInterval);
-                        int stepSize = (int)Math.Ceiling(207 / (float)steps_needed); // 255-48 = 207
+                        int stepSize = fadeStep(steps_needed); // 255-48 = 207
 
                         mi.FadeValue += stepSize;
                         if (mi.FadeValue > 255) mi.FadeValue = 255;
@@ -36789,7 +36856,7 @@ namespace Thetis
                         updateInterval = Math.Min(updateInterval, 500);
                         // fade to take half a second
                         int steps_needed = (int)Math.Ceiling(500 / (float)updateInterval);
-                        int stepSize = (int)Math.Ceiling(207 / (float)steps_needed); // 255-48 = 207
+                        int stepSize = fadeStep(steps_needed); // 255-48 = 207
 
                         mi.FadeValue += stepSize;
                         if (mi.FadeValue > 255) mi.FadeValue = 255;
@@ -36912,6 +36979,7 @@ namespace Thetis
                 float xShift = rotator.ViewMode == clsRotatorItem.RotatorMode.BOTH ? 2f * (w * 0.0125f) : 0;
                 float radius_stop_circle = rotator.ViewMode == clsRotatorItem.RotatorMode.ELE ? (h * 0.09f) / 2f : (h * 0.15f) / 2f; // to include the numbers when clicking to move the rotator
                 bool mouse_over_stop = false;
+                bool draw_scale = _meter_gpu == null || _meter_gpu.DrawRotatorScale(mi); // MW0LGE(ai)
 
                 if (rotator.Primary)
                 {
@@ -36937,7 +37005,7 @@ namespace Thetis
                     bool cardinals = rotator.ShowCardinals;
                     bool show_beam_width = rotator.ShowBeamWidth;
                     float beam_width = rotator.BeamWidth;
-                    if (cardinals)
+                    if (draw_scale && cardinals)
                     {
                         // small dots
                         for (int deg = 0; deg <= 350; deg += 10)
@@ -37002,7 +37070,7 @@ namespace Thetis
                         }
 
                     }
-                    else
+                    else if (draw_scale)
                     {
                         for (int deg = 0; deg <= 350; deg += 10)
                         {
@@ -37028,6 +37096,7 @@ namespace Thetis
                         }
                     }
 
+                    _meter_gpu?.FinishItem(); // MW0LGE(ai) Composite the scale below the moving pointer.
                     // beam width
                     if (show_beam_width)
                     {
@@ -37068,23 +37137,24 @@ namespace Thetis
                     cx = centre.X + radius_tip_arrow * (float)Math.Cos(rad);
                     cy = centre.Y + radius_tip_arrow * (float)Math.Sin(rad);
                     pointer_tip.X = cx; pointer_tip.Y = cy;
-                    _renderTarget.DrawLine(centre, pointer_tip, line_br, h * 0.01f);
+                    meterLine(centre, pointer_tip, line_br, h * 0.01f);
 
                     // arrow side, offset 3 degrees, and inset
                     rad = (degrees_az - 90 - 3) * (float)Math.PI / 180.0f; // Convert degrees to radians, and -90 to top
                     cx = centre.X + radius_inner_arrow * (float)Math.Cos(rad);
                     cy = centre.Y + radius_inner_arrow * (float)Math.Sin(rad);
                     pos.X = cx; pos.Y = cy;
-                    _renderTarget.DrawLine(pointer_tip, pos, line_br, h * 0.01f);
+                    meterLine(pointer_tip, pos, line_br, h * 0.01f);
 
                     rad = (degrees_az - 90 + 3) * (float)Math.PI / 180.0f; // Convert degrees to radians, and -90 to top
                     cx = centre.X + radius_inner_arrow * (float)Math.Cos(rad);
                     cy = centre.Y + radius_inner_arrow * (float)Math.Sin(rad);
                     pos.X = cx; pos.Y = cy;
-                    _renderTarget.DrawLine(pointer_tip, pos, line_br, h * 0.01f);
+                    meterLine(pointer_tip, pos, line_br, h * 0.01f);
                     //
 
                     // az text
+                    _meter_gpu?.Flush(); // MW0LGE(ai)
                     if (rotator.ViewMode == clsRotatorItem.RotatorMode.BOTH)
                     {
                         cx = x + w * 0.75f;
@@ -37123,7 +37193,7 @@ namespace Thetis
                                 elipse.Point.X = centre.X;
                                 elipse.Point.Y = centre.Y;
                                 elipse.RadiusX = radius_stop_circle; elipse.RadiusY = radius_stop_circle;
-                                _renderTarget.FillEllipse(elipse, getDXBrushForColour(System.Drawing.Color.Red));
+                                meterDisc(elipse, getDXBrushForColour(System.Drawing.Color.Red));
                                 mouse_over_stop = true;
                                 _dragging_rotator_degrees = -999;
                             }
@@ -37152,7 +37222,7 @@ namespace Thetis
                                     elipse.Point.X = centre.X;
                                     elipse.Point.Y = centre.Y;
                                     elipse.RadiusX = h * 0.015f; elipse.RadiusY = h * 0.015f;
-                                    _renderTarget.FillEllipse(elipse, big_dot_br);
+                                    meterDisc(elipse, big_dot_br);
 
                                     //get the angle through the mouse using atan2, radians
                                     float deltaX = rotator.MouseMovePoint.X - centre.X;
@@ -37161,7 +37231,7 @@ namespace Thetis
                                     cx = centre.X + radius_tip_arrow * (float)Math.Cos(rad);
                                     cy = centre.Y + radius_tip_arrow * (float)Math.Sin(rad);
 
-                                    _renderTarget.DrawLine(centre, new Vector2(cx, cy), rotator_control_br, h * 0.01f);
+                                    meterLine(centre, new Vector2(cx, cy), rotator_control_br, h * 0.01f);
 
                                     temp_degrees = rad * (180.0f / (float)Math.PI); // the angle we need to send
                                     temp_degrees = (temp_degrees + 90) % 360;
@@ -37186,20 +37256,21 @@ namespace Thetis
                             cx = centre.X + radius_tip_arrow * (float)Math.Cos(rad);
                             cy = centre.Y + radius_tip_arrow * (float)Math.Sin(rad);
 
-                            _renderTarget.DrawLine(centre, new Vector2(cx, cy), rotator_control_br, h * 0.01f);
+                            meterLine(centre, new Vector2(cx, cy), rotator_control_br, h * 0.01f);
 
                             if (mouse_over_stop) //draw over the top again
                             {
                                 elipse.Point.X = centre.X;
                                 elipse.Point.Y = centre.Y;
                                 elipse.RadiusX = radius_stop_circle; elipse.RadiusY = radius_stop_circle;
-                                _renderTarget.FillEllipse(elipse, getDXBrushForColour(System.Drawing.Color.Red));
+                                meterDisc(elipse, getDXBrushForColour(System.Drawing.Color.Red));
                             }
                         }
                     }
                 }
                 else
                 {
+                    _meter_gpu?.Flush(); // MW0LGE(ai)
                     if (rotator.ViewMode == clsRotatorItem.RotatorMode.AZ) return; // ele is not drawn
 
                     Vector2 centre = new Vector2(0, 0);// = new Vector2(xShift + x + h / 2f, y + h / 2f);
@@ -37234,7 +37305,7 @@ namespace Thetis
                         centre.Y = y + h / 2f;
                     }
 
-                    for (int deg = 0; deg <= 90; deg += 5)
+                    for (int deg = 0; draw_scale && deg <= 90; deg += 5)
                     {
                         rad = (deg - 90) * (float)Math.PI / 180.0f; // Convert degrees to radians, and -90 to top
                         cx = centre.X + radius * (float)Math.Cos(rad);
@@ -37257,29 +37328,31 @@ namespace Thetis
                         }
                     }
 
+                    _meter_gpu?.FinishItem(); // MW0LGE(ai)
                     float degrees_ele = Math.Abs(rotator.Value) % 90f;
                     // arrow tip
                     rad = (-degrees_ele) * (float)Math.PI / 180.0f; // Convert degrees to radians, and -90 to top
                     cx = centre.X + radius_tip_arrow * (float)Math.Cos(rad);
                     cy = centre.Y + radius_tip_arrow * (float)Math.Sin(rad);
                     pointer_tip.X = cx; pointer_tip.Y = cy;
-                    _renderTarget.DrawLine(centre, pointer_tip, line_br, h * 0.01f);
+                    meterLine(centre, pointer_tip, line_br, h * 0.01f);
 
                     // arrow side, offset 3 degrees, and inset
                     rad = (-degrees_ele - 3) * (float)Math.PI / 180.0f; // Convert degrees to radians, and -90 to top
                     cx = centre.X + radius_inner_arrow * (float)Math.Cos(rad);
                     cy = centre.Y + radius_inner_arrow * (float)Math.Sin(rad);
                     pos.X = cx; pos.Y = cy;
-                    _renderTarget.DrawLine(pointer_tip, pos, line_br, h * 0.01f);
+                    meterLine(pointer_tip, pos, line_br, h * 0.01f);
 
                     rad = (-degrees_ele + 3) * (float)Math.PI / 180.0f; // Convert degrees to radians, and -90 to top
                     cx = centre.X + radius_inner_arrow * (float)Math.Cos(rad);
                     cy = centre.Y + radius_inner_arrow * (float)Math.Sin(rad);
                     pos.X = cx; pos.Y = cy;
-                    _renderTarget.DrawLine(pointer_tip, pos, line_br, h * 0.01f);
+                    meterLine(pointer_tip, pos, line_br, h * 0.01f);
                     //
 
                     // ele text
+                    _meter_gpu?.Flush(); // MW0LGE(ai)
                     if (rotator.ViewMode == clsRotatorItem.RotatorMode.ELE)
                     {
                         cx = x + w * 0.4f;
@@ -37312,7 +37385,7 @@ namespace Thetis
                                 elipse.Point.X = centre.X;
                                 elipse.Point.Y = centre.Y;
                                 elipse.RadiusX = radius_stop_circle; elipse.RadiusY = radius_stop_circle;
-                                _renderTarget.FillEllipse(elipse, getDXBrushForColour(System.Drawing.Color.Red));
+                                meterDisc(elipse, getDXBrushForColour(System.Drawing.Color.Red));
                                 mouse_over_stop = true;
                                 _dragging_rotator_degrees = -999;
                             }
@@ -37353,9 +37426,9 @@ namespace Thetis
                                     elipse.Point.X = centre.X;
                                     elipse.Point.Y = centre.Y;
                                     elipse.RadiusX = h * 0.015f; elipse.RadiusY = h * 0.015f;
-                                    _renderTarget.FillEllipse(elipse, big_dot_br);
+                                    meterDisc(elipse, big_dot_br);
 
-                                    _renderTarget.DrawLine(centre, new Vector2(cx, cy), rotator_control_br, h * 0.01f);
+                                    meterLine(centre, new Vector2(cx, cy), rotator_control_br, h * 0.01f);
 
                                     _showing_rotator_ele_drag = true;
                                     _dragging_rotator_degrees = temp_degrees;
@@ -37379,14 +37452,14 @@ namespace Thetis
                             cx = centre.X + radius_tip_arrow * (float)Math.Cos(rad);
                             cy = centre.Y + radius_tip_arrow * (float)Math.Sin(rad);
 
-                            _renderTarget.DrawLine(centre, new Vector2(cx, cy), rotator_control_br, h * 0.01f);
+                            meterLine(centre, new Vector2(cx, cy), rotator_control_br, h * 0.01f);
 
                             if (mouse_over_stop) // draw over the top again
                             {
                                 elipse.Point.X = centre.X;
                                 elipse.Point.Y = centre.Y;
                                 elipse.RadiusX = radius_stop_circle; elipse.RadiusY = radius_stop_circle;
-                                _renderTarget.FillEllipse(elipse, getDXBrushForColour(System.Drawing.Color.Red));
+                                meterDisc(elipse, getDXBrushForColour(System.Drawing.Color.Red));
                             }
                         }
                     }
@@ -37449,6 +37522,16 @@ namespace Thetis
                 float radiusX = w / 2f;
                 float radiusY = h / 2f;
 
+                // MW0LGE(ai) Match the calibrated wedge, overlap, diamond slits and centre cap.
+                if (_meter_gpu != null)
+                {
+                    float degrees = percX <= 0.01f ? 180 : percX >= 1f ?
+                        (int)(360 * (percX - 1f)) / 2f : (360 - (int)(360 * percX)) / 2f;
+                    _meter_gpu.Shape(new Vector4(x, y, x + w, y + h), getDXBrushForColour(overlapColour, 255),
+                        3, 0, (float)degToRad(degrees), percX >= 1 ? 1 : 0);
+                    meterDisc(new Ellipse(centre, w / 6f, w / 6f), getDXBrushForColour(System.Drawing.Color.FromArgb(32, 32, 32)));
+                    return;
+                }
                 if (percX <= 0.01f)
                 {
                     // closed
@@ -37606,11 +37689,11 @@ namespace Thetis
 
                 //peak hold marker
                 if (cbi.PeakHold)
-                    _renderTarget.DrawLine(new SharpDX.Vector2(maxHistory_x, y), new SharpDX.Vector2(maxHistory_x, y + h), peakHoldMarkerColour, cbi.StrokeWidth);
+                    meterLine(new SharpDX.Vector2(maxHistory_x, y), new SharpDX.Vector2(maxHistory_x, y + h), peakHoldMarkerColour, cbi.StrokeWidth);
 
                 //value marker
                 if (cbi.ShowMarker)
-                    _renderTarget.DrawLine(new SharpDX.Vector2(xPos, y), new SharpDX.Vector2(xPos, y + h), markerColour, cbi.StrokeWidth);
+                    meterLine(new SharpDX.Vector2(xPos, y), new SharpDX.Vector2(xPos, y + h), markerColour, cbi.StrokeWidth);
             }
             private clsMeterItem renderHBar(SharpDX.RectangleF rect, clsMeterItem mi, clsMeter m)
             {
@@ -37690,7 +37773,7 @@ namespace Thetis
                         case clsBarItem.BarStyle.Line:
                             {
                                 SharpDX.RectangleF history = new SharpDX.RectangleF(minHistory_x, y, maxHistory_x - minHistory_x, fBarHeight);
-                                _renderTarget.FillRectangle(history, historyColour);
+                                meterFill(history, historyColour);
                             }
                             break;
                         case clsBarItem.BarStyle.Segments:
@@ -37704,14 +37787,14 @@ namespace Thetis
                                 for (i = startX; i < maxHistory_x - segmentStep; i += segmentStep)
                                 {
                                     barRect = new SharpDX.RectangleF(i, y, segmentBlockSize, fBarHeight);
-                                    _renderTarget.FillRectangle(barRect, historyColour);
+                                    meterFill(barRect, historyColour);
                                 }
 
                                 // complete the end sliver
                                 if (i < maxHistory_x)
                                 {
                                     barRect = new SharpDX.RectangleF(i, y, maxHistory_x - i, fBarHeight);
-                                    _renderTarget.FillRectangle(barRect, historyColour);
+                                    meterFill(barRect, historyColour);
                                 }
                             }
                             break;
@@ -37726,13 +37809,13 @@ namespace Thetis
 
                             SharpDX.RectangleF barRect = new SharpDX.RectangleF(x, y, fEnd - x, fBarHeight);
 
-                            _renderTarget.FillRectangle(barRect, colour);
+                            meterFill(barRect, colour);
 
                             if (fEnd < xPos) // the area in the high range
                             {
                                 // complete the bar
                                 barRect = new SharpDX.RectangleF(fEnd, y, xPos - fEnd, fBarHeight);
-                                _renderTarget.FillRectangle(barRect, colourHigh);
+                                meterFill(barRect, colourHigh);
                             }
                         }
                         break;
@@ -37751,14 +37834,14 @@ namespace Thetis
                             for (i = x; i < fEnd - segmentStep; i += segmentStep)
                             {
                                 barRect = new SharpDX.RectangleF(i, y, segmentBlockSize, fBarHeight);
-                                _renderTarget.FillRectangle(barRect, colour);
+                                meterFill(barRect, colour);
                             }
 
                             // complete the end sliver up to the high transition
                             if (i < fEnd)
                             {
                                 barRect = new SharpDX.RectangleF(i, y, fEnd - i, fBarHeight);
-                                _renderTarget.FillRectangle(barRect, colour);
+                                meterFill(barRect, colour);
                             }
 
                             if (xPos > fHighXPosTransition) // the area in the high range
@@ -37767,21 +37850,21 @@ namespace Thetis
                                 if (i < fEnd)
                                 {
                                     barRect = new SharpDX.RectangleF(fEnd, y, i + segmentBlockSize - fEnd, fBarHeight);
-                                    _renderTarget.FillRectangle(barRect, colourHigh);
+                                    meterFill(barRect, colourHigh);
                                 }
 
                                 float j;
                                 for (j = i + segmentStep; j < xPos - segmentStep; j += segmentStep)
                                 {
                                     barRect = new SharpDX.RectangleF(j, y, segmentBlockSize, fBarHeight);
-                                    _renderTarget.FillRectangle(barRect, colourHigh);
+                                    meterFill(barRect, colourHigh);
                                 }
 
                                 // complete the end sliver
                                 if (j < xPos)
                                 {
                                     barRect = new SharpDX.RectangleF(j, y, xPos - j, fBarHeight);
-                                    _renderTarget.FillRectangle(barRect, colourHigh);
+                                    meterFill(barRect, colourHigh);
                                 }
                             }
                         }
@@ -37790,13 +37873,14 @@ namespace Thetis
 
                 //peak hold marker
                 if (cbi.PeakHold)
-                    _renderTarget.DrawLine(new SharpDX.Vector2(maxHistory_x, y), new SharpDX.Vector2(maxHistory_x, y + h), peakHoldMarkerColour, cbi.StrokeWidth);
+                    meterLine(new SharpDX.Vector2(maxHistory_x, y), new SharpDX.Vector2(maxHistory_x, y + h), peakHoldMarkerColour, cbi.StrokeWidth);
 
                 //value marker
                 if (cbi.ShowMarker)
-                    _renderTarget.DrawLine(new SharpDX.Vector2(xPos, y), new SharpDX.Vector2(xPos, y + h), markerColour, cbi.StrokeWidth);
+                    meterLine(new SharpDX.Vector2(xPos, y), new SharpDX.Vector2(xPos, y + h), markerColour, cbi.StrokeWidth);
 
                 //value text
+                _meter_gpu?.Flush(); // MW0LGE(ai)
                 if (cbi.ShowValue)
                 {
                     float fontSizeEmScaled = (cbi.FontSize / 16f) * (rect.Width / 52f);
@@ -39169,7 +39253,7 @@ namespace Thetis
                 try
                 {
                     _renderTarget.AntialiasMode = AntialiasMode.Aliased;
-                    _renderTarget.Transform = Matrix3x2.Identity;
+                    _renderTarget.Transform = Matrix3x2.Translation(0, _meter_gpu?.LayerOffset ?? 0); // MW0LGE(ai)
                     _renderTarget.FillOpacityMask(b, getDXBrushForColour(iconColour, fade), OpacityMaskContent.Graphics, iconRect, new RawRectangleF(0, 0, b.Size.Width, b.Size.Height));
                 }
                 finally
@@ -39648,7 +39732,7 @@ namespace Thetis
                                         Matrix3x2 originalTransform = _renderTarget.Transform;
                                         AntialiasMode originalAM = _renderTarget.AntialiasMode;
                                         _renderTarget.AntialiasMode = AntialiasMode.Aliased;
-                                        _renderTarget.Transform = Matrix3x2.Identity;
+                                        _renderTarget.Transform = Matrix3x2.Translation(0, _meter_gpu?.LayerOffset ?? 0); // MW0LGE(ai)
 
                                         SharpDX.Direct2D1.Bitmap b = _images[icon];
 
@@ -39788,7 +39872,7 @@ namespace Thetis
                                     originalTransform = _renderTarget.Transform;
                                     originalAM = _renderTarget.AntialiasMode;
                                     _renderTarget.AntialiasMode = AntialiasMode.Aliased;
-                                    _renderTarget.Transform = Matrix3x2.Identity;
+                                    _renderTarget.Transform = Matrix3x2.Translation(0, _meter_gpu?.LayerOffset ?? 0); // MW0LGE(ai)
                                     transform_modified = true;
 
                                     SharpDX.Direct2D1.Bitmap b = _images[icon];
@@ -39822,7 +39906,7 @@ namespace Thetis
                                             originalTransform = _renderTarget.Transform;
                                             originalAM = _renderTarget.AntialiasMode;
                                             _renderTarget.AntialiasMode = AntialiasMode.Aliased;
-                                            _renderTarget.Transform = Matrix3x2.Identity;
+                                            _renderTarget.Transform = Matrix3x2.Translation(0, _meter_gpu?.LayerOffset ?? 0); // MW0LGE(ai)
                                             transform_modified = true;
                                         }
 
@@ -40617,7 +40701,7 @@ namespace Thetis
                 Matrix3x2 originalTransform = _renderTarget.Transform;
                 AntialiasMode originalAM = _renderTarget.AntialiasMode;
                 _renderTarget.AntialiasMode = AntialiasMode.Aliased;
-                _renderTarget.Transform = Matrix3x2.Identity;
+                _renderTarget.Transform = Matrix3x2.Translation(0, _meter_gpu?.LayerOffset ?? 0); // MW0LGE(ai)
                 if (disp_a)
                 {                    
                     if (_images.ContainsKey("lock")/* && _bitmap_brushes.ContainsKey("lock")*/)
@@ -41089,7 +41173,7 @@ namespace Thetis
                         for (int n = 0; n < 8; n++)
                         {
                             float fReduce = (n / 7f) * fTotalWidth;
-                            _renderTarget.DrawLine(new SharpDX.Vector2(tmpStartX, tmpStartY), new SharpDX.Vector2(tmpEndX, tmpEndY), getDXBrushForColour(System.Drawing.Color.Black, (int)ni.PeakNeedleShadowFade), fTotalWidth - fReduce);
+                            meterLine(new SharpDX.Vector2(tmpStartX, tmpStartY), new SharpDX.Vector2(tmpEndX, tmpEndY), getDXBrushForColour(System.Drawing.Color.Black, (int)ni.PeakNeedleShadowFade), fTotalWidth - fReduce);
                         }
 
                         if (Math.Abs(endX - endMaxX) > fStrokeWidth) 
@@ -41097,7 +41181,7 @@ namespace Thetis
                         else
                             ni.PeakNeedleShadowFade -= 1;
                     }
-                    _renderTarget.DrawLine(new SharpDX.Vector2(startX, startY), new SharpDX.Vector2(endMaxX, endMaxY), getDXBrushForColour(ni.PeakHoldMarkerColour, 255), fStrokeWidth);
+                    meterLine(new SharpDX.Vector2(startX, startY), new SharpDX.Vector2(endMaxX, endMaxY), getDXBrushForColour(ni.PeakHoldMarkerColour, 255), fStrokeWidth);
                 }
 
                 //shadow?
@@ -41115,12 +41199,12 @@ namespace Thetis
                     for (int n = 0; n<8; n++) 
                     {
                         float fReduce = (n / 7f) * fTotalWidth;
-                        _renderTarget.DrawLine(new SharpDX.Vector2(tmpStartX, tmpStartY), new SharpDX.Vector2(tmpEndX, tmpEndY), getDXBrushForColour(System.Drawing.Color.Black, 12), fTotalWidth - fReduce);
+                        meterLine(new SharpDX.Vector2(tmpStartX, tmpStartY), new SharpDX.Vector2(tmpEndX, tmpEndY), getDXBrushForColour(System.Drawing.Color.Black, 12), fTotalWidth - fReduce);
                     }
                 }
 
                 //needle
-                _renderTarget.DrawLine(new SharpDX.Vector2(startX, startY), new SharpDX.Vector2(endX, endY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
+                meterLine(new SharpDX.Vector2(startX, startY), new SharpDX.Vector2(endX, endY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
 
                 //marker
                 switch(ni.ReadingSource)
@@ -41152,8 +41236,8 @@ namespace Thetis
                             float rightWingX = baseX + perpX * wingHalfWidth;
                             float rightWingY = baseY + perpY * wingHalfWidth;
 
-                            _renderTarget.DrawLine(new Vector2(leftWingX, leftWingY), new Vector2(tipX, tipY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
-                            _renderTarget.DrawLine(new Vector2(rightWingX, rightWingY), new Vector2(tipX, tipY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
+                            meterLine(new Vector2(leftWingX, leftWingY), new Vector2(tipX, tipY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
+                            meterLine(new Vector2(rightWingX, rightWingY), new Vector2(tipX, tipY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
 
                             // line
                             float midXL = startX + dirX * 0.315f;
@@ -41165,7 +41249,7 @@ namespace Thetis
                             float rightX = midXL + perpX * halfLine;
                             float rightY = midYL + perpY * halfLine;
 
-                            _renderTarget.DrawLine(new Vector2(leftX, leftY), new Vector2(rightX, rightY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
+                            meterLine(new Vector2(leftX, leftY), new Vector2(rightX, rightY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
                             break;
                         }
                     case Reading.AVG_SIGNAL_STRENGTH:
@@ -41174,7 +41258,7 @@ namespace Thetis
                             float circ_rad = fStrokeWidth * 2.5f;
                             float mid_markerX = startX + (float)(Math.Cos(ang + degToRad(rotation)) * radiusX * 0.29);
                             float mid_markerY = startY + (float)(Math.Sin(ang + degToRad(rotation)) * radiusY * 0.29);
-                            _renderTarget.DrawEllipse(new Ellipse(new Vector2(mid_markerX, mid_markerY), circ_rad, circ_rad), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
+                            meterDisc(new Ellipse(new Vector2(mid_markerX, mid_markerY), circ_rad, circ_rad), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
                             break;
                         }
                     case Reading.SIGNAL_MAX_BIN:
@@ -41204,8 +41288,8 @@ namespace Thetis
                             float rightWingX = baseX + perpX * wingHalfWidth;
                             float rightWingY = baseY + perpY * wingHalfWidth;
 
-                            _renderTarget.DrawLine(new Vector2(leftWingX, leftWingY), new Vector2(tipX, tipY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
-                            _renderTarget.DrawLine(new Vector2(rightWingX, rightWingY), new Vector2(tipX, tipY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
+                            meterLine(new Vector2(leftWingX, leftWingY), new Vector2(tipX, tipY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
+                            meterLine(new Vector2(rightWingX, rightWingY), new Vector2(tipX, tipY), getDXBrushForColour(ni.Colour, 255), fStrokeWidth);
                         }
                         break;
                 }
@@ -41215,11 +41299,12 @@ namespace Thetis
                     foreach (KeyValuePair<float, PointF> kvp in ni.ScaleCalibration)
                     {
                         PointF p = kvp.Value;
-                        _renderTarget.FillEllipse(new Ellipse(new SharpDX.Vector2(x + (p.X * w), y + (p.Y * h)), 2f, 2f), getDXBrushForColour(System.Drawing.Color.Red, 255));
+                        meterDisc(new Ellipse(new SharpDX.Vector2(x + (p.X * w), y + (p.Y * h)), 2f, 2f), getDXBrushForColour(System.Drawing.Color.Red, 255));
                     }
                 }
 
-                _renderTarget.PopAxisAlignedClip();
+                try { _meter_gpu?.Flush(); } // MW0LGE(ai)
+                finally { _renderTarget.PopAxisAlignedClip(); }
             }
             private double degToRad(float deg)
             {

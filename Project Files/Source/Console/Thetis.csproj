@@ -598,6 +598,10 @@
     </Compile>
     <Compile Include="MeterManager.cs" />
     <!-- MW0LGE(ai) Container sliders -->
+    <!-- MW0LGE(ai) Container layers use their own renderer's D3D11 device. -->
+    <Compile Include="MeterShaders.cs" />
+    <Compile Include="MeterLayers.cs" />
+    <None Include="Shaders\Meter.hlsl" />
     <Compile Include="MeterSliders.cs" />
     <!-- MW0LGE(ai) Grouped console controls -->
     <Compile Include="MeterControls.cs" />
