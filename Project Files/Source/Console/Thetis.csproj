@@ -597,6 +597,22 @@
       <DependentUpon>frmSeqLog.cs</DependentUpon>
     </Compile>
     <Compile Include="MeterManager.cs" />
+    <!-- MW0LGE(ai) Container sliders -->
+    <Compile Include="MeterSliders.cs" />
+    <!-- MW0LGE(ai) Grouped console controls -->
+    <Compile Include="MeterControls.cs" />
+    <Compile Include="ConsoleControls.cs">
+      <DependentUpon>console.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="ConsoleSliders.cs">
+      <DependentUpon>console.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="SetupSliders.cs">
+      <DependentUpon>setup.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Properties\Resources.Designer.cs">
       <AutoGen>True</AutoGen>
       <DesignTime>True</DesignTime>
@@ -703,9 +719,12 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="DisplayD3DSpectrum.cs" />
+    <Compile Include="DisplayD3DDensity.cs" />
+    <Compile Include="SetupDensity.cs" />
     <Compile Include="DisplayD3DWaterfall.cs" />
     <Compile Include="DisplayD3DTiming.cs" />
     <None Include="Shaders\Spectrum.hlsl" />
+    <None Include="Shaders\Density.hlsl" />
     <None Include="Shaders\Waterfall.hlsl" />
     <None Include="Shaders\compile.cmd" />
     <EmbeddedResource Include="Shaders\*.cso">

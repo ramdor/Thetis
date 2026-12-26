@@ -50,7 +50,7 @@ namespace Thetis
 {
     class TitleBar
     {
-        public const string BUILD_NAME = "MW0LGE-dev15"; // MW0LGE(ai)
+        public const string BUILD_NAME = "MW0LGE-dev16"; // MW0LGE(ai)
         public static string GetString(bool bWithFirmware = true)
         {
             string sRevision = "." + Common.GetRevision();

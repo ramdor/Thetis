@@ -1,3 +1,43 @@
+/*  RendererChecks.cs
+
+This file is part of a program that implements a Software-Defined Radio.
+
+This code/file can be found on GitHub : https://github.com/ramdor/Thetis
+
+Copyright (C) 2026 Richard Samphire MW0LGE
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+The author can be reached by email at
+
+mw0lge@grange-lane.co.uk
+*/
+//
+//============================================================================================//
+// Dual-Licensing Statement (Applies Only to Author's Contributions, Richard Samphire MW0LGE) //
+// ------------------------------------------------------------------------------------------ //
+// For any code originally written by Richard Samphire MW0LGE, or for any modifications       //
+// made by him, the copyright holder for those portions (Richard Samphire) reserves the       //
+// right to use, license, and distribute such code under different terms, including           //
+// closed-source and proprietary licences, in addition to the GNU General Public License      //
+// granted above. Nothing in this statement restricts any rights granted to recipients under  //
+// the GNU GPL. Code contributed by others (not Richard Samphire) remains licensed under      //
+// its original terms and is not affected by this dual-licensing statement in any way.        //
+// Richard Samphire can be reached by email at :  mw0lge@grange-lane.co.uk                    //
+//============================================================================================//
+
 // MW0LGE(ai) Off-screen drawing and recovery checks. No main window, database or radio startup.
 using System;
 using System.Diagnostics;
@@ -236,6 +276,337 @@ internal static class RendererChecks
         return (float)entry.GetType().GetField("max_dBm", members).GetValue(entry);
     }
 
+    // MW0LGE(ai) Read the actual transparent spectrum layer. The grid cannot mask a missed or false hit.
+    private static object member(object instance, string name)
+    {
+        return instance.GetType().GetField(name, members).GetValue(instance);
+    }
+
+    private static object pane(int rx)
+    {
+        return ((Array)member(get("_shaders"), "_panes")).GetValue(rx - 1);
+    }
+
+    private static byte[] traceLayer(int rx)
+    {
+        return readFrame((D3D.Texture2D)member(member(pane(rx), "Target"), "Texture"));
+    }
+
+    private static int pixel(byte[] layer, int width, int x, int y)
+    {
+        return BitConverter.ToInt32(layer, (y * width + x) * 4);
+    }
+
+    private static void dpxFrame(D2D.RenderTarget rt, int width, int height, int rx, double time, bool fresh, bool spectrum = false, bool allow_failure = false)
+    {
+        set("m_dElapsedFrameStart", time);
+        set(rx == 1 ? "data_ready" : "data_ready_bottom", fresh);
+        set(rx == 1 ? "_bNoiseFloorAlreadyCalculatedRX1" : "_bNoiseFloorAlreadyCalculatedRX2", false);
+        rt.BeginDraw();
+        rt.Transform = Matrix3x2.Translation(0.5f, 0.5f);
+        rt.Clear(new SharpDX.Mathematics.Interop.RawColor4(0, 0, 0, 1));
+        if (spectrum) call("DrawSpectrumDX2D", 1, width, height, false);
+        else call("DrawPanadapterDX2D", rx == 1 ? 0 : 2 * height, width, height, rx, false);
+        rt.EndDraw();
+        require(get("_shader_error") == null && (allow_failure || get("_dpx_error") == null), "DPX fallback " + get("_dpx_error") + get("_shader_error"));
+    }
+
+    private static void dpx(int channel, int mode, int palette = 0, bool hold = false, bool clear = false,
+        int spread = 0, float cutoff = 0f, int opacity = 100, bool glow = false)
+    {
+        call("SetDpx", channel, mode, palette, 1f, 100, cutoff, opacity, spread, glow, hold, clear);
+    }
+
+    // MW0LGE(ai) Exercise the actual Peak/AVG setters and read the GPU output after a falling signal.
+    private static void checkDpxPeak(D2D.RenderTarget rt, int width, int h, ref double now, int weak, int strong)
+    {
+        Array spectra = (Array)member(member(get("console"), "specRX"), "spec_rx");
+        object spec = spectra.GetValue(0);
+        Type type = spec.GetType();
+        type.GetField("DpxChannel", members).SetValue(spec, 0);
+        PropertyInfo peak_on = type.GetProperty("PeakOn");
+        PropertyInfo native = type.GetProperty("WdspPeak", members);
+        MethodInfo sync = type.GetMethod("SyncDisplayPeak", members);
+        Type dll = _display.Assembly.GetType("Thetis.SpecHPSDRDLL", true);
+        object state = ((Array)dll.GetField("analyzers", members).GetValue(null)).GetValue(0);
+        int x = width / 2;
+        float[] data = (float[])get("new_display_data");
+        dpx(0, 0);
+        peak_on.SetValue(spec, true);
+        require((bool)native.GetValue(spec) && (int)member(state, "WaterfallAverageMode") == -1, "Native Peak missing");
+        dpx(0, 1);
+        sync.Invoke(spec, null);
+        require((bool)peak_on.GetValue(spec) && !(bool)native.GetValue(spec) && (int)member(state, "WaterfallAverageMode") == 0,
+            "DPX did not take over Peak");
+        type.GetProperty("AverageModeWF").SetValue(spec, 2);
+        type.GetProperty("AverageOn").SetValue(spec, true);
+        require((int)member(state, "WaterfallAverageMode") == 2, "DPX lost AVG");
+        type.GetProperty("AverageOn").SetValue(spec, false);
+        for (int i = 0; i < width; i++) data[i] = -70;
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        for (int i = 0; i < width; i++) data[i] = -120;
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        byte[] layer = traceLayer(1);
+        require(pixel(layer, width, x, strong) == -1, "White peak line missing " + pixel(layer, width, x, strong));
+        require(pixel(layer, width, x, weak) != 0 && pixel(layer, width, x, weak) != -1, "No live density below Peak");
+        require(pixel(layer, width, x, (weak + strong) / 2) == 0, "Peak must not fill");
+        dpxFrame(rt, width, h, 1, now += 60000, false);
+        require(pixel(traceLayer(1), width, x, strong) == -1, "Peak decayed");
+        dpx(0, 2);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(pixel(traceLayer(1), width, x, strong) == -1, "Live overlay cleared peak");
+        dpx(0, 1, spread: 3);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(pixel(traceLayer(1), width, x, strong) == -1, "Spread cleared the peak");
+        dpx(0, 1, clear: true);
+        dpxFrame(rt, width, h, 1, now += 10, false);
+        require(pixel(traceLayer(1), width, x, strong) == 0, "Clear left a peak");
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(pixel(traceLayer(1), width, x, weak) == -1, "Peak failed to restart");
+        dpx(0, 1, hold: true);
+        for (int i = 0; i < width; i++) data[i] = -70;
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(pixel(traceLayer(1), width, x, strong) == -1, "Map hold froze the live peak");
+        for (int i = 0; i < width; i++) data[i] = -120;
+        dpx(0, 1);
+        peak_on.SetValue(spec, false);
+        peak_on.SetValue(spec, true);
+        dpxFrame(rt, width, h, 1, now += 10, false);
+        int remaining = pixel(traceLayer(1), width, x, weak);
+        require(remaining != 0 && remaining != -1 && pixel(traceLayer(1), width, x, strong) == 0, "Peak toggle kept peak or erased density");
+        object second = spectra.GetValue(1);
+        type.GetField("DpxChannel", members).SetValue(second, 1);
+        dpx(1, 1, clear: true);
+        peak_on.SetValue(second, true);
+        dpxFrame(rt, width, h, 2, now += 10, true);
+        require(!(bool)native.GetValue(second) && pixel(traceLayer(2), width, x, strong) == -1, "RX2 GPU Peak");
+        dpx(1, 0);
+        sync.Invoke(second, null);
+        require((bool)native.GetValue(second) && !(bool)native.GetValue(spec), "Shared RX1/RX2 peak state");
+        peak_on.SetValue(second, false);
+        set("_mox", true);
+        set("display_duplex", true);
+        dpx(2, 0);
+        sync.Invoke(spec, null);
+        require((bool)native.GetValue(spec), "Duplex with TX density off must use native Peak");
+        dpx(2, 1);
+        sync.Invoke(spec, null);
+        require(!(bool)native.GetValue(spec), "Duplex with TX density on must use GPU Peak");
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        object tx_map = ((Array)member(get("_shaders"), "_density")).GetValue(2);
+        require((bool)member(tx_map, "PeakReady"), "No independent TX peak");
+        set("display_duplex", false);
+        set("_mox", false);
+        dpx(2, 0);
+        dpx(1, 1);
+        set("_use_shaders", false);
+        sync.Invoke(spec, null);
+        require((bool)native.GetValue(spec), "Missing Peak on Classic");
+        set("_use_shaders", true);
+        sync.Invoke(spec, null);
+        require(!(bool)native.GetValue(spec), "WDSP still holding Peak after switching back");
+        set("_dpx_error", "Test fallback");
+        sync.Invoke(spec, null);
+        require((bool)native.GetValue(spec), "Native Peak missing during fallback");
+        call("RetryDpx");
+        sync.Invoke(spec, null);
+        require(!(bool)native.GetValue(spec), "DPX Peak missing on retry");
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        peak_on.SetValue(spec, false);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        object density = ((Array)member(get("_shaders"), "_density")).GetValue(0);
+        require(member(density, "PeakRead") == null, "Peak resource retained");
+        Console.WriteLine("DPX GPU white peak, AVG, independent decay, reset, off/on and fallback passed");
+    }
+
+    private static void checkDensity(D2D.RenderTarget rt, D3D.Texture2D target, int width, int h)
+    {
+        set("m_bSpectralPeakHoldRX1", false);
+        set("m_bSpectralPeakHoldRX2", false);
+        set("m_nDecimation", 1);
+        float[] data = (float[])get("new_display_data");
+        float[] second = (float[])get("new_display_data_bottom");
+        for (int i = 0; i < width; i++)
+        {
+            data[i] = -120;
+            second[i] = -70;
+        }
+        int x = width - 7;
+        int weak = (int)(80 * h / 100f - 0.5f), strong = (int)(30 * h / 100f - 0.5f);
+        dpxFrame(rt, width, h, 1, 100, true);
+        object density = ((Array)member(get("_shaders"), "_density")).GetValue(0);
+        require(member(density, "Read") == null, "Disabled DPX allocated a map");
+        byte[] original = readFrame(target);
+        dpx(0, 1);
+        dpx(1, 1, 3);
+        double now = 120;
+        for (int n = 0; n < 32; n++)
+        {
+            data[x] = n % 8 == 7 ? -70 : -120;
+            dpxFrame(rt, width, h, 1, now += 10, true);
+        }
+        byte[] layer = traceLayer(1);
+        int common = pixel(layer, width, x, weak), rare = pixel(layer, width, x, strong);
+        require(common != 0 && rare != 0 && common != rare && pixel(layer, width, x, (weak + strong) / 2) == 0 &&
+            pixel(layer, width, x - 1, strong) == 0, "Distinct levels or false vertical bridge " + common + " " + rare);
+        require((common & 0xff0000) > (rare & 0xff0000), "Rare and frequent colour ordering");
+        dpxFrame(rt, width, h, 2, now, true);
+        byte[] other = traceLayer(2);
+        require(pixel(other, width, x, strong) != 0 && pixel(other, width, x, weak) == 0 &&
+            pixel(traceLayer(1), width, x, weak) == common, "RX2 isolation");
+        int[] counts = (int[])get("_dpx_spectra");
+        for (int n = 0; n < 100; n++) dpxFrame(rt, width, h, 1, now += 10, false);
+        require(counts[0] == 32 && counts[1] == 1 && pixel(traceLayer(1), width, x, weak) != common,
+            "Repeated presentation counted as fresh");
+        require(Math.Abs((double)member(density, "Scale") - Math.Pow(0.5, 1.31)) < 1e-6, "Elapsed time decay");
+        // Main display Pause skips the renderer. Exclude even a long pause from both maps.
+        int paused = pixel(traceLayer(1), width, x, weak);
+        set("_paused_display", true);
+        call("pauseDensity", true, now);
+        dpxFrame(rt, width, h, 1, now += 3000, true);
+        require(counts[0] == 32 && pixel(traceLayer(1), width, x, weak) == paused, "Paused hit counted");
+        set("_paused_display", false);
+        call("pauseDensity", false, now += 60000);
+        dpxFrame(rt, width, h, 1, now, false);
+        dpxFrame(rt, width, h, 2, now, false);
+        require(pixel(traceLayer(1), width, x, weak) == paused && pixel(traceLayer(2), width, x, strong) != 0,
+            "Main Pause aged the density maps");
+        dpx(0, 1, 0, true);
+        dpxFrame(rt, width, h, 1, now += 5000, true);
+        require(counts[0] == 32 && pixel(traceLayer(1), width, x, weak) == paused, "Hold changed density");
+        dpx(0, 1);
+        dpxFrame(rt, width, h, 1, now += 5000, false);
+        require(pixel(traceLayer(1), width, x, weak) == paused, "Resume aged held data");
+        dpxFrame(rt, width, h, 1, now += 3000, false);
+        int folded = pixel(traceLayer(1), width, x, weak);
+        require(folded != 0 && folded != paused && (double)member(density, "Scale") == 1, "GPU rescale lost history");
+        dpx(0, 1, 0, true, true);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(pixel(traceLayer(1), width, x, weak) == 0 && pixel(traceLayer(1), width, x, strong) == 0,
+            "Held clear failed");
+
+        dpx(0, 1);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        int previous = 0;
+        for (int palette = 0; palette < 6; palette++)
+        {
+            dpx(0, 1, palette, true, false, 0, 0, 75);
+            dpxFrame(rt, width, h, 1, now += 10, false);
+            int colour = pixel(traceLayer(1), width, x, strong);
+            require((uint)colour >> 24 == 191 && colour != previous, "Palette/opacity " + palette);
+            previous = colour;
+        }
+        dpx(0, 1, hold: true, glow: true);
+        dpxFrame(rt, width, h, 1, now += 10, false);
+        byte[] glow = traceLayer(1);
+        require(pixel(glow, width, x - 1, strong - 1) != 0 && pixel(glow, width, x - 1, strong) != 0 &&
+            pixel(glow, width, x - 2, strong) == 0, "Glow unavailable or detached from the signal");
+        dpx(0, 1, hold: true);
+        dpxFrame(rt, width, h, 1, now += 10, false);
+        require(pixel(traceLayer(1), width, x - 1, strong - 1) == 0, "Glow changed the stored readings");
+        dpx(0, 1, 0, true, false, 0, 30f);
+        dpxFrame(rt, width, h, 1, now += 10, false);
+        require(pixel(traceLayer(1), width, x, strong) == 0, "Cut-off");
+        dpx(0, 1, 0, false, false, 2);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(pixel(traceLayer(1), width, x, strong + 2) != 0 && pixel(traceLayer(1), width, x, strong + 3) == 0, "Spread");
+        set("m_dCentreFreqRX1", 7.21);
+        dpxFrame(rt, width, h, 1, now += 10, false);
+        require(pixel(traceLayer(1), width, x, strong) == 0, "Old tuning still visible");
+        dpx(0, 2);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(pixel(traceLayer(1), width, x, (weak + strong) / 2) != 0, "Live line missing");
+        set("m_nDecimation", 4);
+        dpx(0, 1);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(pixel(traceLayer(1), width, width - 1, weak) != 0, "Decimated trailing column");
+        set("m_nDecimation", 1);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        dpx(0, 1, hold: true);
+        dpxFrame(rt, width, h, 1, now += 10, false);
+        int before_tx = pixel(traceLayer(1), width, x, strong);
+        require(before_tx != 0, "No held RX signal before TX");
+        dpx(2, 1);
+        set("_mox", true);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(counts[2] == 1 && pixel(traceLayer(1), width, x, strong) == 0, "TX retained RX history");
+        set("_mox", false);
+        dpxFrame(rt, width, h, 1, now += 5000, false);
+        require(pixel(traceLayer(1), width, x, strong) == before_tx, "TX erased held RX data");
+        dpx(0, 1);
+        set("blank_bottom_display", true);
+        dpxFrame(rt, width, h, 2, now += 10, true);
+        require(counts[1] == 1, "Blanked RX2 contributed a hit");
+        set("blank_bottom_display", false);
+        dpxFrame(rt, width, h - 17, 1, now += 10, false);
+        require(pixel(traceLayer(1), width, x, strong) == 0, "Resized stale density");
+        dpxFrame(rt, width, h, 1, now += 10, true, true);
+        require(pixel(traceLayer(1), width, x, strong + 1) != 0, "Spectrum view missing density");
+        dpx(0, 0);
+        data[x] = -120;
+        set("m_dCentreFreqRX1", 0.0);
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(member(density, "Read") == null, "Map retained when disabled");
+        byte[] restored = readFrame(target);
+        for (int i = 0; i < original.Length; i++) require(original[i] == restored[i], "Changed normal spectrum after DPX");
+        dpx(0, 1);
+        selectRenderer(false, false);
+        selectRenderer(true, false);
+        dpxFrame(rt, width, h, 1, now += 10, false);
+        require(pixel(traceLayer(1), width, x, weak) == 0, "Stale history after renderer change");
+        // A different presentation rate must not change the density of the same input.
+        byte[] reference = null;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            dpx(0, 1, clear: true);
+            for (int i = 0; i < 16; i++)
+            {
+                data[x] = i % 4 == 0 ? -70 : -120;
+                if (pass != 0) dpxFrame(rt, width, h, 1, now + 5, false);
+                dpxFrame(rt, width, h, 1, now += 10, true);
+            }
+            byte[] image = traceLayer(1);
+            if (pass == 0) reference = image;
+            else for (int i = 0; i < image.Length; i++) require(image[i] == reference[i], "Refresh-dependent density");
+        }
+
+        checkDpxPeak(rt, width, h, ref now, weak, strong); // MW0LGE(ai)
+
+        // Simulate unavailable optional resources and verify normal rendering and retry.
+        data[x] = -120;
+        selectRenderer(false, false);
+        selectRenderer(true, false);
+        int[][] ramps = (int[][])get("DpxPalettes");
+        int[] first = ramps[0];
+        try
+        {
+            ramps[0] = null;
+            dpxFrame(rt, width, h, 1, now += 10, true, allow_failure: true);
+            require(get("_dpx_error") != null, "Expected DPX failure");
+            byte[] fallback = readFrame(target);
+            for (int i = 0; i < original.Length; i++) require(original[i] == fallback[i], "Changed fallback spectrum");
+        }
+        finally { ramps[0] = first; }
+        call("RetryDpx");
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(pixel(traceLayer(1), width, x, weak) != 0, "Retry failed");
+        object power = member(get("console"), "chkPower");
+        power.GetType().GetProperty("Checked").SetValue(power, false);
+        call("prepareRenderer");
+        power.GetType().GetProperty("Checked").SetValue(power, true);
+        dpxFrame(rt, width, h, 1, now += 10, false);
+        require(pixel(traceLayer(1), width, x, weak) == 0, "Map survived power off");
+        set("_tx_on_vfob", true);
+        set("_mox", true);
+        dpx(2, 1, clear: true);
+        int tx_count = counts[2];
+        dpxFrame(rt, width, h, 1, now += 10, true);
+        require(counts[2] == tx_count, "RX1 counted as TX on VFO B");
+        dpxFrame(rt, width, h, 2, now, true);
+        require(counts[2] == tx_count + 1, "No TX density on VFO B");
+        Console.WriteLine("DPX {0}px, two levels, separate RX/TX, timed decay, refresh independence, palette, glow, main Pause, hold, clear, resize, fallback, retry, power cycle and VFO B passed", width);
+    }
+
     private static void checkTiming(D2D.RenderTarget rt, int width, int h)
     {
         object console = get("console");
@@ -420,12 +791,18 @@ internal static class RendererChecks
             selectRenderer(shaders, fallback);
             if (!test && args[1] != "benchmark")
             {
-                if (args[1] == "detail") checkDetail(rt, target, width, h);
+                if (args[1] == "density") checkDensity(rt, target, width, h);
+                else if (args[1] == "detail") checkDetail(rt, target, width, h);
                 else if (args[1] == "switch") checkSwitches(rt, target, width, h);
                 else if (args[1] == "timing") checkTiming(rt, width, h);
                 else throw new ArgumentException(args[1]);
                 selectRenderer(false, false);
                 return;
+            }
+            if (args[0] == "density")
+            {
+                dpx(0, 2, spread: 2, glow: true);
+                dpx(1, 2, spread: 2, glow: true);
             }
             double[] times = new double[frames];
             for (int n = 0; n < frames + 24; n++)
@@ -454,6 +831,7 @@ internal static class RendererChecks
                         System.Threading.Thread.SpinWait(40);
                 }
                 if (n >= 24) times[n - 24] = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+                if (get("_dpx_error") != null) throw new Exception((string)get("_dpx_error"));
                 if (!fallback && get("_shader_error") != null) throw new Exception((string)get("_shader_error"));
             }
             Array.Sort(times);

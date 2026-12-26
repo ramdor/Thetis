@@ -1,3 +1,39 @@
+# run.py
+#
+# This file is part of a program that implements a Software-Defined Radio.
+#
+# This code/file can be found on GitHub : https://github.com/ramdor/Thetis
+#
+# Copyright (C) 2026 Richard Samphire MW0LGE
+#
+# This program is free software; you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation; either version 2
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+#
+# The author can be reached by email at
+#
+# mw0lge@grange-lane.co.uk
+#
+# Dual-Licensing Statement (Applies Only to Author's Contributions, Richard Samphire MW0LGE)
+# For any code originally written by Richard Samphire MW0LGE, or for any modifications
+# made by him, the copyright holder for those portions (Richard Samphire) reserves the
+# right to use, license, and distribute such code under different terms, including
+# closed-source and proprietary licences, in addition to the GNU General Public License
+# granted above. Nothing in this statement restricts any rights granted to recipients under
+# the GNU GPL. Code contributed by others (not Richard Samphire) remains licensed under
+# its original terms and is not affected by this dual-licensing statement in any way.
+# Richard Samphire can be reached by email at :  mw0lge@grange-lane.co.uk
+
 # MW0LGE(ai) Exercise the real display in isolated x64 processes after a Thetis build.
 # Add --benchmark for hardware drawing times without VSync, Present, radio or frame pacing.
 from pathlib import Path
@@ -56,8 +92,11 @@ with tempfile.TemporaryDirectory(prefix="thetis-display-tests-") as tmp:
         run("classic", "detail", width, 640, 1)
     run("classic", "switch", 5120, 640, 1)
     run("classic", "timing", 320, 512, 2)
+    # MW0LGE(ai) Check independent full-width GPU density maps, including the dual-monitor case.
+    for width in (641, 5120):
+        run("shaders", "density", width, 800, 2)
 
     if args.benchmark:
         for width, height, receivers in [(1920, 1080, 1), (1920, 1080, 2), (3840, 2160, 2), (5120, 1600, 1), (5120, 1600, 2)]:
-            for engine in ("classic", "shaders"):
+            for engine in ("classic", "shaders", "density"):
                 run(engine, "benchmark", width, height, receivers)

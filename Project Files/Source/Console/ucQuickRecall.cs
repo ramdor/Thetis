@@ -315,6 +315,32 @@ namespace Thetis
             selectVFOAEntry(m_nVFOASelectedIndex);
         }
 
+        // MW0LGE(ai) Share the history and cursor even when the original pad is hidden.
+        internal void RecallPrevious() => btnPrevious_Click(btnPrevious, EventArgs.Empty);
+        internal void RecallNext() => btnNext_Click(btnNext, EventArgs.Empty);
+
+        internal void AddContainerEntries(ContextMenuStrip menu, Func<bool> available)
+        {
+            for (int i = 0; i < m_lstVFOAFrequencies.Count; i++)
+            {
+                int index = i;
+                QuickInfo entry = m_lstVFOAFrequencies[i];
+                ToolStripMenuItem option = new ToolStripMenuItem(formatFrequencyToString(entry.dFrequency))
+                {
+                    Checked = index == m_nVFOASelectedIndex
+                };
+                option.Click += (sender, e) =>
+                {
+                    if (m_bMox || !available() || index >= m_lstVFOAFrequencies.Count ||
+                        !entry.Equals(m_lstVFOAFrequencies[index])) return;
+                    m_nVFOASelectedIndex = index;
+                    selectVFOAEntry(index);
+                    buttonClicked(EventArgs.Empty);
+                };
+                menu.Items.Add(option);
+            }
+        }
+
         private void btnPrevious_Click(object sender, EventArgs e)
         {
             if (m_nVFOASelectedIndex == -1 || m_lstVFOAFrequencies.Count <= 1) return;

@@ -1,3 +1,43 @@
+/*  DesignerChecks.cs
+
+This file is part of a program that implements a Software-Defined Radio.
+
+This code/file can be found on GitHub : https://github.com/ramdor/Thetis
+
+Copyright (C) 2026 Richard Samphire MW0LGE
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+The author can be reached by email at
+
+mw0lge@grange-lane.co.uk
+*/
+//
+//============================================================================================//
+// Dual-Licensing Statement (Applies Only to Author's Contributions, Richard Samphire MW0LGE) //
+// ------------------------------------------------------------------------------------------ //
+// For any code originally written by Richard Samphire MW0LGE, or for any modifications       //
+// made by him, the copyright holder for those portions (Richard Samphire) reserves the       //
+// right to use, license, and distribute such code under different terms, including           //
+// closed-source and proprietary licences, in addition to the GNU General Public License      //
+// granted above. Nothing in this statement restricts any rights granted to recipients under  //
+// the GNU GPL. Code contributed by others (not Richard Samphire) remains licensed under      //
+// its original terms and is not affected by this dual-licensing statement in any way.        //
+// Richard Samphire can be reached by email at :  mw0lge@grange-lane.co.uk                    //
+//============================================================================================//
+
 // MW0LGE(ai) Check the actual designer controls and Setup's settings traversal without a radio.
 using System;
 using System.Collections.Generic;
@@ -58,6 +98,23 @@ internal static class DesignerChecks
             "chkBroadcast2", "chkBroadcast384", "chkBroadcast50", "udBroadcastSQ", "chkNNRPremium1",
             "chkNNRPremium2", "udNNRFloor1", "udNNRFloor2", "chkFollowMonitor", "comboDisplayRenderer" })
             check(controls.ContainsKey(key) && controls[key] == child(setup, key), "Missing Setup setting " + key);
+        // MW0LGE(ai) All original and grouped switches must participate in normal Setup persistence.
+        Control legacy_page = child(setup, "tpLegacyItems");
+        foreach (Control left in legacy_page.Controls)
+        {
+            check(legacy_page.ClientRectangle.Contains(left.Bounds), "Clipped Legacy Items group " + left.Name);
+            foreach (Control right in legacy_page.Controls)
+                check(left == right || !left.Bounds.IntersectsWith(right.Bounds), "Legacy Items overlap " + left.Name + " / " + right.Name);
+        }
+        int switches = 0;
+        foreach (Control group in legacy_page.Controls)
+            foreach (Control item in group.Controls)
+                if (item is CheckBox)
+                {
+                    check(controls.ContainsKey(item.Name) && controls[item.Name] == item, "Missing " + item.Name);
+                    switches++;
+                }
+        check(switches == 33, "Legacy Items options"); // MW0LGE(ai) Includes PA profile visibility.
         check(!controls.ContainsKey("chkTCIWebRunning") && !controls.ContainsKey("txtTCIWebUrl") &&
             !controls.ContainsKey("_tx"), "Separate server or routing settings entered the Setup list");
         check(((CheckBox)controls["chkBroadcast384"]).Checked && ((NumericUpDown)controls["udBroadcastSQ"]).Value == 8,
@@ -73,6 +130,104 @@ internal static class DesignerChecks
             "lblPhaseOut", "lblPhaseAsymmetry" })
             check(phase.ClientRectangle.Contains(child(phase, name).Bounds), "Clipped phase control " + name);
         Console.WriteLine("Setup settings, original VAC tabs and separate storage passed");
+    }
+
+    // MW0LGE(ai) Run the same live bindings and string/NumericUpDown restore paths used by Setup.
+    private static void density(Thetis.Setup setup)
+    {
+        typeof(Thetis.Setup).GetMethod("initRendererSelection", _members).Invoke(setup, null);
+        Dictionary<string, Control> controls = new Dictionary<string, Control>();
+        typeof(Thetis.Setup).GetMethod("getControlList", _members).Invoke(setup, new object[] { setup, controls });
+        Control page = child(setup, "tpDisplayDPX");
+        check(((TabControl)page.Parent).TabPages.IndexOf((TabPage)page) == 4, "Changed existing display tabs");
+        Type display = typeof(Thetis.Setup).Assembly.GetType("Thetis.Display", true);
+        BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+        MethodInfo options = display.GetMethod("GetDpx", flags);
+        MethodInfo click = typeof(Button).GetMethod("OnClick", _members);
+        int channel = 0;
+        foreach (string suffix in new[] { "RX1", "RX2", "TX" })
+        {
+            Control group = child(page, "grpDPX" + suffix);
+            check(page.ClientRectangle.Contains(group.Bounds), "DPX group clipped");
+            foreach (Control control in group.Controls)
+            {
+                check(group.ClientRectangle.Contains(control.Bounds), "Clipped " + control.Name);
+                foreach (Control other in group.Controls)
+                    check(control == other || !control.Bounds.IntersectsWith(other.Bounds), "Overlap " + control.Name + " / " + other.Name);
+                if (control is NumericUpDown || control is ComboBox || control is CheckBox)
+                    check(controls[control.Name] == control, "DPX setting omitted " + control.Name);
+                if (control is Button) check(!controls.ContainsKey(control.Name), "Transient DPX setting saved");
+            }
+            ComboBox mode = (ComboBox)controls["comboDPXMode" + suffix];
+            ComboBox palette = (ComboBox)controls["comboDPXPalette" + suffix];
+            NumericUpDown half_life = (NumericUpDown)controls["udDPXHalfLife" + suffix];
+            CheckBox glow = (CheckBox)controls["chkDPXGlow" + suffix];
+            Button hold = (Button)child(group, "btnDPXHold" + suffix);
+            check(mode.SelectedIndex == 0 && !hold.Enabled && half_life.Value == 1 &&
+                palette.Items.Count == 6 && mode.Items.Count == 3 && glow.Checked, "DPX defaults");
+            glow.Checked = false;
+            mode.Text = "Density + live line";
+            palette.Text = "Amber";
+            half_life.Value = 2.5m;
+            check(hold.Enabled, "DPX hold unavailable");
+            click.Invoke(hold, new object[] { EventArgs.Empty });
+            object state = options.Invoke(null, new object[] { channel });
+            Type type = state.GetType();
+            check((int)type.GetField("Mode", _members).GetValue(state) == 2 &&
+                (int)type.GetField("Palette", _members).GetValue(state) == 4 &&
+                (float)type.GetField("HalfLife", _members).GetValue(state) == 2500f &&
+                !(bool)type.GetField("Glow", _members).GetValue(state) &&
+                (bool)type.GetField("Hold", _members).GetValue(state), "DPX settings " + suffix);
+            click.Invoke(child(group, "btnDPXClear" + suffix), new object[] { EventArgs.Empty });
+            object cleared = options.Invoke(null, new object[] { channel++ });
+            check((int)type.GetField("Revision", _members).GetValue(cleared) != (int)type.GetField("Revision", _members).GetValue(state),
+                "Clear did not invalidate history");
+            click.Invoke(child(group, "btnDPXDefaults" + suffix), new object[] { EventArgs.Empty });
+            check(mode.SelectedIndex == 0 && palette.SelectedIndex == 0 && !hold.Enabled && half_life.Value == 1 && glow.Checked, "DPX reset");
+        }
+        ComboBox renderer = (ComboBox)controls["comboDisplayRenderer"];
+        check(renderer.SelectedIndex == 0, "DPX enabled shaders without permission");
+        // MW0LGE(ai) The off-screen Setup form hides all its children. Check their own visibility flags.
+        check(page.Controls.Find("btnDPXRenderer", true).Length == 0, "Unexpected DPX renderer shortcut");
+        Control message = child(page, "lblDPXUnavailable");
+        MethodInfo update = typeof(Thetis.Setup).GetMethod("updateDensityStatus", _members);
+        MethodInfo state_flag = typeof(Control).GetMethod("GetState", _members);
+        Action<bool, string> verify = (active, text) =>
+        {
+            update.Invoke(setup, null);
+            foreach (Control item in page.Controls)
+            {
+                bool visible = (bool)state_flag.Invoke(item, new object[] { 2 }); // Control.STATE_VISIBLE
+                check(visible == (item == message ? !active : active), "DPX visibility " + item.Name);
+            }
+            if (!active) check(message.Text.Contains(text), "Missing shader instructions");
+        };
+        verify(false, "Setup > Display > General");
+        ComboBox saved = (ComboBox)controls["comboDPXPaletteRX1"];
+        saved.SelectedIndex = 4;
+        renderer.SelectedIndex = 1;
+        verify(false, "Waiting");
+        FieldInfo shaders = display.GetField("_shaders", flags);
+        FieldInfo failure = display.GetField("_dpx_error", flags);
+        try
+        {
+            shaders.SetValue(null, Activator.CreateInstance(shaders.FieldType, true));
+            verify(true, "");
+            failure.SetValue(null, "Test failure");
+            verify(false, "retry");
+            failure.SetValue(null, null);
+            verify(true, "");
+            renderer.SelectedIndex = 0;
+            verify(false, "Direct3D 11 (Shaders)");
+            check(saved.SelectedIndex == 4, "Switching renderer changed the DPX palette");
+        }
+        finally
+        {
+            shaders.SetValue(null, null);
+            failure.SetValue(null, null);
+            renderer.SelectedIndex = 0;
+        }
+        Console.WriteLine("DPX layout, settings recovery, hold, clear, defaults and shader availability passed");
     }
 
     private static void routing(Thetis.Setup setup)
@@ -105,6 +260,7 @@ internal static class DesignerChecks
             {
                 settings(setup);
                 routing(setup);
+                density(setup); // MW0LGE(ai)
             }
             return 0;
         }

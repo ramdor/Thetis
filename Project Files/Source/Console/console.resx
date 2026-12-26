@@ -3580,7 +3580,7 @@
     <value>MiddleCenter</value>
   </data>
   <data name="chkRX2DisplayPeak.ToolTip" xml:space="preserve">
-    <value>Peak Hold - Displays the largest signal per bin while this function is on.</value>
+    <value>Peak Hold - Shows the strongest signal at each frequency. In DPX, the white line resets when you turn Peak off or press Clear in Setup > Display > DPX.</value>
   </data>
   <data name="&gt;&gt;chkRX2DisplayPeak.Name" xml:space="preserve">
     <value>chkRX2DisplayPeak</value>
@@ -3754,7 +3754,7 @@
     <value>MiddleCenter</value>
   </data>
   <data name="chkDisplayPeak.ToolTip" xml:space="preserve">
-    <value>Peak Hold - Displays the largest signal per bin while this function is on.</value>
+    <value>Peak Hold - Shows the strongest signal at each frequency. In DPX, the white line resets when you turn Peak off or press Clear in Setup > Display > DPX.</value>
   </data>
   <data name="&gt;&gt;chkDisplayPeak.Name" xml:space="preserve">
     <value>chkDisplayPeak</value>

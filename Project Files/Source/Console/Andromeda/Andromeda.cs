@@ -4216,7 +4216,8 @@ namespace Thetis
 
                 case DSPMode.CWL:
                 case DSPMode.CWU:
-                    panelModeSpecificCW.Show();
+                    // MW0LGE(ai) The CW panel is in front of the spectrum in expanded view.
+                    panelModeSpecificCW.Visible = !IsExpandedView || !LegacyItemController.HideCW || !LegacyItemController.HideKeyer;
                     panelModeSpecificDigital.Hide();
                     panelModeSpecificFM.Hide();
                     panelModeSpecificPhone.Hide();

@@ -230,6 +230,16 @@ namespace Thetis
         WAVE_RECORD,
         VOICE_RECORD_PLAY_BUTTONS,
         ACG_MAX_MAG,
+        SLIDER, // MW0LGE(ai)
+        TX_PROFILE, // MW0LGE(ai)
+        // MW0LGE(ai) Append only. Existing container types retain their saved values.
+        RIT_XIT,
+        FILTER_EDGES,
+        FM_CONTROLS,
+        CW_CONTROLS,
+        DIGITAL_VAC,
+        QUICK_MEMORY,
+        ATTENUATOR,
         LAST
     }
     public enum BandGroups
@@ -243,7 +253,7 @@ namespace Thetis
     {
         public Dictionary<string, object> Variables;
     }
-    internal static class MeterManager
+    internal static partial class MeterManager // MW0LGE(ai)
     {
         #region MeterManager
         public enum FilterItemSnapFrequencies
@@ -1970,6 +1980,17 @@ namespace Thetis
             //public float FontSize1 { get { return _font_size_1; } set { _font_size_1 = value; } }
             //public float FontSize2 { get { return _font_size_2; } set { _font_size_2 = value; } }
 
+            // MW0LGE(ai) Apply the Setup limits on restore and import, before starting any timers.
+            public int GetUpdateInterval(int minimum = 15, int maximum = 5000)
+            {
+                return GetSetting<int>("_updateInterval", true, minimum, maximum, minimum);
+            }
+
+            public int VoiceRecordingSlots
+            {
+                get { return GetSetting<int>("buttonbox_recordplayback_slots", true, 1, clsVoiceRecordPlay.MAX_SLOTS, 8); }
+            }
+
             public Guid GetMMIOGuid(int index)
             {
                 return (Guid)GetSetting($"_mmio_guid_{index}", typeof(Guid));
@@ -2190,6 +2211,9 @@ namespace Thetis
                 case MeterType.HISTORY: return 2;
                 case MeterType.TUNESTEP_BUTTONS: return 2;
                 case MeterType.DISCORD_BUTTONS: return 2;
+                case MeterType.SLIDER: return 2; // MW0LGE(ai)
+                case MeterType controls when IsConsoleGroup(controls): // MW0LGE(ai)
+                case MeterType.TX_PROFILE: return 2; // MW0LGE(ai)
                 case MeterType.FILTER_DISPLAY: return 2;
                 case MeterType.DIAL_DISPLAY: return 2;
                 case MeterType.CUSTOM_METER_BAR: return 2;
@@ -2247,6 +2271,15 @@ namespace Thetis
                 case MeterType.CLOCK: return "Clock";
                 case MeterType.HISTORY: return "History Graph";
                 case MeterType.TUNESTEP_BUTTONS: return "Tunestep Buttons";
+                case MeterType.SLIDER: return "Slider"; // MW0LGE(ai)
+                case MeterType.TX_PROFILE: return "TX Profile"; // MW0LGE(ai)
+                case MeterType.RIT_XIT: return "RIT / XIT";
+                case MeterType.FILTER_EDGES: return "Filter Frequencies";
+                case MeterType.FM_CONTROLS: return "FM Repeater";
+                case MeterType.CW_CONTROLS: return "CW Keyer";
+                case MeterType.DIGITAL_VAC: return "Digital VAC";
+                case MeterType.QUICK_MEMORY: return "Quick Memory";
+                case MeterType.ATTENUATOR: return "Attenuator";
                 case MeterType.FILTER_DISPLAY: return "Filter Display";
                 case MeterType.DIAL_DISPLAY: return "Dial Display";
                 case MeterType.CUSTOM_METER_BAR: return "Custom Meter Bar";
@@ -3555,6 +3588,8 @@ namespace Thetis
                         clsMeter m = kvp.Value;
 
                         int nTmp = m.DelayForUpdate();
+                        // MW0LGE(ai) Match UpdateMeters' idle wait before adding the join margin.
+                        if (nTmp == int.MaxValue) nTmp = 250;
                         if (nTmp > nWait) nWait = nTmp;
                     }
                 }
@@ -3954,9 +3989,10 @@ namespace Thetis
                 {
                     clsMeter m = ms.Value;
 
-                    m.PAProfile = new_profile;
+                    m.TXProfile = new_profile; // MW0LGE(ai) TX and PA profiles are independent.
 
                     m.TXProfileChanged(new_profile);
+                    if (m.HasSliders) m.SliderChanged(); // MW0LGE(ai) Wake the profile row.
                 }
             }
         }
@@ -4348,6 +4384,16 @@ namespace Thetis
                     if (oldState != newState)
                         m.AntennasChanged(Band.FIRST, Band.FIRST, -1, -1);
                 }
+            }
+        }
+        // MW0LGE(ai) Changing broadcast FM does not change the underlying DSP mode.
+        internal static void RefreshFMButtons()
+        {
+            if (_console == null) return;
+            lock (_metersLock)
+            {
+                foreach (clsMeter meter in _meters.Values)
+                    meter.UpdateFMButtonText(_console.FMButtonText(meter.RX));
             }
         }
         private static void OnModeChangeHandler(int rx, DSPMode oldMode, DSPMode newMode, Band oldBand, Band newBand)
@@ -5263,6 +5309,7 @@ namespace Thetis
 
                     bool previousMOX = m.MOX;
                     m.MOX = rx == m.RX && newMox;
+                    if (m.HasSliders) m.SliderChanged(); // MW0LGE(ai) TX profile selection is global.
 
                     if (newMox && !oldMox) // ignore RX as tx stuff is common
                     {
@@ -6369,12 +6416,12 @@ namespace Thetis
                                                         igs.SetSetting<string>("buttonbox_recordplayback_uid", null); // will cause a new guid to be used
                                                         //clear old files as we are not copying them
                                                         string[] file_paths = igs.GetSetting<string[]>("buttonbox_recordplayback_filepaths", false, null, null, null);
-                                                        for(int n = 0; n < file_paths.Length; n++)
+                                                        for(int n = 0; file_paths != null && n < file_paths.Length; n++) // MW0LGE(ai) Older imports may omit the paths.
                                                         {
                                                             file_paths[n] = null;
                                                         }
                                                         igs.SetSetting<string[]>("buttonbox_recordplayback_filepaths", file_paths);
-                                                        int slots = igs.GetSetting<int>("buttonbox_recordplayback_slots", false, 1, clsVoiceRecordPlay.MAX_SLOTS, 8);
+                                                        int slots = igs.VoiceRecordingSlots; // MW0LGE(ai)
                                                         for (int n = 0; n < slots; n++)
                                                         {
                                                             igs.SetSetting<bool>("buttonbox_recordplayback_locked_" + n.ToString(), false);
@@ -6661,7 +6708,10 @@ namespace Thetis
                 DIAL_DISPLAY,
                 OTHER_BUTTONS,
                 WAVE_RECORD,
-                VOICE_RECORD_PLAY_BUTTONS
+                VOICE_RECORD_PLAY_BUTTONS,
+                SLIDER, // MW0LGE(ai)
+                TX_PROFILE, // MW0LGE(ai)
+                CONSOLE_GROUP // MW0LGE(ai)
             }
 
             public class clsPercCache
@@ -8913,6 +8963,17 @@ namespace Thetis
                 index = bit_group * 32 + bit;
                 return true;
             }
+            // MW0LGE(ai) Use the same mapping as a click, including user-reordered buttons.
+            internal OtherButtonId HoveredButton(int index)
+            {
+                lock (_map_lock)
+                {
+                    if (index < 0 || index >= _map.Length) return OtherButtonId.UNKNOWN;
+                    index = _map[index];
+                }
+                return index < 0 || index % 32 == 31 ? OtherButtonId.UNKNOWN : OtherButtonIdHelpers.BitToID(index / 32, index % 32);
+            }
+
             public short[] ButtonMap
             {
                 get
@@ -10147,7 +10208,7 @@ namespace Thetis
                     if (i < modes)
                     {
                         DSPMode b = (DSPMode)(start_mode + i);
-                        string mode_text = b.ToString();
+                        string mode_text = b == DSPMode.FM && _console != null ? _console.FMButtonText(_owningmeter.RX) : b.ToString(); // MW0LGE(ai)
 
                         SetText(1, i, mode_text);
 
@@ -22354,7 +22415,7 @@ namespace Thetis
 
         #endregion
         #region clsMeterItems
-        public class clsMeter
+        public partial class clsMeter // MW0LGE(ai)
         {
             // the single meter, that may contain many bars/labels/analog/images/etc
             private string _sId;
@@ -22668,6 +22729,9 @@ namespace Thetis
                     case MeterType.HISTORY: ret = variable_index == 0 ? "Left Axis" : "Right Axis"; break;
                     case MeterType.TUNESTEP_BUTTONS: ret = Reading.NONE.ToString(); break;
                     case MeterType.DISCORD_BUTTONS: ret = Reading.NONE.ToString(); break;
+                    case MeterType.SLIDER: ret = Reading.NONE.ToString(); break; // MW0LGE(ai)
+                    case MeterType controls when IsConsoleGroup(controls): // MW0LGE(ai)
+                    case MeterType.TX_PROFILE: ret = Reading.NONE.ToString(); break; // MW0LGE(ai)
                     case MeterType.FILTER_DISPLAY: ret = Reading.NONE.ToString(); break;
                     case MeterType.DIAL_DISPLAY: ret = Reading.NONE.ToString(); break;
                     case MeterType.CUSTOM_METER_BAR: ret = variable_index == 0 ? "Primary" : "Secondary"; break;
@@ -22723,6 +22787,9 @@ namespace Thetis
                     case MeterType.HISTORY: return 2;
                     case MeterType.TUNESTEP_BUTTONS: return 0;
                     case MeterType.DISCORD_BUTTONS: return 0;
+                    case MeterType.SLIDER: return 0; // MW0LGE(ai)
+                    case MeterType controls when IsConsoleGroup(controls): // MW0LGE(ai)
+                    case MeterType.TX_PROFILE: return 0; // MW0LGE(ai)
                     case MeterType.FILTER_DISPLAY: return 0;
                     case MeterType.DIAL_DISPLAY: return 0;
                     case MeterType.CUSTOM_METER_BAR: return 2;
@@ -22783,6 +22850,9 @@ namespace Thetis
                     case MeterType.HISTORY: AddHistory(nDelay, 0, out bBottom, restoreIg); break;
                     case MeterType.TUNESTEP_BUTTONS: AddTunestepButtons(nDelay, 0, out bBottom, restoreIg); break;
                     case MeterType.DISCORD_BUTTONS: AddDiscordButtons(nDelay, 0, out bBottom, restoreIg); break;
+                    case MeterType.SLIDER: addSlider(restoreIg); break; // MW0LGE(ai)
+                    case MeterType.TX_PROFILE: addControlRow(MeterType.TX_PROFILE, restoreIg); break; // MW0LGE(ai)
+                    case MeterType controls when IsConsoleGroup(controls): addControlRow(controls, restoreIg); break; // MW0LGE(ai)
                     case MeterType.FILTER_DISPLAY: AddFilterDisplay(nDelay, 0, out bBottom, 0.2f, restoreIg); break;
                     case MeterType.DIAL_DISPLAY: AddDial(nDelay, 0, out bBottom, 1f, restoreIg); break;
                     case MeterType.CUSTOM_METER_BAR: AddCustomBar(nDelay, 0, out bBottom, restoreIg); break;
@@ -26281,6 +26351,18 @@ namespace Thetis
                     }
                 }
             }
+            internal void UpdateFMButtonText(string text) // MW0LGE(ai)
+            {
+                const int fm_index = (int)DSPMode.FM - (int)DSPMode.LSB;
+                lock (_meterItemsLock)
+                {
+                    foreach (clsMeterItem item in _meterItems.Values)
+                    {
+                        if (item is clsModeButtonBox buttons && buttons.GetText(1, fm_index) != text)
+                            buttons.SetText(1, fm_index, text);
+                    }
+                }
+            }
             public void InitFilterButtons()
             {
                 if (_console == null) return;
@@ -27135,7 +27217,7 @@ namespace Thetis
                                             if (mt == MeterType.VOICE_RECORD_PLAY_BUTTONS)
                                             {
                                                 ((clsVoiceRecordPlay)bb).UniqueID = igs.GetSetting<string>("buttonbox_recordplayback_uid", false, null, null, null);
-                                                int slots = igs.GetSetting<int>("buttonbox_recordplayback_slots", false, 1, clsVoiceRecordPlay.MAX_SLOTS, 8);
+                                                int slots = igs.VoiceRecordingSlots; // MW0LGE(ai)
                                                 ((clsVoiceRecordPlay)bb).Slots = slots;
                                                 ((clsVoiceRecordPlay)bb).ButtonMap = igs.GetSetting<short[]>("buttonbox_button_map", false, null, null, null);
                                                 ((clsVoiceRecordPlay)bb).SlotFilepaths = igs.GetSetting<string[]>("buttonbox_recordplayback_filepaths", false, null, null, null);
@@ -27249,7 +27331,7 @@ namespace Thetis
                                             webimg.FadeOnTx = igs.FadeOnTx;
                                             webimg.URL = igs.Text1;
                                             if (webimages != null) webimages.Add(webimg.URL);
-                                            webimg.SecondsInterval = igs.UpdateInterval;
+                                            webimg.SecondsInterval = igs.GetUpdateInterval(30, 7200); // MW0LGE(ai) Seconds
                                             webimg.BypassCache = igs.DarkMode;
                                             webimg.WidthScale = igs.EyeScale;
 
@@ -27307,7 +27389,7 @@ namespace Thetis
                                                 rotator.MMIOVariable = "--DEFAULT--";
                                             }
                                             
-                                            rotator.UpdateInterval = igs.UpdateInterval;
+                                            rotator.UpdateInterval = igs.GetUpdateInterval(); // MW0LGE(ai)
                                             rotator.ArrowColour = igs.TitleColor;
                                             rotator.BigBlobColour = igs.MarkerColour;
                                             rotator.SmallBlobColour = igs.SubMarkerColour;
@@ -27443,7 +27525,7 @@ namespace Thetis
                                             led.SizeY = igs.DecayRatio;
 
                                             if (igs.UpdateInterval < 50) igs.UpdateInterval = 100; // when it hasnt been set
-                                            led.UpdateInterval = igs.UpdateInterval;
+                                            led.UpdateInterval = igs.GetUpdateInterval(50, 10000); // MW0LGE(ai)
 
                                             if (!ignore_led_condition)
                                             {
@@ -27598,7 +27680,7 @@ namespace Thetis
                                             if (data_out == null) continue;
 
                                             data_out.MMIOGuid = igs.GetMMIOGuid(0);
-                                            data_out.UpdateInterval = igs.UpdateInterval;
+                                            data_out.UpdateInterval = igs.GetUpdateInterval(100, 5000); // MW0LGE(ai)
                                         }
                                         ig.Size = new SizeF(ig.Size.Width, 0);
                                     }
@@ -27644,6 +27726,16 @@ namespace Thetis
                                                 fc.FadeOnTx = igs.FadeOnTx;
                                             }
                                         }
+                                    }
+                                    break;
+                                case MeterType.SLIDER: // MW0LGE(ai)
+                                case MeterType controls when IsConsoleGroup(controls): // MW0LGE(ai)
+                                case MeterType.TX_PROFILE:
+                                    foreach (clsControlRow row in itemsFromID(ig.ID, false).Values.OfType<clsControlRow>())
+                                    {
+                                        float height = row.Size.Height;
+                                        setControlRow(ig, row, igs);
+                                        bRebuild |= height != row.Size.Height; // MW0LGE(ai) Only a height change moves the other rows.
                                     }
                                     break;
                                 case MeterType.FILTER_DISPLAY:
@@ -27830,7 +27922,7 @@ namespace Thetis
                                                 magicEye.MMIOVariable = "--DEFAULT--";
                                             }
 
-                                            magicEye.UpdateInterval = igs.UpdateInterval;
+                                            magicEye.UpdateInterval = igs.GetUpdateInterval(); // MW0LGE(ai)
                                             magicEye.AttackRatio = igs.AttackRatio;
                                             magicEye.DecayRatio = igs.DecayRatio;
                                             magicEye.HistoryDuration = igs.HistoryDuration;
@@ -27918,7 +28010,7 @@ namespace Thetis
                                             if (ni.Primary)
                                             {
                                                 //primary needle, as has been added first
-                                                ni.UpdateInterval = igs.UpdateInterval;
+                                                ni.UpdateInterval = igs.GetUpdateInterval(); // MW0LGE(ai)
                                                 ni.AttackRatio = igs.AttackRatio;
                                                 ni.DecayRatio = igs.DecayRatio;
                                                 ni.HistoryDuration = igs.HistoryDuration;
@@ -27960,7 +28052,7 @@ namespace Thetis
                                             else
                                             {
                                                 // not the primary needle
-                                                ni.UpdateInterval = igs.UpdateInterval;
+                                                ni.UpdateInterval = igs.GetUpdateInterval(); // MW0LGE(ai)
                                                 ni.AttackRatio = igs.AttackRatio;
                                                 ni.DecayRatio = igs.DecayRatio;
                                                 ni.FadeOnRx = igs.FadeOnRx;
@@ -28162,7 +28254,7 @@ namespace Thetis
                                                 cst.MMIOVariable = "--DEFAULT--";
                                             }
 
-                                            cst.UpdateInterval = igs.UpdateInterval;
+                                            cst.UpdateInterval = igs.GetUpdateInterval(); // MW0LGE(ai)
                                             cst.AttackRatio = igs.AttackRatio;
                                             cst.DecayRatio = igs.DecayRatio;
                                             cst.HistoryDuration = igs.HistoryDuration;
@@ -28256,7 +28348,7 @@ namespace Thetis
                                                 }
 
                                                 //primary bar, as has been added first
-                                                bi.UpdateInterval = igs.UpdateInterval;
+                                                bi.UpdateInterval = igs.GetUpdateInterval(); // MW0LGE(ai)
                                                 bi.AttackRatio = igs.AttackRatio;
                                                 bi.DecayRatio = igs.DecayRatio;
                                                 bi.FadeOnRx = igs.FadeOnRx;
@@ -28278,7 +28370,7 @@ namespace Thetis
                                             }
                                             else
                                             {
-                                                bi.UpdateInterval = igs.UpdateInterval;
+                                                bi.UpdateInterval = igs.GetUpdateInterval(); // MW0LGE(ai)
                                                 bi.AttackRatio = igs.AttackRatio;
                                                 bi.DecayRatio = igs.DecayRatio;
                                                 bi.FadeOnRx = igs.FadeOnRx;
@@ -28854,6 +28946,12 @@ namespace Thetis
                                             igs.FadeOnTx = fc.FadeOnTx;
                                         }
                                     }
+                                    break;
+                                case MeterType.SLIDER: // MW0LGE(ai)
+                                case MeterType controls when IsConsoleGroup(controls): // MW0LGE(ai)
+                                case MeterType.TX_PROFILE:
+                                    foreach (clsControlRow row in itemsFromID(ig.ID, false).Values.OfType<clsControlRow>())
+                                        row.Settings.Save(igs, !(row is clsSliderItem)); // MW0LGE(ai)
                                     break;
                                 case MeterType.FILTER_DISPLAY:
                                     {
@@ -29789,6 +29887,7 @@ namespace Thetis
                         }
                     }
                 }
+                if (HasSliders) SliderChanged(); // MW0LGE(ai) Redraw after positioning the rows.
             }
             private void setupSortedZOrder()
             {
@@ -29849,6 +29948,7 @@ namespace Thetis
                 set 
                 { 
                     _power = value;
+                    if (HasSliders) SliderChanged(); // MW0LGE(ai)
 
                     lock (_meterItemsLock)
                     {
@@ -30200,6 +30300,7 @@ namespace Thetis
                 set 
                 { 
                     _rx2Enabled = value;
+                    if (HasSliders) SliderChanged(); // MW0LGE(ai)
 
                     lock (_meterItemsLock)
                     {
@@ -30218,6 +30319,7 @@ namespace Thetis
                 set 
                 { 
                     _multiRxEnabled = value;
+                    if (HasSliders) SliderChanged(); // MW0LGE(ai)
 
                     lock (_meterItemsLock)
                     {
@@ -30318,6 +30420,16 @@ namespace Thetis
                 set 
                 { 
                     _rx = value;
+                    if (HasSliders) // MW0LGE(ai) Refresh the grouped controls that follow the container.
+                    {
+                        lock (_meterItemsLock)
+                        {
+                            foreach (clsMeterItem item in _meterItems.Values)
+                                if (item is clsConsoleGroupItem group)
+                                    group.Source.SelectReceiver(group.Settings.GroupReceiver, value);
+                        }
+                        SliderChanged();
+                    }
                 } 
             }
             public bool Duplex
@@ -30959,7 +31071,8 @@ namespace Thetis
                             clsMeterItem.MeterItemType type = mi.ItemType;
 
                             // ignore these, we dont refresh based on the update interval of these
-                            if (type == clsMeterItem.MeterItemType.BASE
+                            if (mi is clsControlRow // MW0LGE(ai) driven by changes
+                             || type == clsMeterItem.MeterItemType.BASE
                              || type == clsMeterItem.MeterItemType.CLICKBOX
                              || type == clsMeterItem.MeterItemType.DATA_OUT
                              || type == clsMeterItem.MeterItemType.FADE_COVER
@@ -31023,6 +31136,7 @@ namespace Thetis
             {
                 lock (_meterItemsLock)
                 {
+                    if (SlidersOnly) return; // MW0LGE(ai)
                     //build dictionary of all readings
                     Dictionary<Reading, object> all_readings = new Dictionary<Reading, object>();
                     List<clsMeterItem> data_nodes = new List<clsMeterItem>();
@@ -31032,7 +31146,7 @@ namespace Thetis
                     {
                         // now we need to update each item in the meter
                         clsMeterItem mi = kvp.Value;
-                        if (mi.RequiresUpdate)
+                        if (!(mi is clsControlRow) && mi.RequiresUpdate) // MW0LGE(ai)
                         {
                             if (mi.ItemType != clsMeterItem.MeterItemType.DATA_OUT)
                             {
@@ -31139,10 +31253,12 @@ namespace Thetis
                 lock (_meterItemsLock)
                 {
                     // this is called for each meter from the meter manager thread
+                    if (SlidersOnly) return int.MaxValue; // MW0LGE(ai)
                     int nDelay = int.MaxValue;
                     foreach (KeyValuePair<string, clsMeterItem> kvp in _meterItems)
                     {
                         clsMeterItem mi = kvp.Value;
+                        if (mi is clsControlRow) continue; // MW0LGE(ai)
                         int nTmp = mi.DelayUntilNextUpdate;
                         if (nTmp < nDelay) nDelay = nTmp;
                     }
@@ -31192,6 +31308,7 @@ namespace Thetis
                 set
                 {
                     _displayGroup = value;
+                    if (HasSliders) SliderChanged(); // MW0LGE(ai)
                     if (_displayGroup < 0) _displayGroup = 0;
                     if (_displayGroup > _displayGroups.Count - 1) _displayGroup = _displayGroups.Count - 1;
                 }
@@ -31285,7 +31402,7 @@ namespace Thetis
         
         #region DirectX
         //based on display.cs
-        private class DXRenderer
+        private partial class DXRenderer // MW0LGE(ai)
         {
             private const SharpDX.Direct2D1.AlphaMode _ALPHA_MODE = SharpDX.Direct2D1.AlphaMode.Premultiplied;
             private bool _bDXSetup;
@@ -31510,7 +31627,7 @@ namespace Thetis
             public bool HighlightEdge
             {
                 get { return _highlightEdge; }
-                set { _highlightEdge = value; }
+                set { _highlightEdge = value; if (_meter.HasSliders) _meter.SliderChanged(); } // MW0LGE(ai)
             }
             public bool Enabled
             {
@@ -31523,6 +31640,7 @@ namespace Thetis
                 set 
                 {
                     _backgroundColour = value;
+                    if (_meter.HasSliders) _meter.SliderChanged(); // MW0LGE(ai)
                 }
             }
             internal void RemoveAnySkinImages()
@@ -31885,6 +32003,11 @@ namespace Thetis
                     _displayTarget.MouseLeave -= OnMouseLeave;
                     _displayTarget.MouseEnter -= OnMouseEnter;
                     _displayTarget.MouseCaptureChanged -= OnMouseCaptureChanged;
+                    if (_drag_slider != null || _slider_tip != null || _button_hover != null || _profile_menu != null || _pressed_profile != null || _pressed_group != null) // MW0LGE(ai)
+                    {
+                        if (_displayTarget.InvokeRequired) _displayTarget.BeginInvoke(new Action(disposeSliderTip));
+                        else disposeSliderTip();
+                    }
                     _displayTarget.VisibleChanged -= target_VisibleChanged;
                     //_displayTarget.Click -= OnClick;
                     _displayTarget.MouseClick -= OnMouseClick;
@@ -31893,6 +32016,7 @@ namespace Thetis
                 if (!_bDXSetup) return;
 
                 _dxDisplayThreadRunning = false;
+                if (_meter.HasSliders) _meter.SliderChanged(); // MW0LGE(ai)
                 if (_dxRenderThread != null && _dxRenderThread.IsAlive && !bFromRenderThread)
                 {
                     int nWait = 0;
@@ -32057,6 +32181,7 @@ namespace Thetis
 
                             lock (_DXlock)
                             {
+                                if (_meter.HasSliders) _meter.BeginSliderFrame(); // MW0LGE(ai)
                                 if (targetWidth != _newTargetWidth || targetHeight != _newTargetHeight)
                                 {
                                     targetWidth = _newTargetWidth;
@@ -32134,6 +32259,7 @@ namespace Thetis
                                 }
                             //
 
+                                if (r != Result.Ok) _slider_only_frame = false; // MW0LGE(ai) Retry a missed presentation.
                                 if (r != Result.Ok && !(
                                     r == SharpDX.DXGI.ResultCode.WasStillDrawing/*0x887A000A*/ ||
                                     r == 0x087A0001/*DXGI_STATUS_OCCLUDED*/
@@ -32164,7 +32290,23 @@ namespace Thetis
                             int nMs = (int)objStopWatch.ElapsedMsec; // dont worry about fractions of ms
                             nSleepTime -= nMs;
                             if (nSleepTime < 1) nSleepTime = 1;
-                            Thread.Sleep(nSleepTime);
+                            // MW0LGE(ai) Slider-only panels sleep until a change. Retain the normal
+                            // deadline for other items and periodically recheck visibility and shutdown.
+                            if (_meter.HasSliders)
+                            {
+                                if (_slider_only_frame && height != int.MinValue)
+                                {
+                                    MeterManager.SetContainerHeight(_meter.ID, height);
+                                    height = int.MinValue;
+                                }
+                                while (!_meter.WaitForSlider(nSleepTime, nMs) && _slider_only_frame &&
+                                    _dxDisplayThreadRunning && _enabled && _targetVisible && _meter.HasSliders)
+                                {
+                                    nSleepTime = 250;
+                                    nMs = 0;
+                                }
+                            }
+                            else Thread.Sleep(nSleepTime);
 
                             _delta_time_ms = objStopWatch.ElapsedMsec;
 
@@ -32428,14 +32570,19 @@ namespace Thetis
             {
                 //Debug.Print(">> target resizing <<");
                 //Debug.Print($"wdith new {_newTargetWidth} was {_displayTarget.Width} , height new {_newTargetHeight} was {_displayTarget.Height}");
+                // MW0LGE(ai) The captured thumb offset and limit position use the old pixel scale.
+                if (_drag_slider != null || _pressed_profile != null || _pressed_group != null) sliderUp(null);
                 _newTargetWidth = _displayTarget.Width;
                 _newTargetHeight = _displayTarget.Height;
+                if (_meter.HasSliders) _meter.SliderChanged(); // MW0LGE(ai)
             }
             private void target_VisibleChanged(object sender, System.EventArgs e)
             {
                 //Debug.Print(">> target visible changed <<");
 
                 _targetVisible = _displayTarget.Visible;
+                if (!_targetVisible) disposeSliderTip(); // MW0LGE(ai)
+                if (_meter.HasSliders) _meter.SliderChanged(); // MW0LGE(ai)
             }
             private void OnMouseEnter(object sender, System.EventArgs e)
             {
@@ -32452,13 +32599,14 @@ namespace Thetis
                     {
                         foreach (clsMeterItem mi in m.SortedMeterItemsForZOrder)
                         {
-                            mi.MouseEntered = true;
+                            if (!(mi is clsControlRow)) mi.MouseEntered = true; // MW0LGE(ai)
                         }
                     }
                 }
             }
             private void OnMouseLeave(object sender, System.EventArgs e)
             {
+                clearButtonTip(); // MW0LGE(ai)
                 Panel pb = sender as Panel;
                 if (pb == null) return;
                 string sId = pb.Tag.ToString();
@@ -32472,6 +32620,7 @@ namespace Thetis
                     {
                         foreach (clsMeterItem mi in m.SortedMeterItemsForZOrder)
                         {
+                            if (mi is clsControlRow && mi.MouseEntered) m.SliderChanged(); // MW0LGE(ai)
                             mi.MouseEntered = false;
                             mi.MouseMovePoint = new PointF(float.MinValue, float.MinValue);
                         }
@@ -32480,6 +32629,11 @@ namespace Thetis
             }
             private void OnMouseCaptureChanged(object sender, System.EventArgs e)
             {
+                if (!_displayTarget.Capture) // MW0LGE(ai)
+                {
+                    sliderUp(null);
+                    clearButtonTip();
+                }
                 Panel pb = sender as Panel;
                 if (pb == null) return;
                 string sId = pb.Tag.ToString();
@@ -32493,6 +32647,7 @@ namespace Thetis
                     {
                         foreach (clsMeterItem mi in m.SortedMeterItemsForZOrder)
                         {
+                            if (mi is clsControlRow && mi.MouseEntered) m.SliderChanged(); // MW0LGE(ai)
                             mi.MouseEntered = false;
                             mi.MouseMovePoint = new PointF(float.MinValue, float.MinValue);
                         }
@@ -32501,6 +32656,8 @@ namespace Thetis
             }
             private void OnMouseMove(object sender, System.Windows.Forms.MouseEventArgs e)
             {
+                if (sliderMove(e)) return; // MW0LGE(ai)
+                clsMeterItem hovered = null; // MW0LGE(ai)
                 lock (_metersLock)
                 {
                     Panel pb = sender as Panel;
@@ -32532,11 +32689,23 @@ namespace Thetis
                                 if (clickRect.Contains(new SharpDX.Point(e.X, e.Y)))
                                 {
                                     mi.MouseMovePoint = new PointF(e.X, e.Y);
+                                    if (mi is clsControlRow || mi is clsButtonBox) hovered = mi; // MW0LGE(ai)
+                                    if (mi is clsControlRow row) // MW0LGE(ai) Highlight the part under the pointer, even with tips off.
+                                    {
+                                        int part = controlPart(row, e);
+                                        if (part != row.Hover)
+                                        {
+                                            row.Hover = part;
+                                            m.SliderChanged();
+                                        }
+                                    }
+                                    if (mi is clsControlRow && !mi.MouseEntered) m.SliderChanged(); // MW0LGE(ai)
                                     mi.MouseEntered = true;
                                 }
                                 else
                                 {
                                     mi.MouseMovePoint = new PointF(e.X, e.Y);
+                                    if (mi is clsControlRow && mi.MouseEntered) m.SliderChanged(); // MW0LGE(ai)
                                     mi.MouseEntered = false;
                                 }
                             }
@@ -32548,9 +32717,11 @@ namespace Thetis
                         handledEventArgs.Handled = true;
                     }
                 }
+                trackButtonTip(hovered, e); // MW0LGE(ai) Outside the meter locks.
             }
             private void OnMouseWheel(object sender, System.Windows.Forms.MouseEventArgs e)
             {
+                if (sliderWheel(e)) return; // MW0LGE(ai)
                 lock (_metersLock)
                 {
                     Panel pb = sender as Panel;
@@ -32655,6 +32826,8 @@ namespace Thetis
             }
             private void OnMouseDown(object sender, System.Windows.Forms.MouseEventArgs e)
             {
+                clearButtonTip(); // MW0LGE(ai)
+                if (sliderDown(e)) return; // MW0LGE(ai)
                 lock (_metersLock)
                 {
                     Panel pb = sender as Panel;
@@ -32709,6 +32882,7 @@ namespace Thetis
             }
             private void OnMouseUp(object sender, System.Windows.Forms.MouseEventArgs e)
             {
+                if (sliderUp(e)) return; // MW0LGE(ai)
                 lock (_metersLock)
                 {
                     Panel pb = sender as Panel;
@@ -32873,6 +33047,7 @@ namespace Thetis
 
                 lock (m._meterItemsLock)
                 {                    
+                    _slider_only_frame = m.SlidersOnly; // MW0LGE(ai)
                     _quickest_update_interval = m.QuickestUpdateInterval(m.MOX, false); // so that items being rendered have access to this info without calling it themselves
 
                     if (m.RX == _rx && m.SortedMeterItemsForZOrder != null && m.SortedMeterItemsForZOrder.Count > 0)
@@ -32990,6 +33165,15 @@ namespace Thetis
                                         break;
                                     case clsMeterItem.MeterItemType.HISTORY:
                                         renderHistory(rect, mi, m);
+                                        break;
+                                    case clsMeterItem.MeterItemType.CONSOLE_GROUP: // MW0LGE(ai)
+                                        renderConsoleGroup((clsConsoleGroupItem)mi);
+                                        break;
+                                    case clsMeterItem.MeterItemType.TX_PROFILE: // MW0LGE(ai)
+                                        renderTXProfile((clsTXProfileItem)mi, m);
+                                        break;
+                                    case clsMeterItem.MeterItemType.SLIDER: // MW0LGE(ai)
+                                        renderSlider((clsSliderItem)mi, m);
                                         break;
                                     case clsMeterItem.MeterItemType.FILTER_DISPLAY:
                                         renderFilterDisplay(rect, mi, m);
@@ -33150,6 +33334,15 @@ namespace Thetis
             // [2.10.1.0] MW0LGE
             private int fade(clsMeterItem mi, clsMeter m)
             {
+                // MW0LGE(ai) Slider availability already accounts for its assigned receiver.
+                if (mi is clsControlRow)
+                {
+                    int target = mi.Disabled ? 48 : 255;
+                    int step = Math.Max(1, (int)(Math.Min(50, _delta_time_ms) * 207 / 500));
+                    mi.FadeValue += Math.Sign(target - mi.FadeValue) * Math.Min(step, Math.Abs(target - mi.FadeValue));
+                    if (mi.FadeValue != target) m.SliderChanged();
+                    return mi.FadeValue;
+                }
                 int dimmed = 48; // the level to dim to
                 if (!mi.Disabled && !mi.FadeOnTx && m.MOX && mi.FadeValue == 255) return 255;
                 if (!mi.Disabled && !mi.FadeOnRx && !m.MOX && mi.FadeValue == 255) return 255;

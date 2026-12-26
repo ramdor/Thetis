@@ -3762,6 +3762,7 @@ namespace Thetis
                 {
                     _old_paused_display = _paused_display;
                     _paused_display = value;
+                    if (_old_paused_display != value) pauseDensity(value, _high_perf_timer.ElapsedMsec); // MW0LGE(ai)
                     console.SetupInfoBarButton(ucInfoBar.ActionTypes.DisplayPause, _paused_display);
                     pauseDisplay();
 
@@ -4982,6 +4983,7 @@ namespace Thetis
             float[] dataCopy;
 
             bool bDoVisualNotch = false;
+            bool fresh_spectrum = false; // MW0LGE(ai) Exclude synthetic CW and blanked RX2 rows.
 
             bool show_imd_measurements;
 
@@ -5017,6 +5019,7 @@ namespace Thetis
                     }
                     else
                     {
+                        fresh_spectrum = true;
                         fixed (void* rptr = &new_display_data[0])
                         fixed (void* wptr = &current_display_data[0])
                             Win32.memcpy(wptr, rptr, nDecimatedWidth * sizeof(float));
@@ -5066,6 +5069,7 @@ namespace Thetis
                     }
                     else
                     {
+                        fresh_spectrum = true;
                         fixed (void* rptr = &new_display_data_bottom[0])
                         fixed (void* wptr = &current_display_data_bottom[0])
                             Win32.memcpy(wptr, rptr, nDecimatedWidth * sizeof(float));
@@ -5334,7 +5338,8 @@ namespace Thetis
 
                 // MW0LGE(ai) Replay only drawing on a shader failure. Never repeat peak or noise calculations.
                 if (trace != null && !_shaders.DrawTrace(rx, nDecimatedWidth, nVerticalShift, local_Decimation, line_width,
-                    bSpectralPeakHold ? (bActivePeakFill ? 2 : 1) : 0))
+                    bSpectralPeakHold ? (bActivePeakFill ? 2 : 1) : 0,
+                    new DpxFrame(rx, local_mox, fresh_spectrum, left_edge, right_edge, grid_max, grid_min, fOffset, local_Decimation)))
                 {
                     for (int i = 0; i < nDecimatedWidth; i++)
                     {
@@ -5748,7 +5753,7 @@ namespace Thetis
             string window_name = (uint)window < _imd_windows.Length ? _imd_windows[window] : "Unknown";
             string detector_name = (uint)detector < _imd_detectors.Length ? _imd_detectors[detector] : "Unknown";
             string averaging = (uint)mode < _imd_averages.Length ? _imd_averages[mode] : "Unknown";
-            if (spec.PeakOn) averaging = "Off (Peak Hold)";
+            if (spec.WdspPeak) averaging = "Off (Peak Hold)"; // MW0LGE(ai) GPU peak hold leaves AVG active.
             else if (mode > 0 && mode < _imd_averages.Length)
             {
                 averaging += $", {spec.AvTau * 1000:F0} ms";
@@ -10235,6 +10240,7 @@ namespace Thetis
 
             int nDecimatedWidth = W / m_nDecimation;
 
+            bool fresh_spectrum = false; // MW0LGE(ai)
             if (!bottom && data_ready)
             {
                 if (_mox && (rx1_dsp_mode == DSPMode.CWL || rx1_dsp_mode == DSPMode.CWU))
@@ -10244,6 +10250,7 @@ namespace Thetis
                 }
                 else
                 {
+                    fresh_spectrum = true;
                     fixed (void* rptr = &new_display_data[0])
                     fixed (void* wptr = &current_display_data[0])
                         Win32.memcpy(wptr, rptr, nDecimatedWidth * sizeof(float));
@@ -10252,11 +10259,10 @@ namespace Thetis
             }
             else if (bottom && data_ready_bottom)
             {
-                {
-                    fixed (void* rptr = &new_display_data_bottom[0])
-                    fixed (void* wptr = &current_display_data_bottom[0])
-                        Win32.memcpy(wptr, rptr, nDecimatedWidth * sizeof(float));
-                }
+                fresh_spectrum = !blank_bottom_display;
+                fixed (void* rptr = &new_display_data_bottom[0])
+                fixed (void* wptr = &current_display_data_bottom[0])
+                    Win32.memcpy(wptr, rptr, nDecimatedWidth * sizeof(float));
                 data_ready_bottom = false;
             }
 
@@ -10289,6 +10295,18 @@ namespace Thetis
 
             float fOffset = rx == 1 ? RX1Offset : RX2Offset;
 
+            // MW0LGE(ai) Spectrum and Spectrascope normally draw directly through Direct2D.
+            Vector2[] trace = null;
+            DpxFrame frame = default;
+            if (_shaders != null)
+            {
+                bool tx = _mox && !(_tx_on_vfob && console.RX2Enabled);
+                float offset = fOffset + (tx ? 0 : rx == 1 ? rx1_preamp_offset - alex_preamp_offset : rx2_preamp_offset);
+                frame = new DpxFrame(rx, tx, fresh_spectrum, low, high, grid_max, grid_min, offset, m_nDecimation);
+                if (frame.Settings != null && console.PowerOn)
+                    trace = _shaders.PrepareTrace(rx, W, H, 0, m_bDX2_data_line_pen_brush, m_bDX2_data_line_pen_brush);
+            }
+
             for (int i = 0; i < nDecimatedWidth; i++)
             {
                 if (!bottom)
@@ -10318,12 +10336,19 @@ namespace Thetis
                 point.X = i * m_nDecimation;// + 0.5f; // the 0.5f pushes it into the middle of a 'pixel', so that it is not drawn half in one, and half in the other
                 point.Y = Y;// + 0.5f;
 
-                _d2dRenderTarget.DrawLine(previousPoint, point, m_bDX2_data_line_pen_brush, data_line_pen.Width);
+                if (trace != null) trace[i] = new Vector2(Y, Y);
+                else _d2dRenderTarget.DrawLine(previousPoint, point, m_bDX2_data_line_pen_brush, data_line_pen.Width);
 
                 previousPoint.X = point.X;
                 previousPoint.Y = point.Y;
             }
 
+            if (trace != null && !_shaders.DrawTrace(rx, nDecimatedWidth, 0, m_nDecimation, data_line_pen.Width, 0, frame, true))
+            {
+                for (int i = 1; i < nDecimatedWidth; i++)
+                    _d2dRenderTarget.DrawLine(new Vector2((i - 1) * m_nDecimation, trace[i - 1].X),
+                        new Vector2(i * m_nDecimation, trace[i].X), m_bDX2_data_line_pen_brush, data_line_pen.Width);
+            }
             max_y = local_max_y;
 
             // draw long cursor

@@ -29,18 +29,25 @@ namespace Thetis
     public class SpecRX
     {
         private const int NUM_RX_DISP = 8;
-        private SpecHPSDR[] spec_rx;        
+        private SpecHPSDR[] spec_rx;
+        private readonly SpecHPSDR _rx1_display, _rx2_display, _tx_display; // MW0LGE(ai) Reuse the main analysers on display changes.
 
         public SpecRX()
         {
             spec_rx = new SpecHPSDR[NUM_RX_DISP];
 
-           // for (int i = 0; i < NUM_RX_DISP; i++)
-           // {
-            spec_rx[cmaster.inid(0, 0)] = new SpecHPSDR(cmaster.inid(0, 0));
-            spec_rx[cmaster.inid(0, 1)] = new SpecHPSDR(cmaster.inid(0, 1));
-            spec_rx[cmaster.inid(1, 0)] = new SpecHPSDR(cmaster.inid(1, 0));
-           // }
+            // MW0LGE(ai) Only the three main analysers can delegate Peak to DPX.
+            int rx1 = cmaster.inid(0, 0), rx2 = cmaster.inid(0, 1), tx = cmaster.inid(1, 0);
+            _rx1_display = spec_rx[rx1] = new SpecHPSDR(rx1) { DpxChannel = 0 };
+            _rx2_display = spec_rx[rx2] = new SpecHPSDR(rx2) { DpxChannel = 1 };
+            _tx_display = spec_rx[tx] = new SpecHPSDR(tx) { DpxChannel = 2 };
+        }
+
+        internal void SyncDisplayPeaks()
+        {
+            _rx1_display.SyncDisplayPeak();
+            _rx2_display.SyncDisplayPeak();
+            _tx_display.SyncDisplayPeak();
         }
 
         public SpecHPSDR GetSpecRX(int disp)
@@ -254,45 +261,57 @@ namespace Thetis
             }
         }
 
-        private bool average_on;						// True if the Average button is pressed
+        // MW0LGE(ai) Preserve the user's Peak setting for controls, CAT and events. DPX
+        // needs fresh samples on both outputs, with the existing AVG selection applied.
+        private readonly object _average_lock = new object();
+        private bool average_on;
+        private volatile bool peak_on, _wdsp_peak;
+        internal int DpxChannel = -1;
+        internal volatile int PeakRevision;
+        internal bool WdspPeak => _wdsp_peak;
+
+        private void applyAveraging()
+        {
+            bool native_peak = peak_on && !Display.DpxOwnsPeak(DpxChannel);
+            bool discard_held = _wdsp_peak && peak_on && !native_peak;
+            SpecHPSDRDLL.SetDisplayAverageMode(disp, 0, native_peak ? -1 : average_on ? av_mode : 0);
+            SpecHPSDRDLL.SetDisplayAverageMode(disp, 1, native_peak ? -1 : average_on ? av_mode_wf : 0);
+            if (discard_held) resetPixelBuffers();
+            _wdsp_peak = native_peak;
+        }
+
+        internal void SyncDisplayPeak()
+        {
+            if (!peak_on) return;
+            bool native_peak = !Display.DpxOwnsPeak(DpxChannel);
+            if (_wdsp_peak == native_peak) return;
+            lock (_average_lock) applyAveraging();
+        }
+
         public bool AverageOn
         {
             get { return average_on; }
             set
             {
-                int avm;
-                int avm_wf;
-                average_on = value;
-                if (peak_on) avm = avm_wf = -1;
-                else if (average_on)
+                lock (_average_lock)
                 {
-                    avm = av_mode;
-                    avm_wf = av_mode_wf;
+                    average_on = value;
+                    applyAveraging();
                 }
-                else avm = avm_wf = 0;
-                SpecHPSDRDLL.SetDisplayAverageMode(disp, 0, avm);
-                SpecHPSDRDLL.SetDisplayAverageMode(disp, 1, avm_wf);
             }
         }
 
-        private bool peak_on;							// True if the Peak button is pressed
         public bool PeakOn
         {
             get { return peak_on; }
             set
             {
-                int avm;
-                int avm_wf;
-                peak_on = value;
-                if (peak_on) avm = avm_wf = -1;
-                else if (average_on)
+                lock (_average_lock)
                 {
-                    avm = av_mode;
-                    avm_wf = av_mode_wf;
+                    if (peak_on && !value) PeakRevision++;
+                    peak_on = value;
+                    applyAveraging();
                 }
-                else avm = avm_wf = 0;
-                SpecHPSDRDLL.SetDisplayAverageMode(disp, 0, avm);
-                SpecHPSDRDLL.SetDisplayAverageMode(disp, 1, avm_wf);
             }
         }
 
@@ -398,15 +417,10 @@ namespace Thetis
             get { return av_mode; }
             set
             {
-                int avm;
-                av_mode = value;
-                if (peak_on) avm = -1;
-                else if (average_on) avm = av_mode;
-                else avm = 0;
-
-                if (update)
+                lock (_average_lock) // MW0LGE(ai) A Setup edit must not re-enable native Peak during DPX.
                 {
-                    SpecHPSDRDLL.SetDisplayAverageMode(disp, 0, avm);
+                    av_mode = value;
+                    if (update) SpecHPSDRDLL.SetDisplayAverageMode(disp, 0, _wdsp_peak ? -1 : average_on ? av_mode : 0);
                 }
             }
         }
@@ -417,15 +431,10 @@ namespace Thetis
             get { return av_mode_wf; }
             set
             {
-                int avm;
-                av_mode_wf = value;
-                if (peak_on) avm = -1;
-                else if (average_on) avm = av_mode_wf;
-                else avm = 0;
-
-                if (update)
+                lock (_average_lock) // MW0LGE(ai) A Setup edit must not re-enable native Peak during DPX.
                 {
-                    SpecHPSDRDLL.SetDisplayAverageMode(disp, 1, avm);
+                    av_mode_wf = value;
+                    if (update) SpecHPSDRDLL.SetDisplayAverageMode(disp, 1, _wdsp_peak ? -1 : average_on ? av_mode_wf : 0);
                 }
             }
         }

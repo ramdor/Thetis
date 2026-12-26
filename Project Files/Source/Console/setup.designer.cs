@@ -1,4 +1,47 @@
-﻿namespace Thetis
+﻿/*  setup.designer.cs
+
+This file is part of a program that implements a Software-Defined Radio.
+
+This code/file can be found on GitHub : https://github.com/ramdor/Thetis
+
+Copyright (C) 2004-2009  FlexRadio Systems
+Copyright (C) 2010-2020  Doug Wigley
+Copyright (C) 2019-2026 Richard Samphire (MW0LGE)
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+The Thetis maintainer can be reached by email at
+
+mw0lge@grange-lane.co.uk
+*/
+//
+//============================================================================================//
+// Dual-Licensing Statement (Applies Only to Author's Contributions, Richard Samphire MW0LGE) //
+// ------------------------------------------------------------------------------------------ //
+// For any code originally written by Richard Samphire MW0LGE, or for any modifications       //
+// made by him, the copyright holder for those portions (Richard Samphire) reserves the       //
+// right to use, license, and distribute such code under different terms, including           //
+// closed-source and proprietary licences, in addition to the GNU General Public License      //
+// granted above. Nothing in this statement restricts any rights granted to recipients under  //
+// the GNU GPL. Code contributed by others (not Richard Samphire) remains licensed under      //
+// its original terms and is not affected by this dual-licensing statement in any way.        //
+// Richard Samphire can be reached by email at :  mw0lge@grange-lane.co.uk                    //
+//============================================================================================//
+// MW0LGE(ai) Licence header
+
+namespace Thetis
 {
     using System.Windows.Forms;
 
@@ -2305,6 +2348,79 @@
             this.labelTS141 = new System.Windows.Forms.LabelTS();
             this.tbRX2DisplayFFTSize = new System.Windows.Forms.TrackBarTS();
             this.tpDisplayTransmit = new System.Windows.Forms.TabPage();
+            this.tpDisplayDPX = new System.Windows.Forms.TabPage();
+            this.lblDPXStatus = new System.Windows.Forms.LabelTS();
+            this.lblDPXUnavailable = new System.Windows.Forms.LabelTS();
+            this.grpDPXRX1 = new System.Windows.Forms.GroupBoxTS();
+            this.lblDPXModeRX1 = new System.Windows.Forms.LabelTS();
+            this.comboDPXModeRX1 = new System.Windows.Forms.ComboBoxTS();
+            this.lblDPXPaletteRX1 = new System.Windows.Forms.LabelTS();
+            this.comboDPXPaletteRX1 = new System.Windows.Forms.ComboBoxTS();
+            this.pnlDPXRampRX1 = new System.Windows.Forms.Panel();
+            this.lblDPXRareRX1 = new System.Windows.Forms.LabelTS();
+            this.lblDPXCommonRX1 = new System.Windows.Forms.LabelTS();
+            this.lblDPXHalfLifeRX1 = new System.Windows.Forms.LabelTS();
+            this.udDPXHalfLifeRX1 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXExposureRX1 = new System.Windows.Forms.LabelTS();
+            this.udDPXExposureRX1 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXCutoffRX1 = new System.Windows.Forms.LabelTS();
+            this.udDPXCutoffRX1 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXOpacityRX1 = new System.Windows.Forms.LabelTS();
+            this.udDPXOpacityRX1 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXSpreadRX1 = new System.Windows.Forms.LabelTS();
+            this.udDPXSpreadRX1 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXRateRX1 = new System.Windows.Forms.LabelTS();
+            this.chkDPXGlowRX1 = new System.Windows.Forms.CheckBoxTS();
+            this.btnDPXHoldRX1 = new System.Windows.Forms.ButtonTS();
+            this.btnDPXClearRX1 = new System.Windows.Forms.ButtonTS();
+            this.btnDPXDefaultsRX1 = new System.Windows.Forms.ButtonTS();
+            this.grpDPXRX2 = new System.Windows.Forms.GroupBoxTS();
+            this.lblDPXModeRX2 = new System.Windows.Forms.LabelTS();
+            this.comboDPXModeRX2 = new System.Windows.Forms.ComboBoxTS();
+            this.lblDPXPaletteRX2 = new System.Windows.Forms.LabelTS();
+            this.comboDPXPaletteRX2 = new System.Windows.Forms.ComboBoxTS();
+            this.pnlDPXRampRX2 = new System.Windows.Forms.Panel();
+            this.lblDPXRareRX2 = new System.Windows.Forms.LabelTS();
+            this.lblDPXCommonRX2 = new System.Windows.Forms.LabelTS();
+            this.lblDPXHalfLifeRX2 = new System.Windows.Forms.LabelTS();
+            this.udDPXHalfLifeRX2 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXExposureRX2 = new System.Windows.Forms.LabelTS();
+            this.udDPXExposureRX2 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXCutoffRX2 = new System.Windows.Forms.LabelTS();
+            this.udDPXCutoffRX2 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXOpacityRX2 = new System.Windows.Forms.LabelTS();
+            this.udDPXOpacityRX2 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXSpreadRX2 = new System.Windows.Forms.LabelTS();
+            this.udDPXSpreadRX2 = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXRateRX2 = new System.Windows.Forms.LabelTS();
+            this.chkDPXGlowRX2 = new System.Windows.Forms.CheckBoxTS();
+            this.btnDPXHoldRX2 = new System.Windows.Forms.ButtonTS();
+            this.btnDPXClearRX2 = new System.Windows.Forms.ButtonTS();
+            this.btnDPXDefaultsRX2 = new System.Windows.Forms.ButtonTS();
+            this.grpDPXTX = new System.Windows.Forms.GroupBoxTS();
+            this.lblDPXModeTX = new System.Windows.Forms.LabelTS();
+            this.comboDPXModeTX = new System.Windows.Forms.ComboBoxTS();
+            this.lblDPXPaletteTX = new System.Windows.Forms.LabelTS();
+            this.comboDPXPaletteTX = new System.Windows.Forms.ComboBoxTS();
+            this.pnlDPXRampTX = new System.Windows.Forms.Panel();
+            this.lblDPXRareTX = new System.Windows.Forms.LabelTS();
+            this.lblDPXCommonTX = new System.Windows.Forms.LabelTS();
+            this.lblDPXHalfLifeTX = new System.Windows.Forms.LabelTS();
+            this.udDPXHalfLifeTX = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXExposureTX = new System.Windows.Forms.LabelTS();
+            this.udDPXExposureTX = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXCutoffTX = new System.Windows.Forms.LabelTS();
+            this.udDPXCutoffTX = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXOpacityTX = new System.Windows.Forms.LabelTS();
+            this.udDPXOpacityTX = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXSpreadTX = new System.Windows.Forms.LabelTS();
+            this.udDPXSpreadTX = new System.Windows.Forms.NumericUpDownTS();
+            this.lblDPXRateTX = new System.Windows.Forms.LabelTS();
+            this.chkDPXGlowTX = new System.Windows.Forms.CheckBoxTS();
+            this.btnDPXHoldTX = new System.Windows.Forms.ButtonTS();
+            this.btnDPXClearTX = new System.Windows.Forms.ButtonTS();
+            this.btnDPXDefaultsTX = new System.Windows.Forms.ButtonTS();
+            this.lblDPXHelp = new System.Windows.Forms.LabelTS();
             this.grpTXWFAmpScale = new System.Windows.Forms.GroupBox();
             this.clrbtnWaterfallLow_tx = new Thetis.ColorButton();
             this.labelTS423 = new System.Windows.Forms.LabelTS();
@@ -3527,6 +3643,29 @@
             this.lblSkinServersInfo = new System.Windows.Forms.LabelTS();
             this.tpLegacyItems = new System.Windows.Forms.TabPage();
             this.groupBoxTS44 = new System.Windows.Forms.GroupBoxTS();
+            this.grpLegacyLeft = new System.Windows.Forms.GroupBoxTS();
+            this.grpLegacyRight = new System.Windows.Forms.GroupBoxTS();
+            this.grpLegacyBottom = new System.Windows.Forms.GroupBoxTS();
+            this.grpLegacyControls = new System.Windows.Forms.GroupBoxTS();
+            this.chkLegacyItems_hide_offsets = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_fm = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_keyer = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_vac_format = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_quick = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_pa = new System.Windows.Forms.CheckBoxTS();
+            this.lblLegacyItemsHelp = new System.Windows.Forms.LabelTS();
+            this.chkLegacyItems_hide_audio = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_mixer = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_squelch = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_att = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_pan_zoom = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_mic_processing = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_tx_profile = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_digital_audio = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_hide_cw = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_expand_spectral_left = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_expand_spectral_bottom = new System.Windows.Forms.CheckBoxTS();
+            this.chkLegacyItems_expand_pan_zoom = new System.Windows.Forms.CheckBoxTS();
             this.chkHideLegacyMeters = new System.Windows.Forms.CheckBoxTS();
             this.chkLegacyItems_hide_avg_peak = new System.Windows.Forms.CheckBoxTS();
             this.chkLegacyItems_hide_mic_comp = new System.Windows.Forms.CheckBoxTS();
@@ -4284,6 +4423,7 @@
             this.ucOtherButtonsOptionsGrid_buttons = new Thetis.ucOtherButtonsOptionsGrid();
             this.ucTunestepOptionsGrid_buttons = new Thetis.ucTunestepOptionsGrid();
             this.grpButtonBox = new System.Windows.Forms.GroupBoxTS();
+            this.btnControlButtonsBack = new System.Windows.Forms.ButtonTS();
             this.labelTS292 = new System.Windows.Forms.LabelTS();
             this.pnlButtonBox_antenna_toggles = new System.Windows.Forms.PanelTS();
             this.chkButtonBox_antenna_rxtxant = new System.Windows.Forms.CheckBoxTS();
@@ -4389,6 +4529,66 @@
             this.chkMeterItemFadeOnRxRotator = new System.Windows.Forms.CheckBoxTS();
             this.pnlVariableInUse_1_rotator = new System.Windows.Forms.PanelTS();
             this.tabPage12 = new System.Windows.Forms.TabPage();
+            this.grpMeterItemTXProfile = new System.Windows.Forms.GroupBoxTS();
+            this.btnProfileButtonStyle = new System.Windows.Forms.ButtonTS();
+            this.lblProfileItemCaption = new System.Windows.Forms.LabelTS();
+            this.txtProfileItemLabel = new System.Windows.Forms.TextBoxTS();
+            this.chkProfileItemLabel = new System.Windows.Forms.CheckBoxTS();
+            this.lblProfileItemFont = new System.Windows.Forms.LabelTS();
+            this.btnProfileItemFont = new System.Windows.Forms.ButtonTS();
+            this.lblProfileItemFontScale = new System.Windows.Forms.LabelTS();
+            this.nudProfileItemFontScale = new System.Windows.Forms.NumericUpDownTS();
+            this.lblProfileItemHeight = new System.Windows.Forms.LabelTS();
+            this.nudProfileItemHeight = new System.Windows.Forms.NumericUpDownTS();
+            this.lblProfileItemBackground = new System.Windows.Forms.LabelTS();
+            this.clrbtnProfileItemBackground = new Thetis.ColorButton();
+            this.lblProfileItemTrack = new System.Windows.Forms.LabelTS();
+            this.clrbtnProfileItemTrack = new Thetis.ColorButton();
+            this.lblProfileItemFill = new System.Windows.Forms.LabelTS();
+            this.clrbtnProfileItemFill = new Thetis.ColorButton();
+            this.lblProfileItemText = new System.Windows.Forms.LabelTS();
+            this.clrbtnProfileItemText = new Thetis.ColorButton();
+            this.grpMeterItemSlider = new System.Windows.Forms.GroupBoxTS();
+            this.btnSliderButtonStyle = new System.Windows.Forms.ButtonTS();
+            this.lblSliderFunction = new System.Windows.Forms.LabelTS();
+            this.comboSliderFunction = new System.Windows.Forms.ComboBoxTS();
+            this.lblSliderReceiver = new System.Windows.Forms.LabelTS();
+            this.lblGroupReceiver = new System.Windows.Forms.LabelTS();
+            this.comboSliderReceiver = new System.Windows.Forms.ComboBoxTS();
+            this.comboGroupReceiver = new System.Windows.Forms.ComboBoxTS();
+            this.lblSliderCaption = new System.Windows.Forms.LabelTS();
+            this.txtSliderLabel = new System.Windows.Forms.TextBoxTS();
+            this.chkSliderLabel = new System.Windows.Forms.CheckBoxTS();
+            this.chkSliderValue = new System.Windows.Forms.CheckBoxTS();
+            this.chkSliderUnits = new System.Windows.Forms.CheckBoxTS();
+            this.lblSliderFont = new System.Windows.Forms.LabelTS();
+            this.btnSliderFont = new System.Windows.Forms.ButtonTS();
+            this.lblSliderFontScale = new System.Windows.Forms.LabelTS();
+            this.nudSliderFontScale = new System.Windows.Forms.NumericUpDownTS();
+            this.lblSliderHandle = new System.Windows.Forms.LabelTS();
+            this.comboSliderHandle = new System.Windows.Forms.ComboBoxTS();
+            this.lblSliderHandleSize = new System.Windows.Forms.LabelTS();
+            this.nudSliderHandleSize = new System.Windows.Forms.NumericUpDownTS();
+            this.chkSliderButton = new System.Windows.Forms.CheckBoxTS();
+            this.chkSliderTip = new System.Windows.Forms.CheckBoxTS();
+            this.lblSliderHeight = new System.Windows.Forms.LabelTS();
+            this.nudSliderHeight = new System.Windows.Forms.NumericUpDownTS();
+            this.lblSliderThickness = new System.Windows.Forms.LabelTS();
+            this.nudSliderThickness = new System.Windows.Forms.NumericUpDownTS();
+            this.lblSliderBackground = new System.Windows.Forms.LabelTS();
+            this.clrbtnSliderBackground = new Thetis.ColorButton();
+            this.lblSliderTrack = new System.Windows.Forms.LabelTS();
+            this.clrbtnSliderTrack = new Thetis.ColorButton();
+            this.lblSliderFill = new System.Windows.Forms.LabelTS();
+            this.clrbtnSliderFill = new Thetis.ColorButton();
+            this.lblSliderThumb = new System.Windows.Forms.LabelTS();
+            this.clrbtnSliderThumb = new Thetis.ColorButton();
+            this.lblSliderLimit = new System.Windows.Forms.LabelTS();
+            this.clrbtnSliderLimit = new Thetis.ColorButton();
+            this.lblSliderText = new System.Windows.Forms.LabelTS();
+            this.clrbtnSliderText = new Thetis.ColorButton();
+            this.chkSliderFadeRX = new System.Windows.Forms.CheckBoxTS();
+            this.chkSliderFadeTX = new System.Windows.Forms.CheckBoxTS();
             this.grpMeterItemFilterDisplay = new System.Windows.Forms.GroupBoxTS();
             this.labelTS349 = new System.Windows.Forms.LabelTS();
             this.scrlFilter = new System.Windows.Forms.ScrollableControl();
@@ -4935,6 +5135,25 @@
             this.groupBoxTS59.SuspendLayout();
             this.tpDisplay.SuspendLayout();
             this.tcDisplay.SuspendLayout();
+            this.tpDisplayDPX.SuspendLayout();
+            this.grpDPXRX1.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXHalfLifeRX1)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXExposureRX1)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXCutoffRX1)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXOpacityRX1)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXSpreadRX1)).BeginInit();
+            this.grpDPXRX2.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXHalfLifeRX2)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXExposureRX2)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXCutoffRX2)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXOpacityRX2)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXSpreadRX2)).BeginInit();
+            this.grpDPXTX.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXHalfLifeTX)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXExposureTX)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXCutoffTX)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXOpacityTX)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXSpreadTX)).BeginInit();
             this.tpDisplayGeneral.SuspendLayout();
             this.grpSpectralWarningLeds.SuspendLayout();
             this.groupBoxTS13.SuspendLayout();
@@ -5433,6 +5652,10 @@
             this.panelGetServerList.SuspendLayout();
             this.tpLegacyItems.SuspendLayout();
             this.groupBoxTS44.SuspendLayout();
+            this.grpLegacyLeft.SuspendLayout();
+            this.grpLegacyRight.SuspendLayout();
+            this.grpLegacyBottom.SuspendLayout();
+            this.grpLegacyControls.SuspendLayout();
             this.tpKeyboard.SuspendLayout();
             this.grpKBPTT.SuspendLayout();
             this.grpBoxSpaceBarPTT.SuspendLayout();
@@ -5615,6 +5838,14 @@
             this.tabPage11.SuspendLayout();
             this.grpMeterItemRotator.SuspendLayout();
             this.tabPage12.SuspendLayout();
+            this.grpMeterItemTXProfile.SuspendLayout();
+            this.grpMeterItemSlider.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.nudProfileItemFontScale)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.nudSliderFontScale)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.nudSliderHandleSize)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.nudProfileItemHeight)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.nudSliderHeight)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.nudSliderThickness)).BeginInit();
             this.grpMeterItemFilterDisplay.SuspendLayout();
             this.scrlFilter.SuspendLayout();
             this.pnlFilterModeModifiers.SuspendLayout();
@@ -33490,6 +33721,7 @@
             this.tcDisplay.Controls.Add(this.tpDisplayTop);
             this.tcDisplay.Controls.Add(this.tpDisplayBottom);
             this.tcDisplay.Controls.Add(this.tpDisplayTransmit);
+            this.tcDisplay.Controls.Add(this.tpDisplayDPX);
             this.tcDisplay.Location = new System.Drawing.Point(3, 4);
             this.tcDisplay.Name = "tcDisplay";
             this.tcDisplay.SelectedIndex = 0;
@@ -36945,6 +37177,1111 @@
             this.tpDisplayTransmit.Size = new System.Drawing.Size(721, 403);
             this.tpDisplayTransmit.TabIndex = 3;
             this.tpDisplayTransmit.Text = "  TX";
+            //
+            // tpDisplayDPX
+            //
+            this.tpDisplayDPX.Controls.Add(this.lblDPXStatus);
+            this.tpDisplayDPX.Controls.Add(this.lblDPXUnavailable);
+            this.tpDisplayDPX.Controls.Add(this.grpDPXRX1);
+            this.tpDisplayDPX.Controls.Add(this.grpDPXRX2);
+            this.tpDisplayDPX.Controls.Add(this.grpDPXTX);
+            this.tpDisplayDPX.Controls.Add(this.lblDPXHelp);
+            this.tpDisplayDPX.BackColor = System.Drawing.SystemColors.Control;
+            this.tpDisplayDPX.Location = new System.Drawing.Point(4, 22);
+            this.tpDisplayDPX.Name = "tpDisplayDPX";
+            this.tpDisplayDPX.Size = new System.Drawing.Size(721, 403);
+            this.tpDisplayDPX.TabIndex = 4;
+            this.tpDisplayDPX.Text = "DPX";
+            //
+            // lblDPXStatus
+            //
+            this.lblDPXStatus.Location = new System.Drawing.Point(10, 12);
+            this.lblDPXStatus.Name = "lblDPXStatus";
+            this.lblDPXStatus.Size = new System.Drawing.Size(701, 20);
+            this.lblDPXStatus.TabIndex = 0;
+            this.lblDPXStatus.Text = "Spectrum density uses the Direct3D 11 shader renderer.";
+            //
+            // lblDPXUnavailable
+            //
+            this.lblDPXUnavailable.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.lblDPXUnavailable.Font = new System.Drawing.Font("Microsoft Sans Serif", 10F, System.Drawing.FontStyle.Bold);
+            this.lblDPXUnavailable.Location = new System.Drawing.Point(0, 0);
+            this.lblDPXUnavailable.Name = "lblDPXUnavailable";
+            this.lblDPXUnavailable.Size = new System.Drawing.Size(721, 403);
+            this.lblDPXUnavailable.TabIndex = 1;
+            this.lblDPXUnavailable.Text = "DPX requires Direct3D 11 shaders.";
+            this.lblDPXUnavailable.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this.lblDPXUnavailable.Visible = false;
+            //
+            // grpDPXRX1
+            //
+            this.grpDPXRX1.Controls.Add(this.lblDPXModeRX1);
+            this.grpDPXRX1.Controls.Add(this.comboDPXModeRX1);
+            this.grpDPXRX1.Controls.Add(this.lblDPXPaletteRX1);
+            this.grpDPXRX1.Controls.Add(this.comboDPXPaletteRX1);
+            this.grpDPXRX1.Controls.Add(this.pnlDPXRampRX1);
+            this.grpDPXRX1.Controls.Add(this.lblDPXRareRX1);
+            this.grpDPXRX1.Controls.Add(this.lblDPXCommonRX1);
+            this.grpDPXRX1.Controls.Add(this.lblDPXHalfLifeRX1);
+            this.grpDPXRX1.Controls.Add(this.udDPXHalfLifeRX1);
+            this.grpDPXRX1.Controls.Add(this.lblDPXExposureRX1);
+            this.grpDPXRX1.Controls.Add(this.udDPXExposureRX1);
+            this.grpDPXRX1.Controls.Add(this.lblDPXCutoffRX1);
+            this.grpDPXRX1.Controls.Add(this.udDPXCutoffRX1);
+            this.grpDPXRX1.Controls.Add(this.lblDPXOpacityRX1);
+            this.grpDPXRX1.Controls.Add(this.udDPXOpacityRX1);
+            this.grpDPXRX1.Controls.Add(this.lblDPXSpreadRX1);
+            this.grpDPXRX1.Controls.Add(this.udDPXSpreadRX1);
+            this.grpDPXRX1.Controls.Add(this.lblDPXRateRX1);
+            this.grpDPXRX1.Controls.Add(this.chkDPXGlowRX1);
+            this.grpDPXRX1.Controls.Add(this.btnDPXHoldRX1);
+            this.grpDPXRX1.Controls.Add(this.btnDPXClearRX1);
+            this.grpDPXRX1.Controls.Add(this.btnDPXDefaultsRX1);
+            this.grpDPXRX1.Location = new System.Drawing.Point(7, 36);
+            this.grpDPXRX1.Name = "grpDPXRX1";
+            this.grpDPXRX1.Size = new System.Drawing.Size(230, 315);
+            this.grpDPXRX1.TabIndex = 2;
+            this.grpDPXRX1.TabStop = false;
+            this.grpDPXRX1.Text = "Receiver 1";
+            //
+            // lblDPXModeRX1
+            //
+            this.lblDPXModeRX1.AutoSize = true;
+            this.lblDPXModeRX1.Location = new System.Drawing.Point(10, 25);
+            this.lblDPXModeRX1.Name = "lblDPXModeRX1";
+            this.lblDPXModeRX1.Size = new System.Drawing.Size(47, 15);
+            this.lblDPXModeRX1.TabIndex = 0;
+            this.lblDPXModeRX1.Text = "Mode";
+            //
+            // comboDPXModeRX1
+            //
+            this.comboDPXModeRX1.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboDPXModeRX1.FormattingEnabled = true;
+            this.comboDPXModeRX1.Items.AddRange(new object[] {
+            "Off",
+            "Density",
+            "Density + live line"});
+            this.comboDPXModeRX1.Location = new System.Drawing.Point(74, 21);
+            this.comboDPXModeRX1.Name = "comboDPXModeRX1";
+            this.comboDPXModeRX1.Size = new System.Drawing.Size(144, 21);
+            this.comboDPXModeRX1.TabIndex = 1;
+            this.toolTip1.SetToolTip(this.comboDPXModeRX1, "Density shows how often a signal reaches each level. Add the live line to see the latest spectrum as well. The normal fill returns when you turn DPX off.");
+            //
+            // lblDPXPaletteRX1
+            //
+            this.lblDPXPaletteRX1.AutoSize = true;
+            this.lblDPXPaletteRX1.Location = new System.Drawing.Point(10, 52);
+            this.lblDPXPaletteRX1.Name = "lblDPXPaletteRX1";
+            this.lblDPXPaletteRX1.Size = new System.Drawing.Size(52, 15);
+            this.lblDPXPaletteRX1.TabIndex = 2;
+            this.lblDPXPaletteRX1.Text = "Colours";
+            //
+            // comboDPXPaletteRX1
+            //
+            this.comboDPXPaletteRX1.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboDPXPaletteRX1.FormattingEnabled = true;
+            this.comboDPXPaletteRX1.Items.AddRange(new object[] {
+            "Spectrum",
+            "Thermal",
+            "Ice",
+            "Green phosphor",
+            "Amber",
+            "Greyscale"});
+            this.comboDPXPaletteRX1.Location = new System.Drawing.Point(74, 48);
+            this.comboDPXPaletteRX1.Name = "comboDPXPaletteRX1";
+            this.comboDPXPaletteRX1.Size = new System.Drawing.Size(144, 21);
+            this.comboDPXPaletteRX1.TabIndex = 3;
+            this.toolTip1.SetToolTip(this.comboDPXPaletteRX1, "Choose how rare and frequent signals are coloured. Changing colours keeps the current history.");
+            //
+            // pnlDPXRampRX1
+            //
+            this.pnlDPXRampRX1.Location = new System.Drawing.Point(12, 78);
+            this.pnlDPXRampRX1.Name = "pnlDPXRampRX1";
+            this.pnlDPXRampRX1.Size = new System.Drawing.Size(206, 12);
+            this.pnlDPXRampRX1.TabIndex = 4;
+            this.toolTip1.SetToolTip(this.pnlDPXRampRX1, "Left to right shows how often a level occurs. The vertical scale on the spectrum still shows signal strength.");
+            //
+            // lblDPXRareRX1
+            //
+            this.lblDPXRareRX1.AutoSize = true;
+            this.lblDPXRareRX1.Location = new System.Drawing.Point(10, 92);
+            this.lblDPXRareRX1.Name = "lblDPXRareRX1";
+            this.lblDPXRareRX1.Size = new System.Drawing.Size(35, 15);
+            this.lblDPXRareRX1.TabIndex = 5;
+            this.lblDPXRareRX1.Text = "Rare";
+            //
+            // lblDPXCommonRX1
+            //
+            this.lblDPXCommonRX1.AutoSize = true;
+            this.lblDPXCommonRX1.Location = new System.Drawing.Point(167, 92);
+            this.lblDPXCommonRX1.Name = "lblDPXCommonRX1";
+            this.lblDPXCommonRX1.Size = new System.Drawing.Size(53, 15);
+            this.lblDPXCommonRX1.TabIndex = 6;
+            this.lblDPXCommonRX1.Text = "Frequent";
+            //
+            // lblDPXHalfLifeRX1
+            //
+            this.lblDPXHalfLifeRX1.AutoSize = true;
+            this.lblDPXHalfLifeRX1.Location = new System.Drawing.Point(10, 119);
+            this.lblDPXHalfLifeRX1.Name = "lblDPXHalfLifeRX1";
+            this.lblDPXHalfLifeRX1.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXHalfLifeRX1.TabIndex = 7;
+            this.lblDPXHalfLifeRX1.Text = "Half-life (seconds)";
+            //
+            // udDPXHalfLifeRX1
+            //
+            this.udDPXHalfLifeRX1.DecimalPlaces = 1;
+            this.udDPXHalfLifeRX1.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            65536});
+            this.udDPXHalfLifeRX1.Maximum = new decimal(new int[] {
+            30,
+            0,
+            0,
+            0});
+            this.udDPXHalfLifeRX1.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            65536});
+            this.udDPXHalfLifeRX1.TinyStep = false;
+            this.udDPXHalfLifeRX1.Value = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXHalfLifeRX1.Location = new System.Drawing.Point(141, 115);
+            this.udDPXHalfLifeRX1.Name = "udDPXHalfLifeRX1";
+            this.udDPXHalfLifeRX1.Size = new System.Drawing.Size(77, 20);
+            this.udDPXHalfLifeRX1.TabIndex = 8;
+            this.toolTip1.SetToolTip(this.udDPXHalfLifeRX1, "How long it takes for the weight of an old signal to halve. A longer time keeps brief signals visible for longer.");
+            //
+            // lblDPXExposureRX1
+            //
+            this.lblDPXExposureRX1.AutoSize = true;
+            this.lblDPXExposureRX1.Location = new System.Drawing.Point(10, 146);
+            this.lblDPXExposureRX1.Name = "lblDPXExposureRX1";
+            this.lblDPXExposureRX1.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXExposureRX1.TabIndex = 9;
+            this.lblDPXExposureRX1.Text = "Intensity (%)";
+            //
+            // udDPXExposureRX1
+            //
+            this.udDPXExposureRX1.DecimalPlaces = 0;
+            this.udDPXExposureRX1.Increment = new decimal(new int[] {
+            10,
+            0,
+            0,
+            0});
+            this.udDPXExposureRX1.Maximum = new decimal(new int[] {
+            1000,
+            0,
+            0,
+            0});
+            this.udDPXExposureRX1.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXExposureRX1.TinyStep = false;
+            this.udDPXExposureRX1.Value = new decimal(new int[] {
+            100,
+            0,
+            0,
+            0});
+            this.udDPXExposureRX1.Location = new System.Drawing.Point(141, 142);
+            this.udDPXExposureRX1.Name = "udDPXExposureRX1";
+            this.udDPXExposureRX1.Size = new System.Drawing.Size(77, 20);
+            this.udDPXExposureRX1.TabIndex = 10;
+            this.toolTip1.SetToolTip(this.udDPXExposureRX1, "Raise this to make occasional signals stand out. Lower it if too many signals reach the hottest colour.");
+            //
+            // lblDPXCutoffRX1
+            //
+            this.lblDPXCutoffRX1.AutoSize = true;
+            this.lblDPXCutoffRX1.Location = new System.Drawing.Point(10, 173);
+            this.lblDPXCutoffRX1.Name = "lblDPXCutoffRX1";
+            this.lblDPXCutoffRX1.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXCutoffRX1.TabIndex = 11;
+            this.lblDPXCutoffRX1.Text = "Cut-off (%)";
+            //
+            // udDPXCutoffRX1
+            //
+            this.udDPXCutoffRX1.DecimalPlaces = 2;
+            this.udDPXCutoffRX1.Increment = new decimal(new int[] {
+            5,
+            0,
+            0,
+            131072});
+            this.udDPXCutoffRX1.Maximum = new decimal(new int[] {
+            50,
+            0,
+            0,
+            0});
+            this.udDPXCutoffRX1.Minimum = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+            this.udDPXCutoffRX1.TinyStep = false;
+            this.udDPXCutoffRX1.Value = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+            this.udDPXCutoffRX1.Location = new System.Drawing.Point(141, 169);
+            this.udDPXCutoffRX1.Name = "udDPXCutoffRX1";
+            this.udDPXCutoffRX1.Size = new System.Drawing.Size(77, 20);
+            this.udDPXCutoffRX1.TabIndex = 12;
+            this.toolTip1.SetToolTip(this.udDPXCutoffRX1, "Hide the faintest parts of the density image after intensity is applied. Start at zero to see rare bursts.");
+            //
+            // lblDPXOpacityRX1
+            //
+            this.lblDPXOpacityRX1.AutoSize = true;
+            this.lblDPXOpacityRX1.Location = new System.Drawing.Point(10, 200);
+            this.lblDPXOpacityRX1.Name = "lblDPXOpacityRX1";
+            this.lblDPXOpacityRX1.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXOpacityRX1.TabIndex = 13;
+            this.lblDPXOpacityRX1.Text = "Opacity (%)";
+            //
+            // udDPXOpacityRX1
+            //
+            this.udDPXOpacityRX1.DecimalPlaces = 0;
+            this.udDPXOpacityRX1.Increment = new decimal(new int[] {
+            5,
+            0,
+            0,
+            0});
+            this.udDPXOpacityRX1.Maximum = new decimal(new int[] {
+            100,
+            0,
+            0,
+            0});
+            this.udDPXOpacityRX1.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXOpacityRX1.TinyStep = false;
+            this.udDPXOpacityRX1.Value = new decimal(new int[] {
+            90,
+            0,
+            0,
+            0});
+            this.udDPXOpacityRX1.Location = new System.Drawing.Point(141, 196);
+            this.udDPXOpacityRX1.Name = "udDPXOpacityRX1";
+            this.udDPXOpacityRX1.Size = new System.Drawing.Size(77, 20);
+            this.udDPXOpacityRX1.TabIndex = 14;
+            this.toolTip1.SetToolTip(this.udDPXOpacityRX1, "Lower this to see more of the grid and receive filter through the colours.");
+            //
+            // lblDPXSpreadRX1
+            //
+            this.lblDPXSpreadRX1.AutoSize = true;
+            this.lblDPXSpreadRX1.Location = new System.Drawing.Point(10, 227);
+            this.lblDPXSpreadRX1.Name = "lblDPXSpreadRX1";
+            this.lblDPXSpreadRX1.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXSpreadRX1.TabIndex = 15;
+            this.lblDPXSpreadRX1.Text = "Spread (pixels)";
+            //
+            // udDPXSpreadRX1
+            //
+            this.udDPXSpreadRX1.DecimalPlaces = 0;
+            this.udDPXSpreadRX1.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXSpreadRX1.Maximum = new decimal(new int[] {
+            6,
+            0,
+            0,
+            0});
+            this.udDPXSpreadRX1.Minimum = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+            this.udDPXSpreadRX1.TinyStep = false;
+            this.udDPXSpreadRX1.Value = new decimal(new int[] {
+            2,
+            0,
+            0,
+            0});
+            this.udDPXSpreadRX1.Location = new System.Drawing.Point(141, 223);
+            this.udDPXSpreadRX1.Name = "udDPXSpreadRX1";
+            this.udDPXSpreadRX1.Size = new System.Drawing.Size(77, 20);
+            this.udDPXSpreadRX1.TabIndex = 16;
+            this.toolTip1.SetToolTip(this.udDPXSpreadRX1, "Add a soft edge above and below each measured level. Set to zero for no spread. Changing this clears the history.");
+            //
+            // lblDPXRateRX1
+            //
+            this.lblDPXRateRX1.Location = new System.Drawing.Point(10, 253);
+            this.lblDPXRateRX1.Name = "lblDPXRateRX1";
+            this.lblDPXRateRX1.Size = new System.Drawing.Size(136, 18);
+            this.lblDPXRateRX1.TabIndex = 17;
+            this.lblDPXRateRX1.Text = "Off";
+            this.toolTip1.SetToolTip(this.lblDPXRateRX1, "The number of new spectrum readings added each second. Repeated screen refreshes do not count.");
+            //
+            // chkDPXGlowRX1
+            //
+            this.chkDPXGlowRX1.AutoSize = true;
+            this.chkDPXGlowRX1.Checked = true;
+            this.chkDPXGlowRX1.CheckState = System.Windows.Forms.CheckState.Checked;
+            this.chkDPXGlowRX1.Image = null;
+            this.chkDPXGlowRX1.Location = new System.Drawing.Point(153, 252);
+            this.chkDPXGlowRX1.Name = "chkDPXGlowRX1";
+            this.chkDPXGlowRX1.Size = new System.Drawing.Size(50, 17);
+            this.chkDPXGlowRX1.TabIndex = 18;
+            this.chkDPXGlowRX1.Text = "Glow";
+            this.toolTip1.SetToolTip(this.chkDPXGlowRX1, "Add a soft glow around signals without changing the stored readings. Turn this off and set Spread to zero for individual pixels.");
+            this.chkDPXGlowRX1.UseVisualStyleBackColor = true;
+            //
+            // btnDPXHoldRX1
+            //
+            this.btnDPXHoldRX1.Location = new System.Drawing.Point(11, 278);
+            this.btnDPXHoldRX1.Name = "btnDPXHoldRX1";
+            this.btnDPXHoldRX1.Size = new System.Drawing.Size(64, 25);
+            this.btnDPXHoldRX1.TabIndex = 19;
+            this.btnDPXHoldRX1.Text = "Hold";
+            this.btnDPXHoldRX1.UseVisualStyleBackColor = true;
+            this.toolTip1.SetToolTip(this.btnDPXHoldRX1, "Freeze just this density map. The live line, white Peak line and waterfall keep updating. Use the main Pause button to freeze everything.");
+            //
+            // btnDPXClearRX1
+            //
+            this.btnDPXClearRX1.Location = new System.Drawing.Point(81, 278);
+            this.btnDPXClearRX1.Name = "btnDPXClearRX1";
+            this.btnDPXClearRX1.Size = new System.Drawing.Size(59, 25);
+            this.btnDPXClearRX1.TabIndex = 20;
+            this.btnDPXClearRX1.Text = "Clear";
+            this.btnDPXClearRX1.UseVisualStyleBackColor = true;
+            this.toolTip1.SetToolTip(this.btnDPXClearRX1, "Clear the density map and white Peak line for this display. Peak starts again with the next reading, even when the map is held.");
+            //
+            // btnDPXDefaultsRX1
+            //
+            this.btnDPXDefaultsRX1.Location = new System.Drawing.Point(146, 278);
+            this.btnDPXDefaultsRX1.Name = "btnDPXDefaultsRX1";
+            this.btnDPXDefaultsRX1.Size = new System.Drawing.Size(72, 25);
+            this.btnDPXDefaultsRX1.TabIndex = 21;
+            this.btnDPXDefaultsRX1.Text = "Defaults";
+            this.btnDPXDefaultsRX1.UseVisualStyleBackColor = true;
+            this.toolTip1.SetToolTip(this.btnDPXDefaultsRX1, "Restore the default density settings for this display and turn density off.");
+            //
+            // grpDPXRX2
+            //
+            this.grpDPXRX2.Controls.Add(this.lblDPXModeRX2);
+            this.grpDPXRX2.Controls.Add(this.comboDPXModeRX2);
+            this.grpDPXRX2.Controls.Add(this.lblDPXPaletteRX2);
+            this.grpDPXRX2.Controls.Add(this.comboDPXPaletteRX2);
+            this.grpDPXRX2.Controls.Add(this.pnlDPXRampRX2);
+            this.grpDPXRX2.Controls.Add(this.lblDPXRareRX2);
+            this.grpDPXRX2.Controls.Add(this.lblDPXCommonRX2);
+            this.grpDPXRX2.Controls.Add(this.lblDPXHalfLifeRX2);
+            this.grpDPXRX2.Controls.Add(this.udDPXHalfLifeRX2);
+            this.grpDPXRX2.Controls.Add(this.lblDPXExposureRX2);
+            this.grpDPXRX2.Controls.Add(this.udDPXExposureRX2);
+            this.grpDPXRX2.Controls.Add(this.lblDPXCutoffRX2);
+            this.grpDPXRX2.Controls.Add(this.udDPXCutoffRX2);
+            this.grpDPXRX2.Controls.Add(this.lblDPXOpacityRX2);
+            this.grpDPXRX2.Controls.Add(this.udDPXOpacityRX2);
+            this.grpDPXRX2.Controls.Add(this.lblDPXSpreadRX2);
+            this.grpDPXRX2.Controls.Add(this.udDPXSpreadRX2);
+            this.grpDPXRX2.Controls.Add(this.lblDPXRateRX2);
+            this.grpDPXRX2.Controls.Add(this.chkDPXGlowRX2);
+            this.grpDPXRX2.Controls.Add(this.btnDPXHoldRX2);
+            this.grpDPXRX2.Controls.Add(this.btnDPXClearRX2);
+            this.grpDPXRX2.Controls.Add(this.btnDPXDefaultsRX2);
+            this.grpDPXRX2.Location = new System.Drawing.Point(245, 36);
+            this.grpDPXRX2.Name = "grpDPXRX2";
+            this.grpDPXRX2.Size = new System.Drawing.Size(230, 315);
+            this.grpDPXRX2.TabIndex = 3;
+            this.grpDPXRX2.TabStop = false;
+            this.grpDPXRX2.Text = "Receiver 2";
+            //
+            // lblDPXModeRX2
+            //
+            this.lblDPXModeRX2.AutoSize = true;
+            this.lblDPXModeRX2.Location = new System.Drawing.Point(10, 25);
+            this.lblDPXModeRX2.Name = "lblDPXModeRX2";
+            this.lblDPXModeRX2.Size = new System.Drawing.Size(47, 15);
+            this.lblDPXModeRX2.TabIndex = 0;
+            this.lblDPXModeRX2.Text = "Mode";
+            //
+            // comboDPXModeRX2
+            //
+            this.comboDPXModeRX2.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboDPXModeRX2.FormattingEnabled = true;
+            this.comboDPXModeRX2.Items.AddRange(new object[] {
+            "Off",
+            "Density",
+            "Density + live line"});
+            this.comboDPXModeRX2.Location = new System.Drawing.Point(74, 21);
+            this.comboDPXModeRX2.Name = "comboDPXModeRX2";
+            this.comboDPXModeRX2.Size = new System.Drawing.Size(144, 21);
+            this.comboDPXModeRX2.TabIndex = 1;
+            this.toolTip1.SetToolTip(this.comboDPXModeRX2, "Density shows how often a signal reaches each level. Add the live line to see the latest spectrum as well. The normal fill returns when you turn DPX off.");
+            //
+            // lblDPXPaletteRX2
+            //
+            this.lblDPXPaletteRX2.AutoSize = true;
+            this.lblDPXPaletteRX2.Location = new System.Drawing.Point(10, 52);
+            this.lblDPXPaletteRX2.Name = "lblDPXPaletteRX2";
+            this.lblDPXPaletteRX2.Size = new System.Drawing.Size(52, 15);
+            this.lblDPXPaletteRX2.TabIndex = 2;
+            this.lblDPXPaletteRX2.Text = "Colours";
+            //
+            // comboDPXPaletteRX2
+            //
+            this.comboDPXPaletteRX2.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboDPXPaletteRX2.FormattingEnabled = true;
+            this.comboDPXPaletteRX2.Items.AddRange(new object[] {
+            "Spectrum",
+            "Thermal",
+            "Ice",
+            "Green phosphor",
+            "Amber",
+            "Greyscale"});
+            this.comboDPXPaletteRX2.Location = new System.Drawing.Point(74, 48);
+            this.comboDPXPaletteRX2.Name = "comboDPXPaletteRX2";
+            this.comboDPXPaletteRX2.Size = new System.Drawing.Size(144, 21);
+            this.comboDPXPaletteRX2.TabIndex = 3;
+            this.toolTip1.SetToolTip(this.comboDPXPaletteRX2, "Choose how rare and frequent signals are coloured. Changing colours keeps the current history.");
+            //
+            // pnlDPXRampRX2
+            //
+            this.pnlDPXRampRX2.Location = new System.Drawing.Point(12, 78);
+            this.pnlDPXRampRX2.Name = "pnlDPXRampRX2";
+            this.pnlDPXRampRX2.Size = new System.Drawing.Size(206, 12);
+            this.pnlDPXRampRX2.TabIndex = 4;
+            this.toolTip1.SetToolTip(this.pnlDPXRampRX2, "Left to right shows how often a level occurs. The vertical scale on the spectrum still shows signal strength.");
+            //
+            // lblDPXRareRX2
+            //
+            this.lblDPXRareRX2.AutoSize = true;
+            this.lblDPXRareRX2.Location = new System.Drawing.Point(10, 92);
+            this.lblDPXRareRX2.Name = "lblDPXRareRX2";
+            this.lblDPXRareRX2.Size = new System.Drawing.Size(35, 15);
+            this.lblDPXRareRX2.TabIndex = 5;
+            this.lblDPXRareRX2.Text = "Rare";
+            //
+            // lblDPXCommonRX2
+            //
+            this.lblDPXCommonRX2.AutoSize = true;
+            this.lblDPXCommonRX2.Location = new System.Drawing.Point(167, 92);
+            this.lblDPXCommonRX2.Name = "lblDPXCommonRX2";
+            this.lblDPXCommonRX2.Size = new System.Drawing.Size(53, 15);
+            this.lblDPXCommonRX2.TabIndex = 6;
+            this.lblDPXCommonRX2.Text = "Frequent";
+            //
+            // lblDPXHalfLifeRX2
+            //
+            this.lblDPXHalfLifeRX2.AutoSize = true;
+            this.lblDPXHalfLifeRX2.Location = new System.Drawing.Point(10, 119);
+            this.lblDPXHalfLifeRX2.Name = "lblDPXHalfLifeRX2";
+            this.lblDPXHalfLifeRX2.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXHalfLifeRX2.TabIndex = 7;
+            this.lblDPXHalfLifeRX2.Text = "Half-life (seconds)";
+            //
+            // udDPXHalfLifeRX2
+            //
+            this.udDPXHalfLifeRX2.DecimalPlaces = 1;
+            this.udDPXHalfLifeRX2.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            65536});
+            this.udDPXHalfLifeRX2.Maximum = new decimal(new int[] {
+            30,
+            0,
+            0,
+            0});
+            this.udDPXHalfLifeRX2.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            65536});
+            this.udDPXHalfLifeRX2.TinyStep = false;
+            this.udDPXHalfLifeRX2.Value = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXHalfLifeRX2.Location = new System.Drawing.Point(141, 115);
+            this.udDPXHalfLifeRX2.Name = "udDPXHalfLifeRX2";
+            this.udDPXHalfLifeRX2.Size = new System.Drawing.Size(77, 20);
+            this.udDPXHalfLifeRX2.TabIndex = 8;
+            this.toolTip1.SetToolTip(this.udDPXHalfLifeRX2, "How long it takes for the weight of an old signal to halve. A longer time keeps brief signals visible for longer.");
+            //
+            // lblDPXExposureRX2
+            //
+            this.lblDPXExposureRX2.AutoSize = true;
+            this.lblDPXExposureRX2.Location = new System.Drawing.Point(10, 146);
+            this.lblDPXExposureRX2.Name = "lblDPXExposureRX2";
+            this.lblDPXExposureRX2.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXExposureRX2.TabIndex = 9;
+            this.lblDPXExposureRX2.Text = "Intensity (%)";
+            //
+            // udDPXExposureRX2
+            //
+            this.udDPXExposureRX2.DecimalPlaces = 0;
+            this.udDPXExposureRX2.Increment = new decimal(new int[] {
+            10,
+            0,
+            0,
+            0});
+            this.udDPXExposureRX2.Maximum = new decimal(new int[] {
+            1000,
+            0,
+            0,
+            0});
+            this.udDPXExposureRX2.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXExposureRX2.TinyStep = false;
+            this.udDPXExposureRX2.Value = new decimal(new int[] {
+            100,
+            0,
+            0,
+            0});
+            this.udDPXExposureRX2.Location = new System.Drawing.Point(141, 142);
+            this.udDPXExposureRX2.Name = "udDPXExposureRX2";
+            this.udDPXExposureRX2.Size = new System.Drawing.Size(77, 20);
+            this.udDPXExposureRX2.TabIndex = 10;
+            this.toolTip1.SetToolTip(this.udDPXExposureRX2, "Raise this to make occasional signals stand out. Lower it if too many signals reach the hottest colour.");
+            //
+            // lblDPXCutoffRX2
+            //
+            this.lblDPXCutoffRX2.AutoSize = true;
+            this.lblDPXCutoffRX2.Location = new System.Drawing.Point(10, 173);
+            this.lblDPXCutoffRX2.Name = "lblDPXCutoffRX2";
+            this.lblDPXCutoffRX2.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXCutoffRX2.TabIndex = 11;
+            this.lblDPXCutoffRX2.Text = "Cut-off (%)";
+            //
+            // udDPXCutoffRX2
+            //
+            this.udDPXCutoffRX2.DecimalPlaces = 2;
+            this.udDPXCutoffRX2.Increment = new decimal(new int[] {
+            5,
+            0,
+            0,
+            131072});
+            this.udDPXCutoffRX2.Maximum = new decimal(new int[] {
+            50,
+            0,
+            0,
+            0});
+            this.udDPXCutoffRX2.Minimum = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+            this.udDPXCutoffRX2.TinyStep = false;
+            this.udDPXCutoffRX2.Value = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+            this.udDPXCutoffRX2.Location = new System.Drawing.Point(141, 169);
+            this.udDPXCutoffRX2.Name = "udDPXCutoffRX2";
+            this.udDPXCutoffRX2.Size = new System.Drawing.Size(77, 20);
+            this.udDPXCutoffRX2.TabIndex = 12;
+            this.toolTip1.SetToolTip(this.udDPXCutoffRX2, "Hide the faintest parts of the density image after intensity is applied. Start at zero to see rare bursts.");
+            //
+            // lblDPXOpacityRX2
+            //
+            this.lblDPXOpacityRX2.AutoSize = true;
+            this.lblDPXOpacityRX2.Location = new System.Drawing.Point(10, 200);
+            this.lblDPXOpacityRX2.Name = "lblDPXOpacityRX2";
+            this.lblDPXOpacityRX2.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXOpacityRX2.TabIndex = 13;
+            this.lblDPXOpacityRX2.Text = "Opacity (%)";
+            //
+            // udDPXOpacityRX2
+            //
+            this.udDPXOpacityRX2.DecimalPlaces = 0;
+            this.udDPXOpacityRX2.Increment = new decimal(new int[] {
+            5,
+            0,
+            0,
+            0});
+            this.udDPXOpacityRX2.Maximum = new decimal(new int[] {
+            100,
+            0,
+            0,
+            0});
+            this.udDPXOpacityRX2.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXOpacityRX2.TinyStep = false;
+            this.udDPXOpacityRX2.Value = new decimal(new int[] {
+            90,
+            0,
+            0,
+            0});
+            this.udDPXOpacityRX2.Location = new System.Drawing.Point(141, 196);
+            this.udDPXOpacityRX2.Name = "udDPXOpacityRX2";
+            this.udDPXOpacityRX2.Size = new System.Drawing.Size(77, 20);
+            this.udDPXOpacityRX2.TabIndex = 14;
+            this.toolTip1.SetToolTip(this.udDPXOpacityRX2, "Lower this to see more of the grid and receive filter through the colours.");
+            //
+            // lblDPXSpreadRX2
+            //
+            this.lblDPXSpreadRX2.AutoSize = true;
+            this.lblDPXSpreadRX2.Location = new System.Drawing.Point(10, 227);
+            this.lblDPXSpreadRX2.Name = "lblDPXSpreadRX2";
+            this.lblDPXSpreadRX2.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXSpreadRX2.TabIndex = 15;
+            this.lblDPXSpreadRX2.Text = "Spread (pixels)";
+            //
+            // udDPXSpreadRX2
+            //
+            this.udDPXSpreadRX2.DecimalPlaces = 0;
+            this.udDPXSpreadRX2.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXSpreadRX2.Maximum = new decimal(new int[] {
+            6,
+            0,
+            0,
+            0});
+            this.udDPXSpreadRX2.Minimum = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+            this.udDPXSpreadRX2.TinyStep = false;
+            this.udDPXSpreadRX2.Value = new decimal(new int[] {
+            2,
+            0,
+            0,
+            0});
+            this.udDPXSpreadRX2.Location = new System.Drawing.Point(141, 223);
+            this.udDPXSpreadRX2.Name = "udDPXSpreadRX2";
+            this.udDPXSpreadRX2.Size = new System.Drawing.Size(77, 20);
+            this.udDPXSpreadRX2.TabIndex = 16;
+            this.toolTip1.SetToolTip(this.udDPXSpreadRX2, "Add a soft edge above and below each measured level. Set to zero for no spread. Changing this clears the history.");
+            //
+            // lblDPXRateRX2
+            //
+            this.lblDPXRateRX2.Location = new System.Drawing.Point(10, 253);
+            this.lblDPXRateRX2.Name = "lblDPXRateRX2";
+            this.lblDPXRateRX2.Size = new System.Drawing.Size(136, 18);
+            this.lblDPXRateRX2.TabIndex = 17;
+            this.lblDPXRateRX2.Text = "Off";
+            this.toolTip1.SetToolTip(this.lblDPXRateRX2, "The number of new spectrum readings added each second. Repeated screen refreshes do not count.");
+            //
+            // chkDPXGlowRX2
+            //
+            this.chkDPXGlowRX2.AutoSize = true;
+            this.chkDPXGlowRX2.Checked = true;
+            this.chkDPXGlowRX2.CheckState = System.Windows.Forms.CheckState.Checked;
+            this.chkDPXGlowRX2.Image = null;
+            this.chkDPXGlowRX2.Location = new System.Drawing.Point(153, 252);
+            this.chkDPXGlowRX2.Name = "chkDPXGlowRX2";
+            this.chkDPXGlowRX2.Size = new System.Drawing.Size(50, 17);
+            this.chkDPXGlowRX2.TabIndex = 18;
+            this.chkDPXGlowRX2.Text = "Glow";
+            this.toolTip1.SetToolTip(this.chkDPXGlowRX2, "Add a soft glow around signals without changing the stored readings. Turn this off and set Spread to zero for individual pixels.");
+            this.chkDPXGlowRX2.UseVisualStyleBackColor = true;
+            //
+            // btnDPXHoldRX2
+            //
+            this.btnDPXHoldRX2.Location = new System.Drawing.Point(11, 278);
+            this.btnDPXHoldRX2.Name = "btnDPXHoldRX2";
+            this.btnDPXHoldRX2.Size = new System.Drawing.Size(64, 25);
+            this.btnDPXHoldRX2.TabIndex = 19;
+            this.btnDPXHoldRX2.Text = "Hold";
+            this.btnDPXHoldRX2.UseVisualStyleBackColor = true;
+            this.toolTip1.SetToolTip(this.btnDPXHoldRX2, "Freeze just this density map. The live line, white Peak line and waterfall keep updating. Use the main Pause button to freeze everything.");
+            //
+            // btnDPXClearRX2
+            //
+            this.btnDPXClearRX2.Location = new System.Drawing.Point(81, 278);
+            this.btnDPXClearRX2.Name = "btnDPXClearRX2";
+            this.btnDPXClearRX2.Size = new System.Drawing.Size(59, 25);
+            this.btnDPXClearRX2.TabIndex = 20;
+            this.btnDPXClearRX2.Text = "Clear";
+            this.btnDPXClearRX2.UseVisualStyleBackColor = true;
+            this.toolTip1.SetToolTip(this.btnDPXClearRX2, "Clear the density map and white Peak line for this display. Peak starts again with the next reading, even when the map is held.");
+            //
+            // btnDPXDefaultsRX2
+            //
+            this.btnDPXDefaultsRX2.Location = new System.Drawing.Point(146, 278);
+            this.btnDPXDefaultsRX2.Name = "btnDPXDefaultsRX2";
+            this.btnDPXDefaultsRX2.Size = new System.Drawing.Size(72, 25);
+            this.btnDPXDefaultsRX2.TabIndex = 21;
+            this.btnDPXDefaultsRX2.Text = "Defaults";
+            this.btnDPXDefaultsRX2.UseVisualStyleBackColor = true;
+            this.toolTip1.SetToolTip(this.btnDPXDefaultsRX2, "Restore the default density settings for this display and turn density off.");
+            //
+            // grpDPXTX
+            //
+            this.grpDPXTX.Controls.Add(this.lblDPXModeTX);
+            this.grpDPXTX.Controls.Add(this.comboDPXModeTX);
+            this.grpDPXTX.Controls.Add(this.lblDPXPaletteTX);
+            this.grpDPXTX.Controls.Add(this.comboDPXPaletteTX);
+            this.grpDPXTX.Controls.Add(this.pnlDPXRampTX);
+            this.grpDPXTX.Controls.Add(this.lblDPXRareTX);
+            this.grpDPXTX.Controls.Add(this.lblDPXCommonTX);
+            this.grpDPXTX.Controls.Add(this.lblDPXHalfLifeTX);
+            this.grpDPXTX.Controls.Add(this.udDPXHalfLifeTX);
+            this.grpDPXTX.Controls.Add(this.lblDPXExposureTX);
+            this.grpDPXTX.Controls.Add(this.udDPXExposureTX);
+            this.grpDPXTX.Controls.Add(this.lblDPXCutoffTX);
+            this.grpDPXTX.Controls.Add(this.udDPXCutoffTX);
+            this.grpDPXTX.Controls.Add(this.lblDPXOpacityTX);
+            this.grpDPXTX.Controls.Add(this.udDPXOpacityTX);
+            this.grpDPXTX.Controls.Add(this.lblDPXSpreadTX);
+            this.grpDPXTX.Controls.Add(this.udDPXSpreadTX);
+            this.grpDPXTX.Controls.Add(this.lblDPXRateTX);
+            this.grpDPXTX.Controls.Add(this.chkDPXGlowTX);
+            this.grpDPXTX.Controls.Add(this.btnDPXHoldTX);
+            this.grpDPXTX.Controls.Add(this.btnDPXClearTX);
+            this.grpDPXTX.Controls.Add(this.btnDPXDefaultsTX);
+            this.grpDPXTX.Location = new System.Drawing.Point(483, 36);
+            this.grpDPXTX.Name = "grpDPXTX";
+            this.grpDPXTX.Size = new System.Drawing.Size(230, 315);
+            this.grpDPXTX.TabIndex = 4;
+            this.grpDPXTX.TabStop = false;
+            this.grpDPXTX.Text = "Transmit";
+            //
+            // lblDPXModeTX
+            //
+            this.lblDPXModeTX.AutoSize = true;
+            this.lblDPXModeTX.Location = new System.Drawing.Point(10, 25);
+            this.lblDPXModeTX.Name = "lblDPXModeTX";
+            this.lblDPXModeTX.Size = new System.Drawing.Size(47, 15);
+            this.lblDPXModeTX.TabIndex = 0;
+            this.lblDPXModeTX.Text = "Mode";
+            //
+            // comboDPXModeTX
+            //
+            this.comboDPXModeTX.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboDPXModeTX.FormattingEnabled = true;
+            this.comboDPXModeTX.Items.AddRange(new object[] {
+            "Off",
+            "Density",
+            "Density + live line"});
+            this.comboDPXModeTX.Location = new System.Drawing.Point(74, 21);
+            this.comboDPXModeTX.Name = "comboDPXModeTX";
+            this.comboDPXModeTX.Size = new System.Drawing.Size(144, 21);
+            this.comboDPXModeTX.TabIndex = 1;
+            this.toolTip1.SetToolTip(this.comboDPXModeTX, "Density shows how often a signal reaches each level. Add the live line to see the latest spectrum as well. The normal fill returns when you turn DPX off.");
+            //
+            // lblDPXPaletteTX
+            //
+            this.lblDPXPaletteTX.AutoSize = true;
+            this.lblDPXPaletteTX.Location = new System.Drawing.Point(10, 52);
+            this.lblDPXPaletteTX.Name = "lblDPXPaletteTX";
+            this.lblDPXPaletteTX.Size = new System.Drawing.Size(52, 15);
+            this.lblDPXPaletteTX.TabIndex = 2;
+            this.lblDPXPaletteTX.Text = "Colours";
+            //
+            // comboDPXPaletteTX
+            //
+            this.comboDPXPaletteTX.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboDPXPaletteTX.FormattingEnabled = true;
+            this.comboDPXPaletteTX.Items.AddRange(new object[] {
+            "Spectrum",
+            "Thermal",
+            "Ice",
+            "Green phosphor",
+            "Amber",
+            "Greyscale"});
+            this.comboDPXPaletteTX.Location = new System.Drawing.Point(74, 48);
+            this.comboDPXPaletteTX.Name = "comboDPXPaletteTX";
+            this.comboDPXPaletteTX.Size = new System.Drawing.Size(144, 21);
+            this.comboDPXPaletteTX.TabIndex = 3;
+            this.toolTip1.SetToolTip(this.comboDPXPaletteTX, "Choose how rare and frequent signals are coloured. Changing colours keeps the current history.");
+            //
+            // pnlDPXRampTX
+            //
+            this.pnlDPXRampTX.Location = new System.Drawing.Point(12, 78);
+            this.pnlDPXRampTX.Name = "pnlDPXRampTX";
+            this.pnlDPXRampTX.Size = new System.Drawing.Size(206, 12);
+            this.pnlDPXRampTX.TabIndex = 4;
+            this.toolTip1.SetToolTip(this.pnlDPXRampTX, "Left to right shows how often a level occurs. The vertical scale on the spectrum still shows signal strength.");
+            //
+            // lblDPXRareTX
+            //
+            this.lblDPXRareTX.AutoSize = true;
+            this.lblDPXRareTX.Location = new System.Drawing.Point(10, 92);
+            this.lblDPXRareTX.Name = "lblDPXRareTX";
+            this.lblDPXRareTX.Size = new System.Drawing.Size(35, 15);
+            this.lblDPXRareTX.TabIndex = 5;
+            this.lblDPXRareTX.Text = "Rare";
+            //
+            // lblDPXCommonTX
+            //
+            this.lblDPXCommonTX.AutoSize = true;
+            this.lblDPXCommonTX.Location = new System.Drawing.Point(167, 92);
+            this.lblDPXCommonTX.Name = "lblDPXCommonTX";
+            this.lblDPXCommonTX.Size = new System.Drawing.Size(53, 15);
+            this.lblDPXCommonTX.TabIndex = 6;
+            this.lblDPXCommonTX.Text = "Frequent";
+            //
+            // lblDPXHalfLifeTX
+            //
+            this.lblDPXHalfLifeTX.AutoSize = true;
+            this.lblDPXHalfLifeTX.Location = new System.Drawing.Point(10, 119);
+            this.lblDPXHalfLifeTX.Name = "lblDPXHalfLifeTX";
+            this.lblDPXHalfLifeTX.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXHalfLifeTX.TabIndex = 7;
+            this.lblDPXHalfLifeTX.Text = "Half-life (seconds)";
+            //
+            // udDPXHalfLifeTX
+            //
+            this.udDPXHalfLifeTX.DecimalPlaces = 1;
+            this.udDPXHalfLifeTX.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            65536});
+            this.udDPXHalfLifeTX.Maximum = new decimal(new int[] {
+            30,
+            0,
+            0,
+            0});
+            this.udDPXHalfLifeTX.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            65536});
+            this.udDPXHalfLifeTX.TinyStep = false;
+            this.udDPXHalfLifeTX.Value = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXHalfLifeTX.Location = new System.Drawing.Point(141, 115);
+            this.udDPXHalfLifeTX.Name = "udDPXHalfLifeTX";
+            this.udDPXHalfLifeTX.Size = new System.Drawing.Size(77, 20);
+            this.udDPXHalfLifeTX.TabIndex = 8;
+            this.toolTip1.SetToolTip(this.udDPXHalfLifeTX, "How long it takes for the weight of an old signal to halve. A longer time keeps brief signals visible for longer.");
+            //
+            // lblDPXExposureTX
+            //
+            this.lblDPXExposureTX.AutoSize = true;
+            this.lblDPXExposureTX.Location = new System.Drawing.Point(10, 146);
+            this.lblDPXExposureTX.Name = "lblDPXExposureTX";
+            this.lblDPXExposureTX.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXExposureTX.TabIndex = 9;
+            this.lblDPXExposureTX.Text = "Intensity (%)";
+            //
+            // udDPXExposureTX
+            //
+            this.udDPXExposureTX.DecimalPlaces = 0;
+            this.udDPXExposureTX.Increment = new decimal(new int[] {
+            10,
+            0,
+            0,
+            0});
+            this.udDPXExposureTX.Maximum = new decimal(new int[] {
+            1000,
+            0,
+            0,
+            0});
+            this.udDPXExposureTX.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXExposureTX.TinyStep = false;
+            this.udDPXExposureTX.Value = new decimal(new int[] {
+            100,
+            0,
+            0,
+            0});
+            this.udDPXExposureTX.Location = new System.Drawing.Point(141, 142);
+            this.udDPXExposureTX.Name = "udDPXExposureTX";
+            this.udDPXExposureTX.Size = new System.Drawing.Size(77, 20);
+            this.udDPXExposureTX.TabIndex = 10;
+            this.toolTip1.SetToolTip(this.udDPXExposureTX, "Raise this to make occasional signals stand out. Lower it if too many signals reach the hottest colour.");
+            //
+            // lblDPXCutoffTX
+            //
+            this.lblDPXCutoffTX.AutoSize = true;
+            this.lblDPXCutoffTX.Location = new System.Drawing.Point(10, 173);
+            this.lblDPXCutoffTX.Name = "lblDPXCutoffTX";
+            this.lblDPXCutoffTX.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXCutoffTX.TabIndex = 11;
+            this.lblDPXCutoffTX.Text = "Cut-off (%)";
+            //
+            // udDPXCutoffTX
+            //
+            this.udDPXCutoffTX.DecimalPlaces = 2;
+            this.udDPXCutoffTX.Increment = new decimal(new int[] {
+            5,
+            0,
+            0,
+            131072});
+            this.udDPXCutoffTX.Maximum = new decimal(new int[] {
+            50,
+            0,
+            0,
+            0});
+            this.udDPXCutoffTX.Minimum = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+            this.udDPXCutoffTX.TinyStep = false;
+            this.udDPXCutoffTX.Value = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+            this.udDPXCutoffTX.Location = new System.Drawing.Point(141, 169);
+            this.udDPXCutoffTX.Name = "udDPXCutoffTX";
+            this.udDPXCutoffTX.Size = new System.Drawing.Size(77, 20);
+            this.udDPXCutoffTX.TabIndex = 12;
+            this.toolTip1.SetToolTip(this.udDPXCutoffTX, "Hide the faintest parts of the density image after intensity is applied. Start at zero to see rare bursts.");
+            //
+            // lblDPXOpacityTX
+            //
+            this.lblDPXOpacityTX.AutoSize = true;
+            this.lblDPXOpacityTX.Location = new System.Drawing.Point(10, 200);
+            this.lblDPXOpacityTX.Name = "lblDPXOpacityTX";
+            this.lblDPXOpacityTX.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXOpacityTX.TabIndex = 13;
+            this.lblDPXOpacityTX.Text = "Opacity (%)";
+            //
+            // udDPXOpacityTX
+            //
+            this.udDPXOpacityTX.DecimalPlaces = 0;
+            this.udDPXOpacityTX.Increment = new decimal(new int[] {
+            5,
+            0,
+            0,
+            0});
+            this.udDPXOpacityTX.Maximum = new decimal(new int[] {
+            100,
+            0,
+            0,
+            0});
+            this.udDPXOpacityTX.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXOpacityTX.TinyStep = false;
+            this.udDPXOpacityTX.Value = new decimal(new int[] {
+            90,
+            0,
+            0,
+            0});
+            this.udDPXOpacityTX.Location = new System.Drawing.Point(141, 196);
+            this.udDPXOpacityTX.Name = "udDPXOpacityTX";
+            this.udDPXOpacityTX.Size = new System.Drawing.Size(77, 20);
+            this.udDPXOpacityTX.TabIndex = 14;
+            this.toolTip1.SetToolTip(this.udDPXOpacityTX, "Lower this to see more of the grid and receive filter through the colours.");
+            //
+            // lblDPXSpreadTX
+            //
+            this.lblDPXSpreadTX.AutoSize = true;
+            this.lblDPXSpreadTX.Location = new System.Drawing.Point(10, 227);
+            this.lblDPXSpreadTX.Name = "lblDPXSpreadTX";
+            this.lblDPXSpreadTX.Size = new System.Drawing.Size(119, 15);
+            this.lblDPXSpreadTX.TabIndex = 15;
+            this.lblDPXSpreadTX.Text = "Spread (pixels)";
+            //
+            // udDPXSpreadTX
+            //
+            this.udDPXSpreadTX.DecimalPlaces = 0;
+            this.udDPXSpreadTX.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.udDPXSpreadTX.Maximum = new decimal(new int[] {
+            6,
+            0,
+            0,
+            0});
+            this.udDPXSpreadTX.Minimum = new decimal(new int[] {
+            0,
+            0,
+            0,
+            0});
+            this.udDPXSpreadTX.TinyStep = false;
+            this.udDPXSpreadTX.Value = new decimal(new int[] {
+            2,
+            0,
+            0,
+            0});
+            this.udDPXSpreadTX.Location = new System.Drawing.Point(141, 223);
+            this.udDPXSpreadTX.Name = "udDPXSpreadTX";
+            this.udDPXSpreadTX.Size = new System.Drawing.Size(77, 20);
+            this.udDPXSpreadTX.TabIndex = 16;
+            this.toolTip1.SetToolTip(this.udDPXSpreadTX, "Add a soft edge above and below each measured level. Set to zero for no spread. Changing this clears the history.");
+            //
+            // lblDPXRateTX
+            //
+            this.lblDPXRateTX.Location = new System.Drawing.Point(10, 253);
+            this.lblDPXRateTX.Name = "lblDPXRateTX";
+            this.lblDPXRateTX.Size = new System.Drawing.Size(136, 18);
+            this.lblDPXRateTX.TabIndex = 17;
+            this.lblDPXRateTX.Text = "Off";
+            this.toolTip1.SetToolTip(this.lblDPXRateTX, "The number of new spectrum readings added each second. Repeated screen refreshes do not count.");
+            //
+            // chkDPXGlowTX
+            //
+            this.chkDPXGlowTX.AutoSize = true;
+            this.chkDPXGlowTX.Checked = true;
+            this.chkDPXGlowTX.CheckState = System.Windows.Forms.CheckState.Checked;
+            this.chkDPXGlowTX.Image = null;
+            this.chkDPXGlowTX.Location = new System.Drawing.Point(153, 252);
+            this.chkDPXGlowTX.Name = "chkDPXGlowTX";
+            this.chkDPXGlowTX.Size = new System.Drawing.Size(50, 17);
+            this.chkDPXGlowTX.TabIndex = 18;
+            this.chkDPXGlowTX.Text = "Glow";
+            this.toolTip1.SetToolTip(this.chkDPXGlowTX, "Add a soft glow around signals without changing the stored readings. Turn this off and set Spread to zero for individual pixels.");
+            this.chkDPXGlowTX.UseVisualStyleBackColor = true;
+            //
+            // btnDPXHoldTX
+            //
+            this.btnDPXHoldTX.Location = new System.Drawing.Point(11, 278);
+            this.btnDPXHoldTX.Name = "btnDPXHoldTX";
+            this.btnDPXHoldTX.Size = new System.Drawing.Size(64, 25);
+            this.btnDPXHoldTX.TabIndex = 19;
+            this.btnDPXHoldTX.Text = "Hold";
+            this.btnDPXHoldTX.UseVisualStyleBackColor = true;
+            this.toolTip1.SetToolTip(this.btnDPXHoldTX, "Freeze just this density map. The live line, white Peak line and waterfall keep updating. Use the main Pause button to freeze everything.");
+            //
+            // btnDPXClearTX
+            //
+            this.btnDPXClearTX.Location = new System.Drawing.Point(81, 278);
+            this.btnDPXClearTX.Name = "btnDPXClearTX";
+            this.btnDPXClearTX.Size = new System.Drawing.Size(59, 25);
+            this.btnDPXClearTX.TabIndex = 20;
+            this.btnDPXClearTX.Text = "Clear";
+            this.btnDPXClearTX.UseVisualStyleBackColor = true;
+            this.toolTip1.SetToolTip(this.btnDPXClearTX, "Clear the density map and white Peak line for this display. Peak starts again with the next reading, even when the map is held.");
+            //
+            // btnDPXDefaultsTX
+            //
+            this.btnDPXDefaultsTX.Location = new System.Drawing.Point(146, 278);
+            this.btnDPXDefaultsTX.Name = "btnDPXDefaultsTX";
+            this.btnDPXDefaultsTX.Size = new System.Drawing.Size(72, 25);
+            this.btnDPXDefaultsTX.TabIndex = 21;
+            this.btnDPXDefaultsTX.Text = "Defaults";
+            this.btnDPXDefaultsTX.UseVisualStyleBackColor = true;
+            this.toolTip1.SetToolTip(this.btnDPXDefaultsTX, "Restore the default density settings for this display and turn density off.");
+            //
+            // lblDPXHelp
+            //
+            this.lblDPXHelp.Location = new System.Drawing.Point(9, 359);
+            this.lblDPXHelp.Name = "lblDPXHelp";
+            this.lblDPXHelp.Size = new System.Drawing.Size(702, 40);
+            this.lblDPXHelp.TabIndex = 5;
+            this.lblDPXHelp.Text = "Colour shows how often a signal reaches each level. Peak adds a white line at the strongest level seen at each frequency.\r\nTuning to a new span or changing the dBm scale clears the history. The waterfall runs independently.";
             // 
             // grpTXWFAmpScale
             // 
@@ -55996,6 +57333,11 @@
             // 
             this.tpLegacyItems.BackColor = System.Drawing.SystemColors.Control;
             this.tpLegacyItems.Controls.Add(this.groupBoxTS44);
+            this.tpLegacyItems.Controls.Add(this.grpLegacyLeft);
+            this.tpLegacyItems.Controls.Add(this.grpLegacyRight);
+            this.tpLegacyItems.Controls.Add(this.grpLegacyBottom);
+            this.tpLegacyItems.Controls.Add(this.grpLegacyControls);
+            this.tpLegacyItems.Controls.Add(this.lblLegacyItemsHelp);
             this.tpLegacyItems.Location = new System.Drawing.Point(4, 22);
             this.tpLegacyItems.Name = "tpLegacyItems";
             this.tpLegacyItems.Size = new System.Drawing.Size(724, 410);
@@ -56003,37 +57345,334 @@
             this.tpLegacyItems.Text = "Legacy Items";
             // 
             // groupBoxTS44
-            // 
-            this.groupBoxTS44.Controls.Add(this.chkHideLegacyMeters);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_hide_avg_peak);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_hide_mic_comp);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_hide_noise_mnf);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_hide_split_rit);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_mon_tun);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_power_rx2);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_expand_spectral_top);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_vfosync);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_vfob);
+            //
             this.groupBoxTS44.Controls.Add(this.chkLegacyItems_vfoa);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_expand_spectral);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_filter);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_mode);
-            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_band);
-            this.groupBoxTS44.Location = new System.Drawing.Point(21, 16);
+            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_vfob);
+            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_vfosync);
+            this.groupBoxTS44.Controls.Add(this.chkHideLegacyMeters);
+            this.groupBoxTS44.Controls.Add(this.chkLegacyItems_expand_spectral_top);
+            this.groupBoxTS44.Location = new System.Drawing.Point(12, 6);
             this.groupBoxTS44.Name = "groupBoxTS44";
-            this.groupBoxTS44.Size = new System.Drawing.Size(563, 259);
+            this.groupBoxTS44.Size = new System.Drawing.Size(342, 114);
             this.groupBoxTS44.TabIndex = 0;
             this.groupBoxTS44.TabStop = false;
-            this.groupBoxTS44.Text = "Expanded Console UI";
-            // 
+            this.groupBoxTS44.Text = "Top";
+            //
+            // grpLegacyLeft
+            //
+            this.grpLegacyLeft.Controls.Add(this.chkLegacyItems_power_rx2);
+            this.grpLegacyLeft.Controls.Add(this.chkLegacyItems_mon_tun);
+            this.grpLegacyLeft.Controls.Add(this.chkLegacyItems_hide_audio);
+            this.grpLegacyLeft.Controls.Add(this.chkLegacyItems_hide_squelch);
+            this.grpLegacyLeft.Controls.Add(this.chkLegacyItems_hide_att);
+            this.grpLegacyLeft.Controls.Add(this.chkLegacyItems_expand_spectral_left);
+            this.grpLegacyLeft.Location = new System.Drawing.Point(12, 124);
+            this.grpLegacyLeft.Name = "grpLegacyLeft";
+            this.grpLegacyLeft.Size = new System.Drawing.Size(342, 126);
+            this.grpLegacyLeft.TabIndex = 1;
+            this.grpLegacyLeft.TabStop = false;
+            this.grpLegacyLeft.Text = "Left";
+            //
+            // grpLegacyControls
+            //
+            this.grpLegacyControls.Controls.Add(this.chkLegacyItems_hide_offsets);
+            this.grpLegacyControls.Controls.Add(this.chkLegacyItems_hide_fm);
+            this.grpLegacyControls.Controls.Add(this.chkLegacyItems_hide_keyer);
+            this.grpLegacyControls.Controls.Add(this.chkLegacyItems_hide_vac_format);
+            this.grpLegacyControls.Controls.Add(this.chkLegacyItems_hide_quick);
+            this.grpLegacyControls.Controls.Add(this.chkLegacyItems_hide_pa);
+            this.grpLegacyControls.Location = new System.Drawing.Point(12, 254);
+            this.grpLegacyControls.Name = "grpLegacyControls";
+            this.grpLegacyControls.Size = new System.Drawing.Size(342, 129);
+            this.grpLegacyControls.TabIndex = 4;
+            this.grpLegacyControls.TabStop = false;
+            this.grpLegacyControls.Text = "Additional controls";
+            //
+            // chkLegacyItems_hide_offsets
+            //
+            this.chkLegacyItems_hide_offsets.AutoSize = true;
+            this.chkLegacyItems_hide_offsets.Image = null;
+            this.chkLegacyItems_hide_offsets.Location = new System.Drawing.Point(12, 16);
+            this.chkLegacyItems_hide_offsets.Name = "chkLegacyItems_hide_offsets";
+            this.chkLegacyItems_hide_offsets.Size = new System.Drawing.Size(157, 17);
+            this.chkLegacyItems_hide_offsets.TabIndex = 0;
+            this.chkLegacyItems_hide_offsets.Text = "Hide RIT and XIT controls";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_offsets, "Hides the on/off buttons, zero buttons and offset values. The RIT / XIT container still works.");
+            this.chkLegacyItems_hide_offsets.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_offsets.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_fm
+            //
+            this.chkLegacyItems_hide_fm.AutoSize = true;
+            this.chkLegacyItems_hide_fm.Image = null;
+            this.chkLegacyItems_hide_fm.Location = new System.Drawing.Point(12, 34);
+            this.chkLegacyItems_hide_fm.Name = "chkLegacyItems_hide_fm";
+            this.chkLegacyItems_hide_fm.Size = new System.Drawing.Size(218, 17);
+            this.chkLegacyItems_hide_fm.TabIndex = 1;
+            this.chkLegacyItems_hide_fm.Text = "Hide FM repeater and memory controls";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_fm, "Hides the repeater offset, direction, deviation, CTCSS and FM memory controls.");
+            this.chkLegacyItems_hide_fm.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_fm.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_keyer
+            //
+            this.chkLegacyItems_hide_keyer.AutoSize = true;
+            this.chkLegacyItems_hide_keyer.Image = null;
+            this.chkLegacyItems_hide_keyer.Location = new System.Drawing.Point(12, 52);
+            this.chkLegacyItems_hide_keyer.Name = "chkLegacyItems_hide_keyer";
+            this.chkLegacyItems_hide_keyer.Size = new System.Drawing.Size(201, 17);
+            this.chkLegacyItems_hide_keyer.TabIndex = 2;
+            this.chkLegacyItems_hide_keyer.Text = "Hide CW pitch, break-in and keyer";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_keyer, "Hides pitch, break-in, delay, iambic, sidetone and the CW display options.");
+            this.chkLegacyItems_hide_keyer.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_keyer.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_vac_format
+            //
+            this.chkLegacyItems_hide_vac_format.AutoSize = true;
+            this.chkLegacyItems_hide_vac_format.Image = null;
+            this.chkLegacyItems_hide_vac_format.Location = new System.Drawing.Point(12, 70);
+            this.chkLegacyItems_hide_vac_format.Name = "chkLegacyItems_hide_vac_format";
+            this.chkLegacyItems_hide_vac_format.Size = new System.Drawing.Size(196, 17);
+            this.chkLegacyItems_hide_vac_format.TabIndex = 3;
+            this.chkLegacyItems_hide_vac_format.Text = "Hide digital VAC rate and stereo";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_vac_format, "Hides the digital sample rate and stereo controls. It does not disable the cable.");
+            this.chkLegacyItems_hide_vac_format.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_vac_format.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_quick
+            //
+            this.chkLegacyItems_hide_quick.AutoSize = true;
+            this.chkLegacyItems_hide_quick.Image = null;
+            this.chkLegacyItems_hide_quick.Location = new System.Drawing.Point(12, 88);
+            this.chkLegacyItems_hide_quick.Name = "chkLegacyItems_hide_quick";
+            this.chkLegacyItems_hide_quick.Size = new System.Drawing.Size(174, 17);
+            this.chkLegacyItems_hide_quick.TabIndex = 4;
+            this.chkLegacyItems_hide_quick.Text = "Hide quick memory and recall";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_quick, "Hides Save, Restore and the recall history while leaving the other VFO Sync controls available.");
+            this.chkLegacyItems_hide_quick.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_quick.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_pa
+            //
+            this.chkLegacyItems_hide_pa.AutoSize = true;
+            this.chkLegacyItems_hide_pa.Image = null;
+            this.chkLegacyItems_hide_pa.Location = new System.Drawing.Point(12, 106);
+            this.chkLegacyItems_hide_pa.Name = "chkLegacyItems_hide_pa";
+            this.chkLegacyItems_hide_pa.Size = new System.Drawing.Size(129, 17);
+            this.chkLegacyItems_hide_pa.TabIndex = 5;
+            this.chkLegacyItems_hide_pa.Text = "Hide PA profile name";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_pa, "Hide the PA profile name in the expanded console. A container can still show it with %pa_profile%.");
+            this.chkLegacyItems_hide_pa.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_pa.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // grpLegacyRight
+            //
+            this.grpLegacyRight.Controls.Add(this.chkLegacyItems_band);
+            this.grpLegacyRight.Controls.Add(this.chkLegacyItems_mode);
+            this.grpLegacyRight.Controls.Add(this.chkLegacyItems_filter);
+            this.grpLegacyRight.Controls.Add(this.chkLegacyItems_expand_spectral);
+            this.grpLegacyRight.Location = new System.Drawing.Point(362, 6);
+            this.grpLegacyRight.Name = "grpLegacyRight";
+            this.grpLegacyRight.Size = new System.Drawing.Size(350, 122);
+            this.grpLegacyRight.TabIndex = 2;
+            this.grpLegacyRight.TabStop = false;
+            this.grpLegacyRight.Text = "Right";
+            //
+            // grpLegacyBottom
+            //
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_hide_split_rit);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_hide_noise_mnf);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_hide_avg_peak);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_hide_mixer);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_hide_mic_comp);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_hide_mic_processing);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_hide_tx_profile);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_hide_digital_audio);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_hide_cw);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_hide_pan_zoom);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_expand_pan_zoom);
+            this.grpLegacyBottom.Controls.Add(this.chkLegacyItems_expand_spectral_bottom);
+            this.grpLegacyBottom.Location = new System.Drawing.Point(362, 134);
+            this.grpLegacyBottom.Name = "grpLegacyBottom";
+            this.grpLegacyBottom.Size = new System.Drawing.Size(350, 269);
+            this.grpLegacyBottom.TabIndex = 3;
+            this.grpLegacyBottom.TabStop = false;
+            this.grpLegacyBottom.Text = "Bottom";
+            //
+            // lblLegacyItemsHelp
+            //
+            this.lblLegacyItemsHelp.Image = null;
+            this.lblLegacyItemsHelp.Location = new System.Drawing.Point(18, 388);
+            this.lblLegacyItemsHelp.Name = "lblLegacyItemsHelp";
+            this.lblLegacyItemsHelp.Size = new System.Drawing.Size(330, 18);
+            this.lblLegacyItemsHelp.TabIndex = 5;
+            this.lblLegacyItemsHelp.Text = "Expanded view only. Hover over an option for help.";
+            //
+            // chkLegacyItems_hide_audio
+            //
+            this.chkLegacyItems_hide_audio.AutoSize = true;
+            this.chkLegacyItems_hide_audio.Image = null;
+            this.chkLegacyItems_hide_audio.Location = new System.Drawing.Point(12, 52);
+            this.chkLegacyItems_hide_audio.Name = "chkLegacyItems_hide_audio";
+            this.chkLegacyItems_hide_audio.Size = new System.Drawing.Size(203, 17);
+            this.chkLegacyItems_hide_audio.TabIndex = 2;
+            this.chkLegacyItems_hide_audio.Text = "Hide AF, AGC, Drive and Tune controls";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_audio, "Hides Master AF, RX1 and RX2 AF and AGC gain, the RX1 AGC selector, Drive and Tune power.");
+            this.chkLegacyItems_hide_audio.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_audio.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_squelch
+            //
+            this.chkLegacyItems_hide_squelch.AutoSize = true;
+            this.chkLegacyItems_hide_squelch.Image = null;
+            this.chkLegacyItems_hide_squelch.Location = new System.Drawing.Point(12, 70);
+            this.chkLegacyItems_hide_squelch.Name = "chkLegacyItems_hide_squelch";
+            this.chkLegacyItems_hide_squelch.Size = new System.Drawing.Size(149, 17);
+            this.chkLegacyItems_hide_squelch.TabIndex = 3;
+            this.chkLegacyItems_hide_squelch.Text = "Hide RX1 and RX2 squelch";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_squelch, "Hides the SQL and VSQL buttons, sliders and level bars for both receivers.");
+            this.chkLegacyItems_hide_squelch.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_squelch.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_att
+            //
+            this.chkLegacyItems_hide_att.AutoSize = true;
+            this.chkLegacyItems_hide_att.Image = null;
+            this.chkLegacyItems_hide_att.Location = new System.Drawing.Point(12, 88);
+            this.chkLegacyItems_hide_att.Name = "chkLegacyItems_hide_att";
+            this.chkLegacyItems_hide_att.Size = new System.Drawing.Size(149, 17);
+            this.chkLegacyItems_hide_att.TabIndex = 4;
+            this.chkLegacyItems_hide_att.Text = "Hide attenuator controls";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_att, "Hides both receivers' ATT and S-ATT controls, the TX attenuator and their warning icons. The settings still work.");
+            this.chkLegacyItems_hide_att.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_att.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_expand_spectral_left
+            //
+            this.chkLegacyItems_expand_spectral_left.AutoSize = true;
+            this.chkLegacyItems_expand_spectral_left.Image = null;
+            this.chkLegacyItems_expand_spectral_left.Location = new System.Drawing.Point(12, 106);
+            this.chkLegacyItems_expand_spectral_left.Name = "chkLegacyItems_expand_spectral_left";
+            this.chkLegacyItems_expand_spectral_left.Size = new System.Drawing.Size(192, 17);
+            this.chkLegacyItems_expand_spectral_left.TabIndex = 5;
+            this.chkLegacyItems_expand_spectral_left.Text = "Expand spectral area to the left";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_expand_spectral_left, "Hide Power, MON, audio, squelch and attenuator controls to use the left column for the spectrum.");
+            this.chkLegacyItems_expand_spectral_left.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_expand_spectral_left.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_mixer
+            //
+            this.chkLegacyItems_hide_mixer.AutoSize = true;
+            this.chkLegacyItems_hide_mixer.Image = null;
+            this.chkLegacyItems_hide_mixer.Location = new System.Drawing.Point(12, 80);
+            this.chkLegacyItems_hide_mixer.Name = "chkLegacyItems_hide_mixer";
+            this.chkLegacyItems_hide_mixer.Size = new System.Drawing.Size(128, 17);
+            this.chkLegacyItems_hide_mixer.TabIndex = 3;
+            this.chkLegacyItems_hide_mixer.Text = "Hide receiver mixers";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_mixer, "Hides the main, SubRX and RX2 volume and pan controls, including SubRX and Swap.");
+            this.chkLegacyItems_hide_mixer.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_mixer.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_mic_processing
+            //
+            this.chkLegacyItems_hide_mic_processing.AutoSize = true;
+            this.chkLegacyItems_hide_mic_processing.Image = null;
+            this.chkLegacyItems_hide_mic_processing.Location = new System.Drawing.Point(12, 122);
+            this.chkLegacyItems_hide_mic_processing.Name = "chkLegacyItems_hide_mic_processing";
+            this.chkLegacyItems_hide_mic_processing.Size = new System.Drawing.Size(209, 17);
+            this.chkLegacyItems_hide_mic_processing.TabIndex = 5;
+            this.chkLegacyItems_hide_mic_processing.Text = "Hide microphone processing controls";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_mic_processing, "Hides the MIC, COMP, VOX and DEXP buttons, their sliders, readings and level bars, and FM mic gain.");
+            this.chkLegacyItems_hide_mic_processing.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_mic_processing.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_tx_profile
+            //
+            this.chkLegacyItems_hide_tx_profile.AutoSize = true;
+            this.chkLegacyItems_hide_tx_profile.Image = null;
+            this.chkLegacyItems_hide_tx_profile.Location = new System.Drawing.Point(12, 143);
+            this.chkLegacyItems_hide_tx_profile.Name = "chkLegacyItems_hide_tx_profile";
+            this.chkLegacyItems_hide_tx_profile.Size = new System.Drawing.Size(155, 17);
+            this.chkLegacyItems_hide_tx_profile.TabIndex = 6;
+            this.chkLegacyItems_hide_tx_profile.Text = "Hide TX profile selectors";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_tx_profile, "Hides the TX profile lists in Phone, AM, FM and Digital. The PA profile stays visible.");
+            this.chkLegacyItems_hide_tx_profile.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_tx_profile.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_digital_audio
+            //
+            this.chkLegacyItems_hide_digital_audio.AutoSize = true;
+            this.chkLegacyItems_hide_digital_audio.Image = null;
+            this.chkLegacyItems_hide_digital_audio.Location = new System.Drawing.Point(12, 164);
+            this.chkLegacyItems_hide_digital_audio.Name = "chkLegacyItems_hide_digital_audio";
+            this.chkLegacyItems_hide_digital_audio.Size = new System.Drawing.Size(149, 17);
+            this.chkLegacyItems_hide_digital_audio.TabIndex = 7;
+            this.chkLegacyItems_hide_digital_audio.Text = "Hide digital audio gains";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_digital_audio, "Hides VAC RX and TX gain sliders and their labels. The other digital settings stay available.");
+            this.chkLegacyItems_hide_digital_audio.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_digital_audio.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_cw
+            //
+            this.chkLegacyItems_hide_cw.AutoSize = true;
+            this.chkLegacyItems_hide_cw.Image = null;
+            this.chkLegacyItems_hide_cw.Location = new System.Drawing.Point(12, 185);
+            this.chkLegacyItems_hide_cw.Name = "chkLegacyItems_hide_cw";
+            this.chkLegacyItems_hide_cw.Size = new System.Drawing.Size(133, 17);
+            this.chkLegacyItems_hide_cw.TabIndex = 8;
+            this.chkLegacyItems_hide_cw.Text = "Hide CW speed and APF";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_cw, "Hides the CW speed slider and audio peak filter controls. Pitch, break-in and keyer settings have a separate option.");
+            this.chkLegacyItems_hide_cw.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_cw.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_hide_pan_zoom
+            //
+            this.chkLegacyItems_hide_pan_zoom.AutoSize = true;
+            this.chkLegacyItems_hide_pan_zoom.Image = null;
+            this.chkLegacyItems_hide_pan_zoom.Location = new System.Drawing.Point(12, 206);
+            this.chkLegacyItems_hide_pan_zoom.Name = "chkLegacyItems_hide_pan_zoom";
+            this.chkLegacyItems_hide_pan_zoom.Size = new System.Drawing.Size(160, 17);
+            this.chkLegacyItems_hide_pan_zoom.TabIndex = 9;
+            this.chkLegacyItems_hide_pan_zoom.Text = "Hide pan and zoom controls";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_pan_zoom, "Hides pan, Centre, zoom, ZTB and the zoom presets. The information bar stays visible.");
+            this.chkLegacyItems_hide_pan_zoom.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_hide_pan_zoom.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_expand_pan_zoom
+            //
+            this.chkLegacyItems_expand_pan_zoom.AutoSize = true;
+            this.chkLegacyItems_expand_pan_zoom.Image = null;
+            this.chkLegacyItems_expand_pan_zoom.Location = new System.Drawing.Point(12, 227);
+            this.chkLegacyItems_expand_pan_zoom.Name = "chkLegacyItems_expand_pan_zoom";
+            this.chkLegacyItems_expand_pan_zoom.Size = new System.Drawing.Size(246, 17);
+            this.chkLegacyItems_expand_pan_zoom.TabIndex = 10;
+            this.chkLegacyItems_expand_pan_zoom.Text = "Use hidden pan and zoom space for spectrum";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_expand_pan_zoom, "When pan and zoom are hidden, move the information bar down and give the spare height to the spectrum.");
+            this.chkLegacyItems_expand_pan_zoom.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_expand_pan_zoom.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
+            // chkLegacyItems_expand_spectral_bottom
+            //
+            this.chkLegacyItems_expand_spectral_bottom.AutoSize = true;
+            this.chkLegacyItems_expand_spectral_bottom.Image = null;
+            this.chkLegacyItems_expand_spectral_bottom.Location = new System.Drawing.Point(12, 248);
+            this.chkLegacyItems_expand_spectral_bottom.Name = "chkLegacyItems_expand_spectral_bottom";
+            this.chkLegacyItems_expand_spectral_bottom.Size = new System.Drawing.Size(182, 17);
+            this.chkLegacyItems_expand_spectral_bottom.TabIndex = 11;
+            this.chkLegacyItems_expand_spectral_bottom.Text = "Expand spectral area downwards";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_expand_spectral_bottom, "Hide the receiver mixers, Noise and AVG groups. Hide audio, squelch, modes and filters to free the RX2 row. In Phone, hide SPLT, microphone processing and TX profiles for more room.");
+            this.chkLegacyItems_expand_spectral_bottom.UseVisualStyleBackColor = true;
+            this.chkLegacyItems_expand_spectral_bottom.CheckedChanged += new System.EventHandler(this.chkLegacyItems_group_CheckedChanged);
+            //
             // chkHideLegacyMeters
             // 
             this.chkHideLegacyMeters.AutoSize = true;
             this.chkHideLegacyMeters.Image = null;
-            this.chkHideLegacyMeters.Location = new System.Drawing.Point(19, 29);
+            this.chkHideLegacyMeters.Location = new System.Drawing.Point(12, 70);
             this.chkHideLegacyMeters.Name = "chkHideLegacyMeters";
             this.chkHideLegacyMeters.Size = new System.Drawing.Size(116, 17);
-            this.chkHideLegacyMeters.TabIndex = 101;
+            this.chkHideLegacyMeters.TabIndex = 3;
             this.chkHideLegacyMeters.Text = "Hide legacy meters";
             this.toolTip1.SetToolTip(this.chkHideLegacyMeters, "Show or hide the legacy meters");
             this.chkHideLegacyMeters.UseVisualStyleBackColor = true;
@@ -56043,10 +57682,10 @@
             // 
             this.chkLegacyItems_hide_avg_peak.AutoSize = true;
             this.chkLegacyItems_hide_avg_peak.Image = null;
-            this.chkLegacyItems_hide_avg_peak.Location = new System.Drawing.Point(240, 213);
+            this.chkLegacyItems_hide_avg_peak.Location = new System.Drawing.Point(12, 59);
             this.chkLegacyItems_hide_avg_peak.Name = "chkLegacyItems_hide_avg_peak";
             this.chkLegacyItems_hide_avg_peak.Size = new System.Drawing.Size(153, 17);
-            this.chkLegacyItems_hide_avg_peak.TabIndex = 100;
+            this.chkLegacyItems_hide_avg_peak.TabIndex = 2;
             this.chkLegacyItems_hide_avg_peak.Text = "Hide AVG / PEAK / CTUN";
             this.chkLegacyItems_hide_avg_peak.UseVisualStyleBackColor = true;
             this.chkLegacyItems_hide_avg_peak.CheckedChanged += new System.EventHandler(this.chkLegacyItems_hide_avg_peak_CheckedChanged);
@@ -56055,11 +57694,12 @@
             // 
             this.chkLegacyItems_hide_mic_comp.AutoSize = true;
             this.chkLegacyItems_hide_mic_comp.Image = null;
-            this.chkLegacyItems_hide_mic_comp.Location = new System.Drawing.Point(240, 190);
+            this.chkLegacyItems_hide_mic_comp.Location = new System.Drawing.Point(12, 101);
             this.chkLegacyItems_hide_mic_comp.Name = "chkLegacyItems_hide_mic_comp";
             this.chkLegacyItems_hide_mic_comp.Size = new System.Drawing.Size(259, 17);
-            this.chkLegacyItems_hide_mic_comp.TabIndex = 99;
-            this.chkLegacyItems_hide_mic_comp.Text = "Hide MIC / COMP etc. (sliders are not hidden yet)";
+            this.chkLegacyItems_hide_mic_comp.TabIndex = 4;
+            this.chkLegacyItems_hide_mic_comp.Text = "Hide MIC / COMP / VOX / DEXP buttons only";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_mic_comp, "Leaves the gain and threshold sliders in place.");
             this.chkLegacyItems_hide_mic_comp.UseVisualStyleBackColor = true;
             this.chkLegacyItems_hide_mic_comp.CheckedChanged += new System.EventHandler(this.chkLegacyItems_hide_mic_comp_CheckedChanged);
             // 
@@ -56067,11 +57707,12 @@
             // 
             this.chkLegacyItems_hide_noise_mnf.AutoSize = true;
             this.chkLegacyItems_hide_noise_mnf.Image = null;
-            this.chkLegacyItems_hide_noise_mnf.Location = new System.Drawing.Point(240, 167);
+            this.chkLegacyItems_hide_noise_mnf.Location = new System.Drawing.Point(12, 38);
             this.chkLegacyItems_hide_noise_mnf.Name = "chkLegacyItems_hide_noise_mnf";
             this.chkLegacyItems_hide_noise_mnf.Size = new System.Drawing.Size(228, 17);
-            this.chkLegacyItems_hide_noise_mnf.TabIndex = 98;
+            this.chkLegacyItems_hide_noise_mnf.TabIndex = 1;
             this.chkLegacyItems_hide_noise_mnf.Text = "Hide Noise / MNF / AGC / SubRX / Swap";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_noise_mnf, "Also hides RX EQ, TX EQ and the TX filter display button.");
             this.chkLegacyItems_hide_noise_mnf.UseVisualStyleBackColor = true;
             this.chkLegacyItems_hide_noise_mnf.CheckedChanged += new System.EventHandler(this.chkLegacyItems_hide_noise_mnf_CheckedChanged);
             // 
@@ -56079,11 +57720,12 @@
             // 
             this.chkLegacyItems_hide_split_rit.AutoSize = true;
             this.chkLegacyItems_hide_split_rit.Image = null;
-            this.chkLegacyItems_hide_split_rit.Location = new System.Drawing.Point(240, 144);
+            this.chkLegacyItems_hide_split_rit.Location = new System.Drawing.Point(12, 17);
             this.chkLegacyItems_hide_split_rit.Name = "chkLegacyItems_hide_split_rit";
             this.chkLegacyItems_hide_split_rit.Size = new System.Drawing.Size(313, 17);
-            this.chkLegacyItems_hide_split_rit.TabIndex = 97;
-            this.chkLegacyItems_hide_split_rit.Text = "Hide SPLT / RIT / XIT / VAC (rit/xit nuds are not hidden yet)";
+            this.chkLegacyItems_hide_split_rit.TabIndex = 0;
+            this.chkLegacyItems_hide_split_rit.Text = "Hide SPLT / RIT / XIT / VAC buttons";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_hide_split_rit, "The offset boxes stay visible unless Hide RIT and XIT controls is also selected.");
             this.chkLegacyItems_hide_split_rit.UseVisualStyleBackColor = true;
             this.chkLegacyItems_hide_split_rit.CheckedChanged += new System.EventHandler(this.chkLegacyItems_hide_split_rit_CheckedChanged);
             // 
@@ -56091,11 +57733,11 @@
             // 
             this.chkLegacyItems_mon_tun.AutoSize = true;
             this.chkLegacyItems_mon_tun.Image = null;
-            this.chkLegacyItems_mon_tun.Location = new System.Drawing.Point(240, 121);
+            this.chkLegacyItems_mon_tun.Location = new System.Drawing.Point(12, 34);
             this.chkLegacyItems_mon_tun.Name = "chkLegacyItems_mon_tun";
             this.chkLegacyItems_mon_tun.Size = new System.Drawing.Size(131, 17);
-            this.chkLegacyItems_mon_tun.TabIndex = 96;
-            this.chkLegacyItems_mon_tun.Text = "Hide MON / TUN etc.";
+            this.chkLegacyItems_mon_tun.TabIndex = 1;
+            this.chkLegacyItems_mon_tun.Text = "Hide MON / TUN and transmit buttons";
             this.chkLegacyItems_mon_tun.UseVisualStyleBackColor = true;
             this.chkLegacyItems_mon_tun.CheckedChanged += new System.EventHandler(this.chkLegacyItems_mon_tun_CheckedChanged);
             // 
@@ -56103,10 +57745,10 @@
             // 
             this.chkLegacyItems_power_rx2.AutoSize = true;
             this.chkLegacyItems_power_rx2.Image = null;
-            this.chkLegacyItems_power_rx2.Location = new System.Drawing.Point(240, 98);
+            this.chkLegacyItems_power_rx2.Location = new System.Drawing.Point(12, 16);
             this.chkLegacyItems_power_rx2.Name = "chkLegacyItems_power_rx2";
             this.chkLegacyItems_power_rx2.Size = new System.Drawing.Size(113, 17);
-            this.chkLegacyItems_power_rx2.TabIndex = 95;
+            this.chkLegacyItems_power_rx2.TabIndex = 0;
             this.chkLegacyItems_power_rx2.Text = "Hide Power / RX2";
             this.chkLegacyItems_power_rx2.UseVisualStyleBackColor = true;
             this.chkLegacyItems_power_rx2.CheckedChanged += new System.EventHandler(this.chkLegacyItems_power_rx2_CheckedChanged);
@@ -56115,11 +57757,12 @@
             // 
             this.chkLegacyItems_expand_spectral_top.AutoSize = true;
             this.chkLegacyItems_expand_spectral_top.Image = null;
-            this.chkLegacyItems_expand_spectral_top.Location = new System.Drawing.Point(19, 197);
+            this.chkLegacyItems_expand_spectral_top.Location = new System.Drawing.Point(12, 88);
             this.chkLegacyItems_expand_spectral_top.Name = "chkLegacyItems_expand_spectral_top";
             this.chkLegacyItems_expand_spectral_top.Size = new System.Drawing.Size(156, 17);
-            this.chkLegacyItems_expand_spectral_top.TabIndex = 94;
-            this.chkLegacyItems_expand_spectral_top.Text = "Expand spectral area to top";
+            this.chkLegacyItems_expand_spectral_top.TabIndex = 4;
+            this.chkLegacyItems_expand_spectral_top.Text = "Expand spectral area to the top";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_expand_spectral_top, "Hide both VFOs, the VFO Sync box and legacy meters to expand the spectrum to the top.");
             this.chkLegacyItems_expand_spectral_top.UseVisualStyleBackColor = true;
             this.chkLegacyItems_expand_spectral_top.CheckedChanged += new System.EventHandler(this.chkLegacyItems_expand_spectral_top_CheckedChanged);
             // 
@@ -56127,11 +57770,12 @@
             // 
             this.chkLegacyItems_vfosync.AutoSize = true;
             this.chkLegacyItems_vfosync.Image = null;
-            this.chkLegacyItems_vfosync.Location = new System.Drawing.Point(240, 75);
+            this.chkLegacyItems_vfosync.Location = new System.Drawing.Point(12, 52);
             this.chkLegacyItems_vfosync.Name = "chkLegacyItems_vfosync";
             this.chkLegacyItems_vfosync.Size = new System.Drawing.Size(294, 17);
-            this.chkLegacyItems_vfosync.TabIndex = 93;
-            this.chkLegacyItems_vfosync.Text = "Hide VFOSync box (not all items have a replacement yet)";
+            this.chkLegacyItems_vfosync.TabIndex = 2;
+            this.chkLegacyItems_vfosync.Text = "Hide VFO Sync and quick memory box";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_vfosync, "Some controls in this box have no container equivalent.");
             this.chkLegacyItems_vfosync.UseVisualStyleBackColor = true;
             this.chkLegacyItems_vfosync.CheckedChanged += new System.EventHandler(this.chkLegacyItems_vfosync_CheckedChanged);
             // 
@@ -56139,10 +57783,10 @@
             // 
             this.chkLegacyItems_vfob.AutoSize = true;
             this.chkLegacyItems_vfob.Image = null;
-            this.chkLegacyItems_vfob.Location = new System.Drawing.Point(240, 52);
+            this.chkLegacyItems_vfob.Location = new System.Drawing.Point(12, 34);
             this.chkLegacyItems_vfob.Name = "chkLegacyItems_vfob";
             this.chkLegacyItems_vfob.Size = new System.Drawing.Size(82, 17);
-            this.chkLegacyItems_vfob.TabIndex = 92;
+            this.chkLegacyItems_vfob.TabIndex = 1;
             this.chkLegacyItems_vfob.Text = "Hide VFO B";
             this.chkLegacyItems_vfob.UseVisualStyleBackColor = true;
             this.chkLegacyItems_vfob.CheckedChanged += new System.EventHandler(this.chkLegacyItems_vfob_CheckedChanged);
@@ -56151,10 +57795,10 @@
             // 
             this.chkLegacyItems_vfoa.AutoSize = true;
             this.chkLegacyItems_vfoa.Image = null;
-            this.chkLegacyItems_vfoa.Location = new System.Drawing.Point(240, 29);
+            this.chkLegacyItems_vfoa.Location = new System.Drawing.Point(12, 16);
             this.chkLegacyItems_vfoa.Name = "chkLegacyItems_vfoa";
             this.chkLegacyItems_vfoa.Size = new System.Drawing.Size(82, 17);
-            this.chkLegacyItems_vfoa.TabIndex = 91;
+            this.chkLegacyItems_vfoa.TabIndex = 0;
             this.chkLegacyItems_vfoa.Text = "Hide VFO A";
             this.chkLegacyItems_vfoa.UseVisualStyleBackColor = true;
             this.chkLegacyItems_vfoa.CheckedChanged += new System.EventHandler(this.chkLegacyItems_vfoa_CheckedChanged);
@@ -56163,11 +57807,12 @@
             // 
             this.chkLegacyItems_expand_spectral.AutoSize = true;
             this.chkLegacyItems_expand_spectral.Image = null;
-            this.chkLegacyItems_expand_spectral.Location = new System.Drawing.Point(19, 174);
+            this.chkLegacyItems_expand_spectral.Location = new System.Drawing.Point(12, 95);
             this.chkLegacyItems_expand_spectral.Name = "chkLegacyItems_expand_spectral";
             this.chkLegacyItems_expand_spectral.Size = new System.Drawing.Size(183, 17);
-            this.chkLegacyItems_expand_spectral.TabIndex = 90;
-            this.chkLegacyItems_expand_spectral.Text = "Expand spectral area to right side";
+            this.chkLegacyItems_expand_spectral.TabIndex = 3;
+            this.chkLegacyItems_expand_spectral.Text = "Expand spectral area to the right";
+            this.toolTip1.SetToolTip(this.chkLegacyItems_expand_spectral, "Hide legacy meters and all three right-hand grids to expand the spectrum to the right.");
             this.chkLegacyItems_expand_spectral.UseVisualStyleBackColor = true;
             this.chkLegacyItems_expand_spectral.CheckedChanged += new System.EventHandler(this.chkLegacyItems_expand_spectral_CheckedChanged);
             // 
@@ -56175,10 +57820,10 @@
             // 
             this.chkLegacyItems_filter.AutoSize = true;
             this.chkLegacyItems_filter.Image = null;
-            this.chkLegacyItems_filter.Location = new System.Drawing.Point(19, 98);
+            this.chkLegacyItems_filter.Location = new System.Drawing.Point(12, 69);
             this.chkLegacyItems_filter.Name = "chkLegacyItems_filter";
             this.chkLegacyItems_filter.Size = new System.Drawing.Size(123, 17);
-            this.chkLegacyItems_filter.TabIndex = 89;
+            this.chkLegacyItems_filter.TabIndex = 2;
             this.chkLegacyItems_filter.Text = "Hide filter button grid";
             this.chkLegacyItems_filter.UseVisualStyleBackColor = true;
             this.chkLegacyItems_filter.CheckedChanged += new System.EventHandler(this.chkLegacyItems_filter_CheckedChanged);
@@ -56187,10 +57832,10 @@
             // 
             this.chkLegacyItems_mode.AutoSize = true;
             this.chkLegacyItems_mode.Image = null;
-            this.chkLegacyItems_mode.Location = new System.Drawing.Point(19, 75);
+            this.chkLegacyItems_mode.Location = new System.Drawing.Point(12, 43);
             this.chkLegacyItems_mode.Name = "chkLegacyItems_mode";
             this.chkLegacyItems_mode.Size = new System.Drawing.Size(130, 17);
-            this.chkLegacyItems_mode.TabIndex = 88;
+            this.chkLegacyItems_mode.TabIndex = 1;
             this.chkLegacyItems_mode.Text = "Hide mode button grid";
             this.chkLegacyItems_mode.UseVisualStyleBackColor = true;
             this.chkLegacyItems_mode.CheckedChanged += new System.EventHandler(this.chkLegacyItems_mode_CheckedChanged);
@@ -56199,10 +57844,10 @@
             // 
             this.chkLegacyItems_band.AutoSize = true;
             this.chkLegacyItems_band.Image = null;
-            this.chkLegacyItems_band.Location = new System.Drawing.Point(19, 52);
+            this.chkLegacyItems_band.Location = new System.Drawing.Point(12, 17);
             this.chkLegacyItems_band.Name = "chkLegacyItems_band";
             this.chkLegacyItems_band.Size = new System.Drawing.Size(128, 17);
-            this.chkLegacyItems_band.TabIndex = 87;
+            this.chkLegacyItems_band.TabIndex = 0;
             this.chkLegacyItems_band.Text = "Hide band button grid";
             this.chkLegacyItems_band.UseVisualStyleBackColor = true;
             this.chkLegacyItems_band.CheckedChanged += new System.EventHandler(this.chkLegacyItems_band_CheckedChanged);
@@ -66782,6 +68427,7 @@
             // 
             // tabPage5
             // 
+            this.tabPage5.Controls.Add(this.grpMeterItemTXProfile);
             this.tabPage5.Controls.Add(this.grpMeterItemClockSettings);
             this.tabPage5.Location = new System.Drawing.Point(4, 22);
             this.tabPage5.Name = "tabPage5";
@@ -66790,6 +68436,286 @@
             this.tabPage5.Text = "clock";
             this.tabPage5.UseVisualStyleBackColor = true;
             // 
+            // grpMeterItemTXProfile
+            //
+            this.grpMeterItemTXProfile.Controls.Add(this.lblProfileItemCaption);
+            this.grpMeterItemTXProfile.Controls.Add(this.txtProfileItemLabel);
+            this.grpMeterItemTXProfile.Controls.Add(this.chkProfileItemLabel);
+            this.grpMeterItemTXProfile.Controls.Add(this.lblProfileItemFont);
+            this.grpMeterItemTXProfile.Controls.Add(this.btnProfileItemFont);
+            this.grpMeterItemTXProfile.Controls.Add(this.lblProfileItemFontScale);
+            this.grpMeterItemTXProfile.Controls.Add(this.nudProfileItemFontScale);
+            this.grpMeterItemTXProfile.Controls.Add(this.lblProfileItemHeight);
+            this.grpMeterItemTXProfile.Controls.Add(this.nudProfileItemHeight);
+            this.grpMeterItemTXProfile.Controls.Add(this.lblProfileItemBackground);
+            this.grpMeterItemTXProfile.Controls.Add(this.clrbtnProfileItemBackground);
+            this.grpMeterItemTXProfile.Controls.Add(this.lblProfileItemTrack);
+            this.grpMeterItemTXProfile.Controls.Add(this.clrbtnProfileItemTrack);
+            this.grpMeterItemTXProfile.Controls.Add(this.lblProfileItemFill);
+            this.grpMeterItemTXProfile.Controls.Add(this.clrbtnProfileItemFill);
+            this.grpMeterItemTXProfile.Controls.Add(this.lblProfileItemText);
+            this.grpMeterItemTXProfile.Controls.Add(this.clrbtnProfileItemText);
+            this.grpMeterItemTXProfile.Controls.Add(this.lblGroupReceiver);
+            this.grpMeterItemTXProfile.Controls.Add(this.comboGroupReceiver);
+            this.grpMeterItemTXProfile.Controls.Add(this.btnProfileButtonStyle);
+            this.grpMeterItemTXProfile.Location = new System.Drawing.Point(370, 14);
+            this.grpMeterItemTXProfile.Name = "grpMeterItemTXProfile";
+            this.grpMeterItemTXProfile.Size = new System.Drawing.Size(323, 376);
+            this.grpMeterItemTXProfile.TabIndex = 101;
+            this.grpMeterItemTXProfile.TabStop = false;
+            this.grpMeterItemTXProfile.Text = "TX Profile";
+            //
+            // btnProfileButtonStyle
+            //
+            this.btnProfileButtonStyle.Location = new System.Drawing.Point(12, 220);
+            this.btnProfileButtonStyle.Name = "btnProfileButtonStyle";
+            this.btnProfileButtonStyle.Size = new System.Drawing.Size(110, 23);
+            this.btnProfileButtonStyle.TabIndex = 19;
+            this.btnProfileButtonStyle.Text = "Button style...";
+            this.toolTip1.SetToolTip(this.btnProfileButtonStyle, "Set the shape, spacing, colours and active indicators for the buttons in this item.");
+            this.btnProfileButtonStyle.UseVisualStyleBackColor = true;
+            this.btnProfileButtonStyle.Click += new System.EventHandler(this.btnControlButtonStyle_Click);
+            //
+            // lblProfileItemCaption
+            //
+            this.lblProfileItemCaption.AutoSize = true;
+            this.lblProfileItemCaption.Location = new System.Drawing.Point(10, 24);
+            this.lblProfileItemCaption.Name = "lblProfileItemCaption";
+            this.lblProfileItemCaption.Size = new System.Drawing.Size(70, 13);
+            this.lblProfileItemCaption.TabIndex = 0;
+            this.lblProfileItemCaption.Text = "Custom label";
+            //
+            // txtProfileItemLabel
+            //
+            this.txtProfileItemLabel.MaxLength = 48;
+            this.txtProfileItemLabel.Location = new System.Drawing.Point(97, 20);
+            this.txtProfileItemLabel.Name = "txtProfileItemLabel";
+            this.txtProfileItemLabel.Size = new System.Drawing.Size(213, 20);
+            this.txtProfileItemLabel.TabIndex = 1;
+            this.toolTip1.SetToolTip(this.txtProfileItemLabel, "Leave blank to use the standard label. Values come from the console.");
+            this.txtProfileItemLabel.TextChanged += new System.EventHandler(this.profileItemSettings_Changed);
+            //
+            // chkProfileItemLabel
+            //
+            this.chkProfileItemLabel.AutoSize = true;
+            this.chkProfileItemLabel.Location = new System.Drawing.Point(12, 48);
+            this.chkProfileItemLabel.Name = "chkProfileItemLabel";
+            this.chkProfileItemLabel.Size = new System.Drawing.Size(82, 17);
+            this.chkProfileItemLabel.TabIndex = 2;
+            this.chkProfileItemLabel.Text = "Show label";
+            this.toolTip1.SetToolTip(this.chkProfileItemLabel, "Show the label to the left of the controls.");
+            this.chkProfileItemLabel.UseVisualStyleBackColor = true;
+            this.chkProfileItemLabel.CheckedChanged += new System.EventHandler(this.profileItemSettings_Changed);
+            //
+            // lblProfileItemFont
+            //
+            this.lblProfileItemFont.AutoSize = true;
+            this.lblProfileItemFont.Location = new System.Drawing.Point(10, 77);
+            this.lblProfileItemFont.Name = "lblProfileItemFont";
+            this.lblProfileItemFont.Size = new System.Drawing.Size(70, 13);
+            this.lblProfileItemFont.TabIndex = 3;
+            this.lblProfileItemFont.Text = "Text";
+            //
+            // btnProfileItemFont
+            //
+            this.btnProfileItemFont.Location = new System.Drawing.Point(97, 72);
+            this.btnProfileItemFont.Name = "btnProfileItemFont";
+            this.btnProfileItemFont.Size = new System.Drawing.Size(56, 23);
+            this.btnProfileItemFont.TabIndex = 4;
+            this.btnProfileItemFont.Text = "Font";
+            this.toolTip1.SetToolTip(this.btnProfileItemFont, "Choose the typeface and style.");
+            this.btnProfileItemFont.UseVisualStyleBackColor = true;
+            this.btnProfileItemFont.Click += new System.EventHandler(this.btnSliderFont_Click);
+            //
+            // lblProfileItemFontScale
+            //
+            this.lblProfileItemFontScale.AutoSize = true;
+            this.lblProfileItemFontScale.Location = new System.Drawing.Point(173, 77);
+            this.lblProfileItemFontScale.Name = "lblProfileItemFontScale";
+            this.lblProfileItemFontScale.Size = new System.Drawing.Size(65, 13);
+            this.lblProfileItemFontScale.TabIndex = 5;
+            this.lblProfileItemFontScale.Text = "Font scale";
+            //
+            // nudProfileItemFontScale
+            //
+            this.nudProfileItemFontScale.DecimalPlaces = 2;
+            this.nudProfileItemFontScale.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            131072});
+            this.nudProfileItemFontScale.Maximum = new decimal(new int[] {
+            2,
+            0,
+            0,
+            0});
+            this.nudProfileItemFontScale.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            131072});
+            this.nudProfileItemFontScale.Value = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.nudProfileItemFontScale.Location = new System.Drawing.Point(246, 73);
+            this.nudProfileItemFontScale.Name = "nudProfileItemFontScale";
+            this.nudProfileItemFontScale.Size = new System.Drawing.Size(64, 20);
+            this.nudProfileItemFontScale.TabIndex = 6;
+            this.toolTip1.SetToolTip(this.nudProfileItemFontScale, "Scale the text to fit the container.");
+            this.nudProfileItemFontScale.ValueChanged += new System.EventHandler(this.profileItemSettings_Changed);
+            //
+            // lblProfileItemHeight
+            //
+            this.lblProfileItemHeight.AutoSize = true;
+            this.lblProfileItemHeight.Location = new System.Drawing.Point(10, 105);
+            this.lblProfileItemHeight.Name = "lblProfileItemHeight";
+            this.lblProfileItemHeight.Size = new System.Drawing.Size(70, 13);
+            this.lblProfileItemHeight.TabIndex = 7;
+            this.lblProfileItemHeight.Text = "Row height";
+            //
+            // nudProfileItemHeight
+            //
+            this.nudProfileItemHeight.Maximum = new decimal(new int[] {
+            250,
+            0,
+            0,
+            0});
+            this.nudProfileItemHeight.Minimum = new decimal(new int[] {
+            40,
+            0,
+            0,
+            0});
+            this.nudProfileItemHeight.Value = new decimal(new int[] {
+            90,
+            0,
+            0,
+            0});
+            this.nudProfileItemHeight.Location = new System.Drawing.Point(97, 101);
+            this.nudProfileItemHeight.Name = "nudProfileItemHeight";
+            this.nudProfileItemHeight.Size = new System.Drawing.Size(56, 20);
+            this.nudProfileItemHeight.TabIndex = 8;
+            this.toolTip1.SetToolTip(this.nudProfileItemHeight, "Height relative to the container width. 100 gives a row one tenth as high as the width.");
+            this.nudProfileItemHeight.ValueChanged += new System.EventHandler(this.profileItemSettings_Changed);
+            //
+            // lblProfileItemBackground
+            //
+            this.lblProfileItemBackground.AutoSize = true;
+            this.lblProfileItemBackground.Location = new System.Drawing.Point(10, 134);
+            this.lblProfileItemBackground.Name = "lblProfileItemBackground";
+            this.lblProfileItemBackground.Size = new System.Drawing.Size(70, 13);
+            this.lblProfileItemBackground.TabIndex = 9;
+            this.lblProfileItemBackground.Text = "Background";
+            //
+            // clrbtnProfileItemBackground
+            //
+            this.clrbtnProfileItemBackground.Automatic = "Automatic";
+            this.clrbtnProfileItemBackground.Color = System.Drawing.Color.White;
+            this.clrbtnProfileItemBackground.Image = null;
+            this.clrbtnProfileItemBackground.MoreColors = "More Colors...";
+            this.clrbtnProfileItemBackground.Selectable = true;
+            this.clrbtnProfileItemBackground.Location = new System.Drawing.Point(107, 130);
+            this.clrbtnProfileItemBackground.Name = "clrbtnProfileItemBackground";
+            this.clrbtnProfileItemBackground.Size = new System.Drawing.Size(46, 23);
+            this.clrbtnProfileItemBackground.TabIndex = 10;
+            this.toolTip1.SetToolTip(this.clrbtnProfileItemBackground, "Colour behind the controls.");
+            this.clrbtnProfileItemBackground.Changed += new System.EventHandler(this.profileItemSettings_Changed);
+            //
+            // lblProfileItemTrack
+            //
+            this.lblProfileItemTrack.AutoSize = true;
+            this.lblProfileItemTrack.Location = new System.Drawing.Point(173, 134);
+            this.lblProfileItemTrack.Name = "lblProfileItemTrack";
+            this.lblProfileItemTrack.Size = new System.Drawing.Size(70, 13);
+            this.lblProfileItemTrack.TabIndex = 11;
+            this.lblProfileItemTrack.Text = "Field";
+            //
+            // clrbtnProfileItemTrack
+            //
+            this.clrbtnProfileItemTrack.Automatic = "Automatic";
+            this.clrbtnProfileItemTrack.Color = System.Drawing.Color.White;
+            this.clrbtnProfileItemTrack.Image = null;
+            this.clrbtnProfileItemTrack.MoreColors = "More Colors...";
+            this.clrbtnProfileItemTrack.Selectable = true;
+            this.clrbtnProfileItemTrack.Location = new System.Drawing.Point(264, 130);
+            this.clrbtnProfileItemTrack.Name = "clrbtnProfileItemTrack";
+            this.clrbtnProfileItemTrack.Size = new System.Drawing.Size(46, 23);
+            this.clrbtnProfileItemTrack.TabIndex = 12;
+            this.toolTip1.SetToolTip(this.clrbtnProfileItemTrack, "Colour behind values and unselected buttons.");
+            this.clrbtnProfileItemTrack.Changed += new System.EventHandler(this.profileItemSettings_Changed);
+            //
+            // lblProfileItemFill
+            //
+            this.lblProfileItemFill.AutoSize = true;
+            this.lblProfileItemFill.Location = new System.Drawing.Point(10, 162);
+            this.lblProfileItemFill.Name = "lblProfileItemFill";
+            this.lblProfileItemFill.Size = new System.Drawing.Size(70, 13);
+            this.lblProfileItemFill.TabIndex = 13;
+            this.lblProfileItemFill.Text = "Highlight";
+            //
+            // clrbtnProfileItemFill
+            //
+            this.clrbtnProfileItemFill.Automatic = "Automatic";
+            this.clrbtnProfileItemFill.Color = System.Drawing.Color.White;
+            this.clrbtnProfileItemFill.Image = null;
+            this.clrbtnProfileItemFill.MoreColors = "More Colors...";
+            this.clrbtnProfileItemFill.Selectable = true;
+            this.clrbtnProfileItemFill.Location = new System.Drawing.Point(107, 158);
+            this.clrbtnProfileItemFill.Name = "clrbtnProfileItemFill";
+            this.clrbtnProfileItemFill.Size = new System.Drawing.Size(46, 23);
+            this.clrbtnProfileItemFill.TabIndex = 14;
+            this.toolTip1.SetToolTip(this.clrbtnProfileItemFill, "Colour of active buttons and drop-down arrows. Set the hover colour in Button style.");
+            this.clrbtnProfileItemFill.Changed += new System.EventHandler(this.profileItemSettings_Changed);
+            //
+            // lblProfileItemText
+            //
+            this.lblProfileItemText.AutoSize = true;
+            this.lblProfileItemText.Location = new System.Drawing.Point(173, 162);
+            this.lblProfileItemText.Name = "lblProfileItemText";
+            this.lblProfileItemText.Size = new System.Drawing.Size(70, 13);
+            this.lblProfileItemText.TabIndex = 15;
+            this.lblProfileItemText.Text = "Text";
+            //
+            // clrbtnProfileItemText
+            //
+            this.clrbtnProfileItemText.Automatic = "Automatic";
+            this.clrbtnProfileItemText.Color = System.Drawing.Color.White;
+            this.clrbtnProfileItemText.Image = null;
+            this.clrbtnProfileItemText.MoreColors = "More Colors...";
+            this.clrbtnProfileItemText.Selectable = true;
+            this.clrbtnProfileItemText.Location = new System.Drawing.Point(264, 158);
+            this.clrbtnProfileItemText.Name = "clrbtnProfileItemText";
+            this.clrbtnProfileItemText.Size = new System.Drawing.Size(46, 23);
+            this.clrbtnProfileItemText.TabIndex = 16;
+            this.toolTip1.SetToolTip(this.clrbtnProfileItemText, "Colour of the label. Set the button text colour in Button style.");
+            this.clrbtnProfileItemText.Changed += new System.EventHandler(this.profileItemSettings_Changed);
+            //
+            // lblGroupReceiver
+            //
+            this.lblGroupReceiver.AutoSize = true;
+            this.lblGroupReceiver.Location = new System.Drawing.Point(10, 193);
+            this.lblGroupReceiver.Name = "lblGroupReceiver";
+            this.lblGroupReceiver.Size = new System.Drawing.Size(70, 13);
+            this.lblGroupReceiver.TabIndex = 17;
+            this.lblGroupReceiver.Text = "Receiver";
+            //
+            // comboGroupReceiver
+            //
+            this.comboGroupReceiver.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboGroupReceiver.FormattingEnabled = true;
+            this.comboGroupReceiver.Items.AddRange(new object[] {
+            "Follow container RX",
+            "RX1",
+            "RX2",
+            "Both"});
+            this.comboGroupReceiver.Location = new System.Drawing.Point(97, 189);
+            this.comboGroupReceiver.Name = "comboGroupReceiver";
+            this.comboGroupReceiver.Size = new System.Drawing.Size(213, 21);
+            this.comboGroupReceiver.TabIndex = 18;
+            this.toolTip1.SetToolTip(this.comboGroupReceiver, "Follow the receiver assigned to the container, select a fixed receiver, or show both receivers.");
+            this.comboGroupReceiver.SelectedIndexChanged += new System.EventHandler(this.profileItemSettings_Changed);
+            //
             // grpMeterItemClockSettings
             // 
             this.grpMeterItemClockSettings.Controls.Add(this.lblMMClockBackground);
@@ -67143,6 +69069,7 @@
             this.grpButtonBox.Controls.Add(this.clrbtnBandButtons_indicator_on);
             this.grpButtonBox.Controls.Add(this.chkBandButtons_fade_tx);
             this.grpButtonBox.Controls.Add(this.chkBandButtons_fade_rx);
+            this.grpButtonBox.Controls.Add(this.btnControlButtonsBack);
             this.grpButtonBox.Location = new System.Drawing.Point(12, 23);
             this.grpButtonBox.Name = "grpButtonBox";
             this.grpButtonBox.Size = new System.Drawing.Size(323, 376);
@@ -67150,6 +69077,18 @@
             this.grpButtonBox.TabStop = false;
             this.grpButtonBox.Text = "Button Box";
             this.grpButtonBox.Visible = false;
+            //
+            // btnControlButtonsBack
+            //
+            this.btnControlButtonsBack.Location = new System.Drawing.Point(199, 343);
+            this.btnControlButtonsBack.Name = "btnControlButtonsBack";
+            this.btnControlButtonsBack.Size = new System.Drawing.Size(110, 23);
+            this.btnControlButtonsBack.TabIndex = 201;
+            this.btnControlButtonsBack.Text = "Back to item";
+            this.toolTip1.SetToolTip(this.btnControlButtonsBack, "Return to the item settings. Your changes are already applied.");
+            this.btnControlButtonsBack.UseVisualStyleBackColor = true;
+            this.btnControlButtonsBack.Visible = false;
+            this.btnControlButtonsBack.Click += new System.EventHandler(this.btnControlButtonsBack_Click);
             // 
             // labelTS292
             // 
@@ -68413,6 +70352,7 @@
             // 
             // tabPage12
             // 
+            this.tabPage12.Controls.Add(this.grpMeterItemSlider);
             this.tabPage12.Controls.Add(this.grpMeterItemFilterDisplay);
             this.tabPage12.Location = new System.Drawing.Point(4, 22);
             this.tabPage12.Name = "tabPage12";
@@ -68421,6 +70361,533 @@
             this.tabPage12.Text = "filter";
             this.tabPage12.UseVisualStyleBackColor = true;
             // 
+            // grpMeterItemSlider
+            //
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderFunction);
+            this.grpMeterItemSlider.Controls.Add(this.comboSliderFunction);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderReceiver);
+            this.grpMeterItemSlider.Controls.Add(this.comboSliderReceiver);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderCaption);
+            this.grpMeterItemSlider.Controls.Add(this.txtSliderLabel);
+            this.grpMeterItemSlider.Controls.Add(this.chkSliderLabel);
+            this.grpMeterItemSlider.Controls.Add(this.chkSliderValue);
+            this.grpMeterItemSlider.Controls.Add(this.chkSliderUnits);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderFont);
+            this.grpMeterItemSlider.Controls.Add(this.btnSliderFont);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderFontScale);
+            this.grpMeterItemSlider.Controls.Add(this.nudSliderFontScale);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderHandle);
+            this.grpMeterItemSlider.Controls.Add(this.comboSliderHandle);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderHandleSize);
+            this.grpMeterItemSlider.Controls.Add(this.nudSliderHandleSize);
+            this.grpMeterItemSlider.Controls.Add(this.chkSliderButton);
+            this.grpMeterItemSlider.Controls.Add(this.chkSliderTip);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderHeight);
+            this.grpMeterItemSlider.Controls.Add(this.nudSliderHeight);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderThickness);
+            this.grpMeterItemSlider.Controls.Add(this.nudSliderThickness);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderBackground);
+            this.grpMeterItemSlider.Controls.Add(this.clrbtnSliderBackground);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderTrack);
+            this.grpMeterItemSlider.Controls.Add(this.clrbtnSliderTrack);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderFill);
+            this.grpMeterItemSlider.Controls.Add(this.clrbtnSliderFill);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderThumb);
+            this.grpMeterItemSlider.Controls.Add(this.clrbtnSliderThumb);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderLimit);
+            this.grpMeterItemSlider.Controls.Add(this.clrbtnSliderLimit);
+            this.grpMeterItemSlider.Controls.Add(this.lblSliderText);
+            this.grpMeterItemSlider.Controls.Add(this.clrbtnSliderText);
+            this.grpMeterItemSlider.Controls.Add(this.chkSliderFadeRX);
+            this.grpMeterItemSlider.Controls.Add(this.chkSliderFadeTX);
+            this.grpMeterItemSlider.Controls.Add(this.btnSliderButtonStyle);
+            this.grpMeterItemSlider.Location = new System.Drawing.Point(370, 24);
+            this.grpMeterItemSlider.Name = "grpMeterItemSlider";
+            this.grpMeterItemSlider.Size = new System.Drawing.Size(323, 376);
+            this.grpMeterItemSlider.TabIndex = 112;
+            this.grpMeterItemSlider.TabStop = false;
+            this.grpMeterItemSlider.Text = "Slider";
+            this.grpMeterItemSlider.Visible = false;
+            //
+            // btnSliderButtonStyle
+            //
+            this.btnSliderButtonStyle.Location = new System.Drawing.Point(12, 346);
+            this.btnSliderButtonStyle.Name = "btnSliderButtonStyle";
+            this.btnSliderButtonStyle.Size = new System.Drawing.Size(110, 23);
+            this.btnSliderButtonStyle.TabIndex = 40;
+            this.btnSliderButtonStyle.Text = "Button style...";
+            this.toolTip1.SetToolTip(this.btnSliderButtonStyle, "Set the shape, spacing, colours and active indicators for the buttons beside this slider.");
+            this.btnSliderButtonStyle.UseVisualStyleBackColor = true;
+            this.btnSliderButtonStyle.Click += new System.EventHandler(this.btnControlButtonStyle_Click);
+            //
+            // lblSliderFunction
+            //
+            this.lblSliderFunction.AutoSize = true;
+            this.lblSliderFunction.Location = new System.Drawing.Point(10, 24);
+            this.lblSliderFunction.Name = "lblSliderFunction";
+            this.lblSliderFunction.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderFunction.TabIndex = 0;
+            this.lblSliderFunction.Text = "Function";
+            //
+            // comboSliderFunction
+            //
+            this.comboSliderFunction.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboSliderFunction.FormattingEnabled = true;
+            this.comboSliderFunction.Location = new System.Drawing.Point(97, 20);
+            this.comboSliderFunction.Name = "comboSliderFunction";
+            this.comboSliderFunction.Size = new System.Drawing.Size(213, 21);
+            this.comboSliderFunction.TabIndex = 1;
+            this.toolTip1.SetToolTip(this.comboSliderFunction, "Choose what to adjust. VOX and DEXP use the same threshold. Drive and Tune are slider positions, not measured watts.");
+            this.comboSliderFunction.SelectedIndexChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderReceiver
+            //
+            this.lblSliderReceiver.AutoSize = true;
+            this.lblSliderReceiver.Location = new System.Drawing.Point(10, 51);
+            this.lblSliderReceiver.Name = "lblSliderReceiver";
+            this.lblSliderReceiver.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderReceiver.TabIndex = 2;
+            this.lblSliderReceiver.Text = "Receiver";
+            //
+            // comboSliderReceiver
+            //
+            this.comboSliderReceiver.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboSliderReceiver.FormattingEnabled = true;
+            this.comboSliderReceiver.Items.AddRange(new object[] {
+            "Follow container RX",
+            "RX1",
+            "RX2"});
+            this.comboSliderReceiver.Location = new System.Drawing.Point(97, 47);
+            this.comboSliderReceiver.Name = "comboSliderReceiver";
+            this.comboSliderReceiver.Size = new System.Drawing.Size(213, 21);
+            this.comboSliderReceiver.TabIndex = 3;
+            this.toolTip1.SetToolTip(this.comboSliderReceiver, "Follow the container when it changes receiver, or always control RX1 or RX2. Only paired controls use this setting.");
+            this.comboSliderReceiver.SelectedIndexChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderCaption
+            //
+            this.lblSliderCaption.AutoSize = true;
+            this.lblSliderCaption.Location = new System.Drawing.Point(10, 78);
+            this.lblSliderCaption.Name = "lblSliderCaption";
+            this.lblSliderCaption.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderCaption.TabIndex = 4;
+            this.lblSliderCaption.Text = "Custom label";
+            //
+            // txtSliderLabel
+            //
+            this.txtSliderLabel.MaxLength = 48;
+            this.txtSliderLabel.Location = new System.Drawing.Point(97, 74);
+            this.txtSliderLabel.Name = "txtSliderLabel";
+            this.txtSliderLabel.Size = new System.Drawing.Size(213, 20);
+            this.txtSliderLabel.TabIndex = 5;
+            this.toolTip1.SetToolTip(this.txtSliderLabel, "Leave blank to show the control name and receiver automatically.");
+            this.txtSliderLabel.TextChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // chkSliderLabel
+            //
+            this.chkSliderLabel.AutoSize = true;
+            this.chkSliderLabel.Location = new System.Drawing.Point(12, 102);
+            this.chkSliderLabel.Name = "chkSliderLabel";
+            this.chkSliderLabel.Size = new System.Drawing.Size(82, 17);
+            this.chkSliderLabel.TabIndex = 6;
+            this.chkSliderLabel.Text = "Show label";
+            this.toolTip1.SetToolTip(this.chkSliderLabel, "Show the control name to the left of the slider.");
+            this.chkSliderLabel.UseVisualStyleBackColor = true;
+            this.chkSliderLabel.CheckedChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // chkSliderValue
+            //
+            this.chkSliderValue.AutoSize = true;
+            this.chkSliderValue.Location = new System.Drawing.Point(117, 102);
+            this.chkSliderValue.Name = "chkSliderValue";
+            this.chkSliderValue.Size = new System.Drawing.Size(82, 17);
+            this.chkSliderValue.TabIndex = 7;
+            this.chkSliderValue.Text = "Show value";
+            this.toolTip1.SetToolTip(this.chkSliderValue, "Show the current setting on the right.");
+            this.chkSliderValue.UseVisualStyleBackColor = true;
+            this.chkSliderValue.CheckedChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // chkSliderUnits
+            //
+            this.chkSliderUnits.AutoSize = true;
+            this.chkSliderUnits.Location = new System.Drawing.Point(230, 102);
+            this.chkSliderUnits.Name = "chkSliderUnits";
+            this.chkSliderUnits.Size = new System.Drawing.Size(82, 17);
+            this.chkSliderUnits.TabIndex = 8;
+            this.chkSliderUnits.Text = "Units";
+            this.toolTip1.SetToolTip(this.chkSliderUnits, "Show units where the control has them.");
+            this.chkSliderUnits.UseVisualStyleBackColor = true;
+            this.chkSliderUnits.CheckedChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderFont
+            //
+            this.lblSliderFont.AutoSize = true;
+            this.lblSliderFont.Location = new System.Drawing.Point(10, 131);
+            this.lblSliderFont.Name = "lblSliderFont";
+            this.lblSliderFont.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderFont.TabIndex = 9;
+            this.lblSliderFont.Text = "Text";
+            //
+            // btnSliderFont
+            //
+            this.btnSliderFont.Location = new System.Drawing.Point(97, 126);
+            this.btnSliderFont.Name = "btnSliderFont";
+            this.btnSliderFont.Size = new System.Drawing.Size(56, 23);
+            this.btnSliderFont.TabIndex = 10;
+            this.btnSliderFont.Text = "Font";
+            this.toolTip1.SetToolTip(this.btnSliderFont, "Choose the typeface and style.");
+            this.btnSliderFont.UseVisualStyleBackColor = true;
+            this.btnSliderFont.Click += new System.EventHandler(this.btnSliderFont_Click);
+            //
+            // lblSliderFontScale
+            //
+            this.lblSliderFontScale.AutoSize = true;
+            this.lblSliderFontScale.Location = new System.Drawing.Point(173, 131);
+            this.lblSliderFontScale.Name = "lblSliderFontScale";
+            this.lblSliderFontScale.Size = new System.Drawing.Size(65, 13);
+            this.lblSliderFontScale.TabIndex = 11;
+            this.lblSliderFontScale.Text = "Font scale";
+            //
+            // nudSliderFontScale
+            //
+            this.nudSliderFontScale.DecimalPlaces = 2;
+            this.nudSliderFontScale.Increment = new decimal(new int[] {
+            1,
+            0,
+            0,
+            131072});
+            this.nudSliderFontScale.Maximum = new decimal(new int[] {
+            2,
+            0,
+            0,
+            0});
+            this.nudSliderFontScale.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            131072});
+            this.nudSliderFontScale.Value = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.nudSliderFontScale.Location = new System.Drawing.Point(246, 127);
+            this.nudSliderFontScale.Name = "nudSliderFontScale";
+            this.nudSliderFontScale.Size = new System.Drawing.Size(64, 20);
+            this.nudSliderFontScale.TabIndex = 12;
+            this.toolTip1.SetToolTip(this.nudSliderFontScale, "Scale the text to fit the container.");
+            this.nudSliderFontScale.ValueChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderHandle
+            //
+            this.lblSliderHandle.AutoSize = true;
+            this.lblSliderHandle.Location = new System.Drawing.Point(10, 159);
+            this.lblSliderHandle.Name = "lblSliderHandle";
+            this.lblSliderHandle.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderHandle.TabIndex = 13;
+            this.lblSliderHandle.Text = "Handle";
+            //
+            // comboSliderHandle
+            //
+            this.comboSliderHandle.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.comboSliderHandle.FormattingEnabled = true;
+            this.comboSliderHandle.Items.AddRange(new object[] {
+            "Round",
+            "Classic",
+            "Fader",
+            "Diamond"});
+            this.comboSliderHandle.Location = new System.Drawing.Point(79, 155);
+            this.comboSliderHandle.Name = "comboSliderHandle";
+            this.comboSliderHandle.Size = new System.Drawing.Size(85, 21);
+            this.comboSliderHandle.TabIndex = 14;
+            this.toolTip1.SetToolTip(this.comboSliderHandle, "Choose the shape of the handle.");
+            this.comboSliderHandle.SelectedIndexChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderHandleSize
+            //
+            this.lblSliderHandleSize.AutoSize = true;
+            this.lblSliderHandleSize.Location = new System.Drawing.Point(173, 159);
+            this.lblSliderHandleSize.Name = "lblSliderHandleSize";
+            this.lblSliderHandleSize.Size = new System.Drawing.Size(65, 13);
+            this.lblSliderHandleSize.TabIndex = 15;
+            this.lblSliderHandleSize.Text = "Size %";
+            //
+            // nudSliderHandleSize
+            //
+            this.nudSliderHandleSize.Maximum = new decimal(new int[] {
+            150,
+            0,
+            0,
+            0});
+            this.nudSliderHandleSize.Minimum = new decimal(new int[] {
+            50,
+            0,
+            0,
+            0});
+            this.nudSliderHandleSize.Value = new decimal(new int[] {
+            100,
+            0,
+            0,
+            0});
+            this.nudSliderHandleSize.Location = new System.Drawing.Point(246, 155);
+            this.nudSliderHandleSize.Name = "nudSliderHandleSize";
+            this.nudSliderHandleSize.Size = new System.Drawing.Size(64, 20);
+            this.nudSliderHandleSize.TabIndex = 16;
+            this.toolTip1.SetToolTip(this.nudSliderHandleSize, "Handle size from 50% to 150%.");
+            this.nudSliderHandleSize.ValueChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderHeight
+            //
+            this.lblSliderHeight.AutoSize = true;
+            this.lblSliderHeight.Location = new System.Drawing.Point(10, 186);
+            this.lblSliderHeight.Name = "lblSliderHeight";
+            this.lblSliderHeight.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderHeight.TabIndex = 17;
+            this.lblSliderHeight.Text = "Row height";
+            //
+            // nudSliderHeight
+            //
+            this.nudSliderHeight.Maximum = new decimal(new int[] {
+            250,
+            0,
+            0,
+            0});
+            this.nudSliderHeight.Minimum = new decimal(new int[] {
+            40,
+            0,
+            0,
+            0});
+            this.nudSliderHeight.Value = new decimal(new int[] {
+            90,
+            0,
+            0,
+            0});
+            this.nudSliderHeight.Location = new System.Drawing.Point(97, 182);
+            this.nudSliderHeight.Name = "nudSliderHeight";
+            this.nudSliderHeight.Size = new System.Drawing.Size(56, 20);
+            this.nudSliderHeight.TabIndex = 18;
+            this.toolTip1.SetToolTip(this.nudSliderHeight, "Height relative to the container width. 100 gives a row one tenth as high as the width.");
+            this.nudSliderHeight.ValueChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderThickness
+            //
+            this.lblSliderThickness.AutoSize = true;
+            this.lblSliderThickness.Location = new System.Drawing.Point(173, 186);
+            this.lblSliderThickness.Name = "lblSliderThickness";
+            this.lblSliderThickness.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderThickness.TabIndex = 19;
+            this.lblSliderThickness.Text = "Track %";
+            //
+            // nudSliderThickness
+            //
+            this.nudSliderThickness.Maximum = new decimal(new int[] {
+            60,
+            0,
+            0,
+            0});
+            this.nudSliderThickness.Minimum = new decimal(new int[] {
+            5,
+            0,
+            0,
+            0});
+            this.nudSliderThickness.Value = new decimal(new int[] {
+            18,
+            0,
+            0,
+            0});
+            this.nudSliderThickness.Location = new System.Drawing.Point(246, 182);
+            this.nudSliderThickness.Name = "nudSliderThickness";
+            this.nudSliderThickness.Size = new System.Drawing.Size(64, 20);
+            this.nudSliderThickness.TabIndex = 20;
+            this.toolTip1.SetToolTip(this.nudSliderThickness, "Set the thickness of the track as a percentage of the row height.");
+            this.nudSliderThickness.ValueChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderBackground
+            //
+            this.lblSliderBackground.AutoSize = true;
+            this.lblSliderBackground.Location = new System.Drawing.Point(10, 215);
+            this.lblSliderBackground.Name = "lblSliderBackground";
+            this.lblSliderBackground.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderBackground.TabIndex = 21;
+            this.lblSliderBackground.Text = "Background";
+            //
+            // clrbtnSliderBackground
+            //
+            this.clrbtnSliderBackground.Automatic = "Automatic";
+            this.clrbtnSliderBackground.Color = System.Drawing.Color.White;
+            this.clrbtnSliderBackground.Image = null;
+            this.clrbtnSliderBackground.MoreColors = "More Colors...";
+            this.clrbtnSliderBackground.Selectable = true;
+            this.clrbtnSliderBackground.Location = new System.Drawing.Point(107, 211);
+            this.clrbtnSliderBackground.Name = "clrbtnSliderBackground";
+            this.clrbtnSliderBackground.Size = new System.Drawing.Size(46, 23);
+            this.clrbtnSliderBackground.TabIndex = 22;
+            this.toolTip1.SetToolTip(this.clrbtnSliderBackground, "Colour behind the slider.");
+            this.clrbtnSliderBackground.Changed += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderTrack
+            //
+            this.lblSliderTrack.AutoSize = true;
+            this.lblSliderTrack.Location = new System.Drawing.Point(173, 215);
+            this.lblSliderTrack.Name = "lblSliderTrack";
+            this.lblSliderTrack.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderTrack.TabIndex = 23;
+            this.lblSliderTrack.Text = "Track";
+            //
+            // clrbtnSliderTrack
+            //
+            this.clrbtnSliderTrack.Automatic = "Automatic";
+            this.clrbtnSliderTrack.Color = System.Drawing.Color.White;
+            this.clrbtnSliderTrack.Image = null;
+            this.clrbtnSliderTrack.MoreColors = "More Colors...";
+            this.clrbtnSliderTrack.Selectable = true;
+            this.clrbtnSliderTrack.Location = new System.Drawing.Point(264, 211);
+            this.clrbtnSliderTrack.Name = "clrbtnSliderTrack";
+            this.clrbtnSliderTrack.Size = new System.Drawing.Size(46, 23);
+            this.clrbtnSliderTrack.TabIndex = 24;
+            this.toolTip1.SetToolTip(this.clrbtnSliderTrack, "Colour of the empty part of the track.");
+            this.clrbtnSliderTrack.Changed += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderFill
+            //
+            this.lblSliderFill.AutoSize = true;
+            this.lblSliderFill.Location = new System.Drawing.Point(10, 243);
+            this.lblSliderFill.Name = "lblSliderFill";
+            this.lblSliderFill.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderFill.TabIndex = 25;
+            this.lblSliderFill.Text = "Fill";
+            //
+            // clrbtnSliderFill
+            //
+            this.clrbtnSliderFill.Automatic = "Automatic";
+            this.clrbtnSliderFill.Color = System.Drawing.Color.White;
+            this.clrbtnSliderFill.Image = null;
+            this.clrbtnSliderFill.MoreColors = "More Colors...";
+            this.clrbtnSliderFill.Selectable = true;
+            this.clrbtnSliderFill.Location = new System.Drawing.Point(107, 239);
+            this.clrbtnSliderFill.Name = "clrbtnSliderFill";
+            this.clrbtnSliderFill.Size = new System.Drawing.Size(46, 23);
+            this.clrbtnSliderFill.TabIndex = 26;
+            this.toolTip1.SetToolTip(this.clrbtnSliderFill, "Colour of the filled part of the track.");
+            this.clrbtnSliderFill.Changed += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderThumb
+            //
+            this.lblSliderThumb.AutoSize = true;
+            this.lblSliderThumb.Location = new System.Drawing.Point(173, 243);
+            this.lblSliderThumb.Name = "lblSliderThumb";
+            this.lblSliderThumb.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderThumb.TabIndex = 27;
+            this.lblSliderThumb.Text = "Handle";
+            //
+            // clrbtnSliderThumb
+            //
+            this.clrbtnSliderThumb.Automatic = "Automatic";
+            this.clrbtnSliderThumb.Color = System.Drawing.Color.White;
+            this.clrbtnSliderThumb.Image = null;
+            this.clrbtnSliderThumb.MoreColors = "More Colors...";
+            this.clrbtnSliderThumb.Selectable = true;
+            this.clrbtnSliderThumb.Location = new System.Drawing.Point(264, 239);
+            this.clrbtnSliderThumb.Name = "clrbtnSliderThumb";
+            this.clrbtnSliderThumb.Size = new System.Drawing.Size(46, 23);
+            this.clrbtnSliderThumb.TabIndex = 28;
+            this.toolTip1.SetToolTip(this.clrbtnSliderThumb, "Colour of the handle. Automatic AGC uses green.");
+            this.clrbtnSliderThumb.Changed += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderLimit
+            //
+            this.lblSliderLimit.AutoSize = true;
+            this.lblSliderLimit.Location = new System.Drawing.Point(10, 271);
+            this.lblSliderLimit.Name = "lblSliderLimit";
+            this.lblSliderLimit.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderLimit.TabIndex = 29;
+            this.lblSliderLimit.Text = "Limit";
+            //
+            // clrbtnSliderLimit
+            //
+            this.clrbtnSliderLimit.Automatic = "Automatic";
+            this.clrbtnSliderLimit.Color = System.Drawing.Color.White;
+            this.clrbtnSliderLimit.Image = null;
+            this.clrbtnSliderLimit.MoreColors = "More Colors...";
+            this.clrbtnSliderLimit.Selectable = true;
+            this.clrbtnSliderLimit.Location = new System.Drawing.Point(107, 267);
+            this.clrbtnSliderLimit.Name = "clrbtnSliderLimit";
+            this.clrbtnSliderLimit.Size = new System.Drawing.Size(46, 23);
+            this.clrbtnSliderLimit.TabIndex = 30;
+            this.toolTip1.SetToolTip(this.clrbtnSliderLimit, "Choose Automatic to follow the console limit colour.");
+            this.clrbtnSliderLimit.Changed += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // lblSliderText
+            //
+            this.lblSliderText.AutoSize = true;
+            this.lblSliderText.Location = new System.Drawing.Point(173, 271);
+            this.lblSliderText.Name = "lblSliderText";
+            this.lblSliderText.Size = new System.Drawing.Size(70, 13);
+            this.lblSliderText.TabIndex = 31;
+            this.lblSliderText.Text = "Text";
+            //
+            // clrbtnSliderText
+            //
+            this.clrbtnSliderText.Automatic = "Automatic";
+            this.clrbtnSliderText.Color = System.Drawing.Color.White;
+            this.clrbtnSliderText.Image = null;
+            this.clrbtnSliderText.MoreColors = "More Colors...";
+            this.clrbtnSliderText.Selectable = true;
+            this.clrbtnSliderText.Location = new System.Drawing.Point(264, 267);
+            this.clrbtnSliderText.Name = "clrbtnSliderText";
+            this.clrbtnSliderText.Size = new System.Drawing.Size(46, 23);
+            this.clrbtnSliderText.TabIndex = 32;
+            this.toolTip1.SetToolTip(this.clrbtnSliderText, "Colour of the label and value.");
+            this.clrbtnSliderText.Changed += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // chkSliderFadeRX
+            //
+            this.chkSliderFadeRX.AutoSize = true;
+            this.chkSliderFadeRX.Location = new System.Drawing.Point(12, 301);
+            this.chkSliderFadeRX.Name = "chkSliderFadeRX";
+            this.chkSliderFadeRX.Size = new System.Drawing.Size(82, 17);
+            this.chkSliderFadeRX.TabIndex = 33;
+            this.chkSliderFadeRX.Text = "Fade on RX";
+            this.toolTip1.SetToolTip(this.chkSliderFadeRX, "Dim and disable the slider while receiving.");
+            this.chkSliderFadeRX.UseVisualStyleBackColor = true;
+            this.chkSliderFadeRX.CheckedChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // chkSliderFadeTX
+            //
+            this.chkSliderFadeTX.AutoSize = true;
+            this.chkSliderFadeTX.Location = new System.Drawing.Point(175, 301);
+            this.chkSliderFadeTX.Name = "chkSliderFadeTX";
+            this.chkSliderFadeTX.Size = new System.Drawing.Size(82, 17);
+            this.chkSliderFadeTX.TabIndex = 34;
+            this.chkSliderFadeTX.Text = "Fade on TX";
+            this.toolTip1.SetToolTip(this.chkSliderFadeTX, "Dim and disable the slider while transmitting.");
+            this.chkSliderFadeTX.UseVisualStyleBackColor = true;
+            this.chkSliderFadeTX.CheckedChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // chkSliderButton
+            //
+            this.chkSliderButton.AutoSize = true;
+            this.chkSliderButton.Location = new System.Drawing.Point(12, 323);
+            this.chkSliderButton.Name = "chkSliderButton";
+            this.chkSliderButton.Size = new System.Drawing.Size(105, 17);
+            this.chkSliderButton.TabIndex = 35;
+            this.chkSliderButton.Text = "Show buttons";
+            this.toolTip1.SetToolTip(this.chkSliderButton, "Show the buttons next to this slider on the console.");
+            this.chkSliderButton.UseVisualStyleBackColor = true;
+            this.chkSliderButton.CheckedChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
+            // chkSliderTip
+            //
+            this.chkSliderTip.AutoSize = true;
+            this.chkSliderTip.Location = new System.Drawing.Point(175, 323);
+            this.chkSliderTip.Name = "chkSliderTip";
+            this.chkSliderTip.Size = new System.Drawing.Size(123, 17);
+            this.chkSliderTip.TabIndex = 36;
+            this.chkSliderTip.Text = "Value on drag";
+            this.toolTip1.SetToolTip(this.chkSliderTip, "Show the value while dragging, even when Show value is off.");
+            this.chkSliderTip.UseVisualStyleBackColor = true;
+            this.chkSliderTip.CheckedChanged += new System.EventHandler(this.sliderSettings_Changed);
+            //
             // grpMeterItemFilterDisplay
             // 
             this.grpMeterItemFilterDisplay.Controls.Add(this.labelTS349);
@@ -71546,6 +74013,29 @@
             this.groupBoxTS59.ResumeLayout(false);
             this.groupBoxTS59.PerformLayout();
             this.tpDisplay.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXSpreadTX)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXOpacityTX)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXCutoffTX)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXExposureTX)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXHalfLifeTX)).EndInit();
+            this.grpDPXTX.ResumeLayout(false);
+            this.grpDPXTX.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXSpreadRX2)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXOpacityRX2)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXCutoffRX2)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXExposureRX2)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXHalfLifeRX2)).EndInit();
+            this.grpDPXRX2.ResumeLayout(false);
+            this.grpDPXRX2.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXSpreadRX1)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXOpacityRX1)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXCutoffRX1)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXExposureRX1)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.udDPXHalfLifeRX1)).EndInit();
+            this.grpDPXRX1.ResumeLayout(false);
+            this.grpDPXRX1.PerformLayout();
+            this.tpDisplayDPX.ResumeLayout(false);
+            this.tpDisplayDPX.PerformLayout();
             this.tcDisplay.ResumeLayout(false);
             this.tpDisplayGeneral.ResumeLayout(false);
             this.grpSpectralWarningLeds.ResumeLayout(false);
@@ -72151,6 +74641,14 @@
             this.tpLegacyItems.ResumeLayout(false);
             this.groupBoxTS44.ResumeLayout(false);
             this.groupBoxTS44.PerformLayout();
+            this.grpLegacyLeft.ResumeLayout(false);
+            this.grpLegacyLeft.PerformLayout();
+            this.grpLegacyRight.ResumeLayout(false);
+            this.grpLegacyRight.PerformLayout();
+            this.grpLegacyBottom.ResumeLayout(false);
+            this.grpLegacyBottom.PerformLayout();
+            this.grpLegacyControls.ResumeLayout(false);
+            this.grpLegacyControls.PerformLayout();
             this.tpKeyboard.ResumeLayout(false);
             this.grpKBPTT.ResumeLayout(false);
             this.grpBoxSpaceBarPTT.ResumeLayout(false);
@@ -72378,6 +74876,16 @@
             this.grpMeterItemRotator.ResumeLayout(false);
             this.grpMeterItemRotator.PerformLayout();
             this.tabPage12.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)(this.nudProfileItemFontScale)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.nudSliderFontScale)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.nudSliderHandleSize)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.nudProfileItemHeight)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.nudSliderHeight)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.nudSliderThickness)).EndInit();
+            this.grpMeterItemTXProfile.ResumeLayout(false);
+            this.grpMeterItemSlider.ResumeLayout(false);
+            this.grpMeterItemTXProfile.PerformLayout();
+            this.grpMeterItemSlider.PerformLayout();
             this.grpMeterItemFilterDisplay.ResumeLayout(false);
             this.grpMeterItemFilterDisplay.PerformLayout();
             this.scrlFilter.ResumeLayout(false);
@@ -73814,6 +76322,79 @@
         private System.Windows.Forms.ComboBoxTS comboDispWinType;
         private System.Windows.Forms.LabelTS labelTS147;
         private System.Windows.Forms.TabPage tpDisplayTransmit;
+        private System.Windows.Forms.TabPage tpDisplayDPX;
+        private System.Windows.Forms.LabelTS lblDPXStatus;
+        private System.Windows.Forms.LabelTS lblDPXUnavailable;
+        private System.Windows.Forms.GroupBoxTS grpDPXRX1;
+        private System.Windows.Forms.LabelTS lblDPXModeRX1;
+        private System.Windows.Forms.ComboBoxTS comboDPXModeRX1;
+        private System.Windows.Forms.LabelTS lblDPXPaletteRX1;
+        private System.Windows.Forms.ComboBoxTS comboDPXPaletteRX1;
+        private System.Windows.Forms.Panel pnlDPXRampRX1;
+        private System.Windows.Forms.LabelTS lblDPXRareRX1;
+        private System.Windows.Forms.LabelTS lblDPXCommonRX1;
+        private System.Windows.Forms.LabelTS lblDPXHalfLifeRX1;
+        private System.Windows.Forms.NumericUpDownTS udDPXHalfLifeRX1;
+        private System.Windows.Forms.LabelTS lblDPXExposureRX1;
+        private System.Windows.Forms.NumericUpDownTS udDPXExposureRX1;
+        private System.Windows.Forms.LabelTS lblDPXCutoffRX1;
+        private System.Windows.Forms.NumericUpDownTS udDPXCutoffRX1;
+        private System.Windows.Forms.LabelTS lblDPXOpacityRX1;
+        private System.Windows.Forms.NumericUpDownTS udDPXOpacityRX1;
+        private System.Windows.Forms.LabelTS lblDPXSpreadRX1;
+        private System.Windows.Forms.NumericUpDownTS udDPXSpreadRX1;
+        private System.Windows.Forms.LabelTS lblDPXRateRX1;
+        private System.Windows.Forms.CheckBoxTS chkDPXGlowRX1;
+        private System.Windows.Forms.ButtonTS btnDPXHoldRX1;
+        private System.Windows.Forms.ButtonTS btnDPXClearRX1;
+        private System.Windows.Forms.ButtonTS btnDPXDefaultsRX1;
+        private System.Windows.Forms.GroupBoxTS grpDPXRX2;
+        private System.Windows.Forms.LabelTS lblDPXModeRX2;
+        private System.Windows.Forms.ComboBoxTS comboDPXModeRX2;
+        private System.Windows.Forms.LabelTS lblDPXPaletteRX2;
+        private System.Windows.Forms.ComboBoxTS comboDPXPaletteRX2;
+        private System.Windows.Forms.Panel pnlDPXRampRX2;
+        private System.Windows.Forms.LabelTS lblDPXRareRX2;
+        private System.Windows.Forms.LabelTS lblDPXCommonRX2;
+        private System.Windows.Forms.LabelTS lblDPXHalfLifeRX2;
+        private System.Windows.Forms.NumericUpDownTS udDPXHalfLifeRX2;
+        private System.Windows.Forms.LabelTS lblDPXExposureRX2;
+        private System.Windows.Forms.NumericUpDownTS udDPXExposureRX2;
+        private System.Windows.Forms.LabelTS lblDPXCutoffRX2;
+        private System.Windows.Forms.NumericUpDownTS udDPXCutoffRX2;
+        private System.Windows.Forms.LabelTS lblDPXOpacityRX2;
+        private System.Windows.Forms.NumericUpDownTS udDPXOpacityRX2;
+        private System.Windows.Forms.LabelTS lblDPXSpreadRX2;
+        private System.Windows.Forms.NumericUpDownTS udDPXSpreadRX2;
+        private System.Windows.Forms.LabelTS lblDPXRateRX2;
+        private System.Windows.Forms.CheckBoxTS chkDPXGlowRX2;
+        private System.Windows.Forms.ButtonTS btnDPXHoldRX2;
+        private System.Windows.Forms.ButtonTS btnDPXClearRX2;
+        private System.Windows.Forms.ButtonTS btnDPXDefaultsRX2;
+        private System.Windows.Forms.GroupBoxTS grpDPXTX;
+        private System.Windows.Forms.LabelTS lblDPXModeTX;
+        private System.Windows.Forms.ComboBoxTS comboDPXModeTX;
+        private System.Windows.Forms.LabelTS lblDPXPaletteTX;
+        private System.Windows.Forms.ComboBoxTS comboDPXPaletteTX;
+        private System.Windows.Forms.Panel pnlDPXRampTX;
+        private System.Windows.Forms.LabelTS lblDPXRareTX;
+        private System.Windows.Forms.LabelTS lblDPXCommonTX;
+        private System.Windows.Forms.LabelTS lblDPXHalfLifeTX;
+        private System.Windows.Forms.NumericUpDownTS udDPXHalfLifeTX;
+        private System.Windows.Forms.LabelTS lblDPXExposureTX;
+        private System.Windows.Forms.NumericUpDownTS udDPXExposureTX;
+        private System.Windows.Forms.LabelTS lblDPXCutoffTX;
+        private System.Windows.Forms.NumericUpDownTS udDPXCutoffTX;
+        private System.Windows.Forms.LabelTS lblDPXOpacityTX;
+        private System.Windows.Forms.NumericUpDownTS udDPXOpacityTX;
+        private System.Windows.Forms.LabelTS lblDPXSpreadTX;
+        private System.Windows.Forms.NumericUpDownTS udDPXSpreadTX;
+        private System.Windows.Forms.LabelTS lblDPXRateTX;
+        private System.Windows.Forms.CheckBoxTS chkDPXGlowTX;
+        private System.Windows.Forms.ButtonTS btnDPXHoldTX;
+        private System.Windows.Forms.ButtonTS btnDPXClearTX;
+        private System.Windows.Forms.ButtonTS btnDPXDefaultsTX;
+        private System.Windows.Forms.LabelTS lblDPXHelp;
         private System.Windows.Forms.ComboBoxTS comboRX2DispWinType;
         private System.Windows.Forms.LabelTS labelTS150;
         private System.Windows.Forms.LabelTS labelTS149;
@@ -76180,6 +78761,7 @@
         private RadioButtonTS radMultiMeter_vfo_display_both;
         private CheckBoxTS chkMultiMeter_auto_container_height;
         private GroupBoxTS grpButtonBox;
+        private ButtonTS btnControlButtonsBack;
         private CheckBoxTS chkBandButtons_use_indicator;
         private NumericUpDownTS nudBandButtons_columns;
         private LabelTS labelTS249;
@@ -76214,6 +78796,29 @@
         private LabelTS lblMeterItemRotatorBeamWidth_degrees;
         private TabPage tpLegacyItems;
         private GroupBoxTS groupBoxTS44;
+        private GroupBoxTS grpLegacyLeft;
+        private GroupBoxTS grpLegacyRight;
+        private GroupBoxTS grpLegacyBottom;
+        private GroupBoxTS grpLegacyControls;
+        private CheckBoxTS chkLegacyItems_hide_offsets;
+        private CheckBoxTS chkLegacyItems_hide_fm;
+        private CheckBoxTS chkLegacyItems_hide_keyer;
+        private CheckBoxTS chkLegacyItems_hide_vac_format;
+        private CheckBoxTS chkLegacyItems_hide_quick;
+        private CheckBoxTS chkLegacyItems_hide_pa;
+        private LabelTS lblLegacyItemsHelp;
+        private CheckBoxTS chkLegacyItems_hide_audio;
+        private CheckBoxTS chkLegacyItems_hide_mixer;
+        private CheckBoxTS chkLegacyItems_hide_squelch;
+        private CheckBoxTS chkLegacyItems_hide_att;
+        private CheckBoxTS chkLegacyItems_hide_pan_zoom;
+        private CheckBoxTS chkLegacyItems_hide_mic_processing;
+        private CheckBoxTS chkLegacyItems_hide_tx_profile;
+        private CheckBoxTS chkLegacyItems_hide_digital_audio;
+        private CheckBoxTS chkLegacyItems_hide_cw;
+        private CheckBoxTS chkLegacyItems_expand_spectral_left;
+        private CheckBoxTS chkLegacyItems_expand_spectral_bottom;
+        private CheckBoxTS chkLegacyItems_expand_pan_zoom;
         private CheckBoxTS chkLegacyItems_expand_spectral;
         private CheckBoxTS chkLegacyItems_filter;
         private CheckBoxTS chkLegacyItems_mode;
@@ -76399,6 +79004,66 @@
         private PictureBox pbDiscordInfo_filter;
         private PictureBox pbDiscordInfo_ignore;
         private PictureBox pbDiscordInfo_tag;
+        private GroupBoxTS grpMeterItemTXProfile;
+        private ButtonTS btnProfileButtonStyle;
+        private LabelTS lblProfileItemCaption;
+        private TextBoxTS txtProfileItemLabel;
+        private CheckBoxTS chkProfileItemLabel;
+        private LabelTS lblProfileItemFont;
+        private ButtonTS btnProfileItemFont;
+        private LabelTS lblProfileItemFontScale;
+        private NumericUpDownTS nudProfileItemFontScale;
+        private LabelTS lblProfileItemHeight;
+        private NumericUpDownTS nudProfileItemHeight;
+        private LabelTS lblProfileItemBackground;
+        private ColorButton clrbtnProfileItemBackground;
+        private LabelTS lblProfileItemTrack;
+        private ColorButton clrbtnProfileItemTrack;
+        private LabelTS lblProfileItemFill;
+        private ColorButton clrbtnProfileItemFill;
+        private LabelTS lblProfileItemText;
+        private ColorButton clrbtnProfileItemText;
+        private GroupBoxTS grpMeterItemSlider;
+        private ButtonTS btnSliderButtonStyle;
+        private LabelTS lblSliderFunction;
+        private ComboBoxTS comboSliderFunction;
+        private LabelTS lblSliderReceiver;
+        private LabelTS lblGroupReceiver;
+        private ComboBoxTS comboSliderReceiver;
+        private ComboBoxTS comboGroupReceiver;
+        private LabelTS lblSliderCaption;
+        private TextBoxTS txtSliderLabel;
+        private CheckBoxTS chkSliderLabel;
+        private CheckBoxTS chkSliderValue;
+        private CheckBoxTS chkSliderUnits;
+        private LabelTS lblSliderFont;
+        private ButtonTS btnSliderFont;
+        private LabelTS lblSliderFontScale;
+        private NumericUpDownTS nudSliderFontScale;
+        private LabelTS lblSliderHandle;
+        private ComboBoxTS comboSliderHandle;
+        private LabelTS lblSliderHandleSize;
+        private NumericUpDownTS nudSliderHandleSize;
+        private CheckBoxTS chkSliderButton;
+        private CheckBoxTS chkSliderTip;
+        private LabelTS lblSliderHeight;
+        private NumericUpDownTS nudSliderHeight;
+        private LabelTS lblSliderThickness;
+        private NumericUpDownTS nudSliderThickness;
+        private LabelTS lblSliderBackground;
+        private ColorButton clrbtnSliderBackground;
+        private LabelTS lblSliderTrack;
+        private ColorButton clrbtnSliderTrack;
+        private LabelTS lblSliderFill;
+        private ColorButton clrbtnSliderFill;
+        private LabelTS lblSliderThumb;
+        private ColorButton clrbtnSliderThumb;
+        private LabelTS lblSliderLimit;
+        private ColorButton clrbtnSliderLimit;
+        private LabelTS lblSliderText;
+        private ColorButton clrbtnSliderText;
+        private CheckBoxTS chkSliderFadeRX;
+        private CheckBoxTS chkSliderFadeTX;
         private GroupBoxTS grpMeterItemFilterDisplay;
         private CheckBoxTS chkFilterDisplay_fixed_zoom;
         private CheckBoxTS chkFilterDisplay_show_limits;

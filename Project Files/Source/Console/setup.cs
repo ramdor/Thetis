@@ -120,6 +120,7 @@ namespace Thetis
             Size = MinimumSize;
 
             console = c;
+            comboSliderFunction.Items.AddRange(Console.SliderOptions); // MW0LGE(ai)
             VacRouter.Load(); // MW0LGE(ai)
             vacPanel.Bind(this);
             initVacOptimisers();
@@ -1405,6 +1406,8 @@ namespace Thetis
             {
                 toRemove.Add(c.Name);
             }
+            foreach (Control c in grpMeterItemSlider.Controls) toRemove.Add(c.Name); // MW0LGE(ai)
+            foreach (Control c in grpMeterItemTXProfile.Controls) toRemove.Add(c.Name); // MW0LGE(ai)
             foreach (Control c in grpMeterItemSettings.Controls)
             {
                 toRemove.Add(c.Name);
@@ -1541,7 +1544,7 @@ namespace Thetis
             }
         }
         //-
-        private bool _savingOptions = false;
+        private volatile bool _savingOptions = false; // MW0LGE(ai) Also read on the container UI thread.
         public void SaveOptions()
         {
             // Automatically saves all control settings to the database in the tab
@@ -1728,7 +1731,7 @@ namespace Thetis
             else
                 return HPSDRModel.FIRST;
         }
-        private bool _gettingOptions = false;
+        private volatile bool _gettingOptions = false; // MW0LGE(ai)
         private void getOptions(List<string> recoveryList = null)
         {
             _gettingOptions = true;
@@ -1776,6 +1779,8 @@ namespace Thetis
             addToIgnore(ref ignoreList, tpMultiMetersIO);
             addToIgnore(ref ignoreList, tpAppearanceMeter2);
             addToIgnore(ref ignoreList, grpMultiMeterHolder);
+            addToIgnore(ref ignoreList, grpMeterItemTXProfile); // MW0LGE(ai)
+            addToIgnore(ref ignoreList, grpMeterItemSlider);
             addToIgnore(ref ignoreList, pnlMMIO_network_container);
 
             addToIgnore(ref ignoreList, txtVAC1OldVarIn);
@@ -2902,6 +2907,7 @@ namespace Thetis
             chkLegacyItems_hide_noise_mnf_CheckedChanged(this, e);
             chkLegacyItems_hide_mic_comp_CheckedChanged(this, e);
             chkLegacyItems_hide_avg_peak_CheckedChanged(this, e);
+            chkLegacyItems_group_CheckedChanged(this, e); // MW0LGE(ai)
             //
             chkDiscordEnabled_CheckedChanged(this, e);
             chkDiscordTimeStamp_CheckedChanged(this, e);
@@ -3637,7 +3643,7 @@ namespace Thetis
             Common.HightlightControl(udCFC9, bHighlight);
         }
 
-        private bool updateTXProfileInDB(DataRow dr)
+        protected virtual bool updateTXProfileInDB(DataRow dr) // MW0LGE(ai) Isolate the live device settings from profile selection tests.
         {
             if (dr == null) return false;
 
@@ -9441,7 +9447,7 @@ namespace Thetis
             return true;
         }
 
-        private void applyTXProfile(DataRow dr) // MW0LGE(ai) Shared settings, without profile selection prompts.
+        protected virtual void applyTXProfile(DataRow dr) // MW0LGE(ai) Shared settings, without profile selection prompts.
         {
             int[] eq = new int[21];
 
@@ -9692,12 +9698,37 @@ namespace Thetis
         {
             set { grpTCPIPcatServer.Text = "TCP / IP CAT Server (" + value.ToString() + " clients)"; }
         }
+        // MW0LGE(ai) A container click is an explicit desktop selection. Consume it once,
+        // before a modal save prompt can dispatch another selection (CAT, mode change etc).
+        private string _container_profile;
+        internal bool CanSelectContainerTXProfile => !initializing && !_savingOptions && !_gettingOptions &&
+            !StillWaitingForSaveLoad && comboTXProfileName.Enabled && !console.RestoringTXProfiles &&
+            !console.ContainerTXActive && !VacRouter.Transmitting(console) && !console.TUN && !console.TwoTone;
+
+        internal void SelectContainerTXProfile(ComboBox combo, string name)
+        {
+            if (!CanSelectContainerTXProfile || !comboTXProfileName.Items.Contains(name)) return;
+            _container_profile = name;
+            try { combo.SelectedItem = name; }
+            finally { _container_profile = null; }
+        }
+
+        protected virtual DialogResult promptTXProfileChange()
+        {
+            return MessageBox.Show("The current profile has changed.  " +
+                "Would you like to save the current profile?",
+                "Save Current Profile?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        }
+
         private string _current_profile = "";
         private void comboTXProfileName_SelectedIndexChanged(object sender, System.EventArgs e)
         {
             if (comboTXProfileName.SelectedIndex < 0 || initializing || _gettingOptions)
                 return;
 
+            string requested = _container_profile;
+            _container_profile = null;
+            bool from_container = requested == comboTXProfileName.Text;
             if (chkAutoSaveTXProfile.Checked)
             {
                 // MW0LGE(ai) Never save during startup or switch away from a failed save.
@@ -9707,24 +9738,25 @@ namespace Thetis
                     return;
                 }
             }
-            else
+            else if ((from_container || comboTXProfileName.Focused) && checkTXProfileChanged2())
             {
-                if (comboTXProfileName.Focused && checkTXProfileChanged2()) //MW0LGE_21k8 swap the order so focus is needed before check profile is called
+                DialogResult result = promptTXProfileChange();
+                if (result == DialogResult.Cancel || (result == DialogResult.Yes && !saveTXProfileWithPrompt(true)))
                 {
-                    DialogResult result = MessageBox.Show("The current profile has changed.  " +
-                        "Would you like to save the current profile?",
-                        "Save Current Profile?",
-                        MessageBoxButtons.YesNoCancel,
-                        MessageBoxIcon.Question);
-
-                    if (result == DialogResult.Cancel || (result == DialogResult.Yes && !saveTXProfileWithPrompt(true)))
-                    {
-                        restoreTXProfileSelection(); // MW0LGE(ai)
-                        return;
-                    }
+                    restoreTXProfileSelection();
+                    return;
                 }
             }
 
+            // MW0LGE(ai) Recheck after any prompt. An external selection takes precedence.
+            if (from_container)
+            {
+                if (comboTXProfileName.Text != requested) return;
+                if (!CanSelectContainerTXProfile || !loadTXProfile(requested))
+                    restoreTXProfileSelection();
+                else _current_profile = requested;
+                return;
+            }
             ForceTXProfileUpdate();
         }
 
@@ -24743,6 +24775,7 @@ namespace Thetis
         {
             private MeterType _meterType;
             private int _order;
+            internal MeterManager.clsSliderItem Slider; // MW0LGE(ai)
             public clsMeterTypeComboboxItem(MeterType mt, int nOrder)
             {
                 _meterType = mt;
@@ -24760,6 +24793,7 @@ namespace Thetis
             }
             public override string ToString()
             {
+                if (Slider != null) return "Slider - " + Slider.ListName; // MW0LGE(ai)
                 return MeterManager.MeterName(_meterType);
             }
         }
@@ -24908,6 +24942,8 @@ namespace Thetis
                     foreach (int order in orders)
                     {
                         clsMeterTypeComboboxItem mtci = new clsMeterTypeComboboxItem(mt, order);
+                        if (mt == MeterType.SLIDER) // MW0LGE(ai)
+                            mtci.Slider = m.GetMeterItem(mt, order, MeterManager.clsMeterItem.MeterItemType.SLIDER) as MeterManager.clsSliderItem;
                         inuse.Add(mtci);
                     }
                 }
@@ -24918,12 +24954,10 @@ namespace Thetis
 
             if (lstMetersAvailable.Items.Count == 0)
             {
-                foreach (clsMeterTypeComboboxItem mtci in notinuse)
-                {
-                    // work out where to add it alphabetically, per block, rx, tx, special
-                    int insert_pos = findIndexForInsertOfSpecialItem(mtci, lstMetersAvailable);
-                    lstMetersAvailable.Items.Insert(insert_pos, mtci);
-                }
+                // MW0LGE(ai) Group by the same RX, TX and general classification used to paint the list.
+                foreach (clsMeterTypeComboboxItem item in notinuse.OrderBy(o => MeterManager.GetMeterTXRXType(o.MeterType))
+                    .ThenBy(o => o.ToString(), StringComparer.CurrentCultureIgnoreCase))
+                    lstMetersAvailable.Items.Add(item);
             }
 
             foreach (clsMeterTypeComboboxItem mtci in inuse.OrderBy(o => o.Order))
@@ -24934,51 +24968,7 @@ namespace Thetis
             lstMetersAvailable_SelectedIndexChanged(this, EventArgs.Empty);
             lstMetersInUse_SelectedIndexChanged(this, EventArgs.Empty);
         }
-        private int findIndexForInsertOfSpecialItem(clsMeterTypeComboboxItem mtci, ListBox lb)
-        {
-            // block 0=rx, 1=tx, 2=special
-            if (lb == null || mtci == null) return 0;
-            if (lb.Items.Count == 0) return 0;
 
-            MeterType t = mtci.MeterType;
-            int block = -1;
-            if ( ((int)t > (int)MeterType.NONE) && ((int)t <= (int)MeterType.ESTIMATED_PBSNR) || (int)t == (int)MeterType.ACG_MAX_MAG)
-            {
-                block = 0;
-            }
-            else if ( ((int)t >= (int)MeterType.MIC) && ((int)t <= (int)MeterType.SWR) )
-            {
-                block = 1;
-            }
-            else if ( ((int)t >= (int)MeterType.MAGIC_EYE) && ((int)t < (int)MeterType.LAST) )
-            {
-                block = 2;
-            }
-            else
-                return 0;
-
-            for (int n = 0; n < lb.Items.Count; n++)
-            {
-                clsMeterTypeComboboxItem mi = (clsMeterTypeComboboxItem)lb.Items[n];
-                bool good_block = false;
-                switch (block)
-                {
-                    case 0:
-                        good_block = ((int)mi.MeterType > (int)MeterType.NONE) && ((int)mi.MeterType <= (int)MeterType.ESTIMATED_PBSNR);
-                        break;
-                    case 1:
-                        good_block = ((int)mi.MeterType >= (int)MeterType.MIC) && ((int)mi.MeterType <= (int)MeterType.SWR);
-                        break;
-                    case 2:
-                        good_block = ((int)mi.MeterType >= (int)MeterType.MAGIC_EYE) && ((int)mi.MeterType < (int)MeterType.LAST);
-                        break;
-                }
-                if (!good_block) continue;
-
-                if (string.Compare(mtci.ToString(), MeterManager.MeterName(mi.MeterType), true) < 0) return n;
-            }
-            return lb.Items.Count;
-        }
         private void btnContainerDelete_Click(object sender, EventArgs e)
         {
             if (chkLockContainer.Checked) return;
@@ -25457,32 +25447,8 @@ namespace Thetis
                 }
 
                 igs.SetSetting<int>("buttonbox_columns", (int)nudBandButtons_columns.Value);
-                igs.SetSetting<float>("buttonbox_border", (float)nudBandButtons_border.Value);
-                igs.SetSetting<float>("buttonbox_margin", (float)nudBandButtons_margin.Value);
-                igs.SetSetting<float>("buttonbox_radius", (float)nudBandButtons_radius.Value);
                 igs.SetSetting<float>("buttonbox_height_ratio", (float)nudBandButtons_height_ratio.Value);
-
-                igs.SetSetting<bool>("buttonbox_use_indicator", chkBandButtons_use_indicator.Checked);
-                igs.SetSetting<float>("buttonbox_indicator_border", (float)nudBandButtons_indicator_border.Value);
-                igs.SetSetting<System.Drawing.Color>("buttonbox_on_colour", clrbtnBandButtons_indicator_on.Color);
-                igs.SetSetting<System.Drawing.Color>("buttonbox_off_colour", clrbtnBandButtons_indicator_off.Color);
-
-                igs.SetSetting<System.Drawing.Color>("buttonbox_fill_colour", clrbtnBandButtons_fill.Color);
-                igs.SetSetting<System.Drawing.Color>("buttonbox_hover_colour", clrbtnBandButtons_hover.Color);
-                igs.SetSetting<System.Drawing.Color>("buttonbox_border_colour", clrbtnBandButtons_border.Color);
-
-                igs.SetSetting<System.Drawing.Color>("buttonbox_click_colour", clrbtnButonBox_click.Color);
-                igs.SetSetting<System.Drawing.Color>("buttonbox_font_colour", clrbtnButonBox_fontcolour.Color);
-
-                igs.SetSetting<bool>("buttonbox_use_off_colour", chkBandButtons_band_inactive_use.Checked);
-
-                igs.SetSetting<MeterManager.clsButtonBox.IndicatorType>("buttonbox_indicator_type", (MeterManager.clsButtonBox.IndicatorType)((int)nudBandButtons_indicator_style.Value));
-
-                igs.SetSetting<float>("buttonbox_font_scale", (float)nudButtonBox_font_scale.Value);
-                igs.SetSetting<float>("buttonbox_font_shift_x", (float)nudButtonBox_font_x_shift.Value);
-                igs.SetSetting<float>("buttonbox_font_shift_y", (float)nudButtonBox_font_y_shift.Value);
-
-                igs.SetSetting<bool>("buttonbox_fix_text_size", chkButtonBox_fix_text_size.Checked);
+                saveButtonAppearance(igs);
                 igs.SetSetting<bool>("buttonbox_use_icons", chkButtonBox_use_icons.Checked);
 
                 if (_bandButtons_font != null)
@@ -25494,6 +25460,8 @@ namespace Thetis
                 igs.FadeOnRx = chkBandButtons_fade_rx.Checked;
                 igs.FadeOnTx = chkBandButtons_fade_tx.Checked;
             }
+            else if (mt == MeterType.SLIDER) saveSliderSettings(igs); // MW0LGE(ai)
+            else if (mt == MeterType.TX_PROFILE || MeterManager.IsConsoleGroup(mt)) saveProfileItemSettings(igs); // MW0LGE(ai)
             else if (mt == MeterType.DIAL_DISPLAY)
             {
                 igs.FadeOnRx = chkDialDisplay_fade_rx.Checked;
@@ -25886,11 +25854,22 @@ namespace Thetis
                 if (mt == MeterType.ANANMM || mt == MeterType.CROSS) igs.DarkMode = chkMeterItemDarkMode.Checked;
             }
 
-            m.ApplySettingsForMeterGroup(mt, igs, null, mtci.Order, true);
+            applySelectedItemSettings(m, mtci, igs, true); // MW0LGE(ai)
 
             updateLedValidControls();
             return igs;
         }
+        // MW0LGE(ai) The owner-drawn list only needs the row whose caption changed.
+        private void applySelectedItemSettings(MeterManager.clsMeter meter, clsMeterTypeComboboxItem item,
+            MeterManager.clsIGSettings settings, bool from_setup)
+        {
+            string previous_name = item.Slider?.ListName;
+            meter.ApplySettingsForMeterGroup(item.MeterType, settings, null, item.Order, from_setup);
+            if (item.Slider == null || previous_name == item.Slider.ListName || lstMetersInUse.SelectedItem != item) return;
+            Rectangle row = lstMetersInUse.GetItemRectangle(lstMetersInUse.SelectedIndex);
+            if (!row.IsEmpty) lstMetersInUse.Invalidate(row);
+        }
+
         private bool _ignoreMeterItemChangeEvents = false;
         private void updateItemSettingsControlsForSelected()
         {
@@ -25918,6 +25897,7 @@ namespace Thetis
                 mt != MeterType.TEXT_OVERLAY && mt != MeterType.SPACER && mt != MeterType.LED &&
                 mt != MeterType.BAND_BUTTONS && mt != MeterType.MODE_BUTTONS && mt != MeterType.FILTER_BUTTONS && mt != MeterType.ANTENNA_BUTTONS &&
                 mt != MeterType.HISTORY && mt != MeterType.TUNESTEP_BUTTONS && mt != MeterType.DISCORD_BUTTONS && mt != MeterType.FILTER_DISPLAY &&
+                mt != MeterType.SLIDER && mt != MeterType.TX_PROFILE && !MeterManager.IsConsoleGroup(mt) && // MW0LGE(ai)
                 mt != MeterType.DIAL_DISPLAY && mt != MeterType.OTHER_BUTTONS && mt != MeterType.WAVE_RECORD && mt != MeterType.VOICE_RECORD_PLAY_BUTTONS
                 )
             {
@@ -26056,7 +26036,7 @@ namespace Thetis
 
                 if (mt == MeterType.VOICE_RECORD_PLAY_BUTTONS)
                 {
-                    if(!_ignore_slot_count) nudVoiceRecordingPlayback_slots.Value = igs.GetSetting<int>("buttonbox_recordplayback_slots", true, 0, int.MaxValue, 8);
+                    if (!_ignore_slot_count) nudVoiceRecordingPlayback_slots.Value = igs.VoiceRecordingSlots; // MW0LGE(ai)
                     if (_selected_voice_slot > -1)
                     {
                         txtRecording_labelText.Text = igs.GetSetting<string>("buttonbox_recordplayback_label_" + _selected_voice_slot.ToString(), false, null, null, "Slot " + (_selected_voice_slot + 1).ToString());
@@ -26178,32 +26158,8 @@ namespace Thetis
                         break;
                 }
                 nudBandButtons_columns.Value = columns;
-                nudBandButtons_border.Value = (decimal)igs.GetSetting<float>("buttonbox_border", true, 0f, 1f, 0.05f);
-                nudBandButtons_margin.Value = (decimal)igs.GetSetting<float>("buttonbox_margin", true, 0f, 1f, 0f);
-                nudBandButtons_radius.Value = (decimal)igs.GetSetting<float>("buttonbox_radius", true, 0f, 2f, 0f);
                 nudBandButtons_height_ratio.Value = (decimal)igs.GetSetting<float>("buttonbox_height_ratio", true, 0.01f, 2f, 0.5f);
-
-                chkBandButtons_use_indicator.Checked = igs.GetSetting<bool>("buttonbox_use_indicator", false, false, false, false);
-                nudBandButtons_indicator_border.Value = (decimal)igs.GetSetting<float>("buttonbox_indicator_border", true, 0f, 1f, 0.05f);
-                clrbtnBandButtons_indicator_on.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_on_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.CornflowerBlue);
-                clrbtnBandButtons_indicator_off.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_off_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.LightGray);
-
-                clrbtnBandButtons_fill.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_fill_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.Black);
-                clrbtnBandButtons_hover.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_hover_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.LightGray);
-                clrbtnBandButtons_border.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_border_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.White);
-
-                clrbtnButonBox_click.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_click_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.Orange);
-                clrbtnButonBox_fontcolour.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_font_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.White);
-
-                chkBandButtons_band_inactive_use.Checked = igs.GetSetting<bool>("buttonbox_use_off_colour", false, false, false, false);
-
-                nudBandButtons_indicator_style.Value = (decimal)((int)igs.GetSetting<MeterManager.clsButtonBox.IndicatorType>("buttonbox_indicator_type", true, MeterManager.clsButtonBox.IndicatorType.RING, MeterManager.clsButtonBox.IndicatorType.LAST, MeterManager.clsButtonBox.IndicatorType.RING));
-
-                nudButtonBox_font_scale.Value = (decimal)igs.GetSetting<float>("buttonbox_font_scale", true, 0.01f, 2f, 1f);
-                nudButtonBox_font_x_shift.Value = (decimal)igs.GetSetting<float>("buttonbox_font_shift_x", true, -0.25f, 0.25f, 0f);
-                nudButtonBox_font_y_shift.Value = (decimal)igs.GetSetting<float>("buttonbox_font_shift_y", true, -0.25f, 0.25f, 0f);
-
-                chkButtonBox_fix_text_size.Checked = igs.GetSetting<bool>("buttonbox_fix_text_size", false, false, false, false);
+                loadButtonAppearance(igs);
                 chkButtonBox_use_icons.Checked = igs.GetSetting<bool>("buttonbox_use_icons", false, false, false, true);
 
                 _bandButtons_font = new Font(igs.FontFamily1, igs.FontSize1, igs.FontStyle1);
@@ -26212,6 +26168,8 @@ namespace Thetis
 
                 updateButtonIndicatorControls();
             }
+            else if (mt == MeterType.SLIDER) loadSliderSettings(igs); // MW0LGE(ai)
+            else if (mt == MeterType.TX_PROFILE || MeterManager.IsConsoleGroup(mt)) loadProfileItemSettings(igs); // MW0LGE(ai)
             else if (mt == MeterType.DIAL_DISPLAY)
             {
                 chkDialDisplay_fade_rx.Checked = igs.FadeOnRx;
@@ -26984,6 +26942,8 @@ namespace Thetis
             setupMMSettingsGroupBoxes(MeterType.DATA_OUT, false);
             setupMMSettingsGroupBoxes(MeterType.ROTATOR, false);
             setupMMSettingsGroupBoxes(MeterType.LED, false);
+            setupMMSettingsGroupBoxes(MeterType.SLIDER, false); // MW0LGE(ai)
+            setupMMSettingsGroupBoxes(MeterType.TX_PROFILE, false); // MW0LGE(ai)
             setupMMSettingsGroupBoxes(MeterType.DIAL_DISPLAY, false);
             setupMMSettingsGroupBoxes(MeterType.WEB_IMAGE, false);
             setupMMSettingsGroupBoxes(MeterType.WAVE_RECORD, false);
@@ -27014,9 +26974,12 @@ namespace Thetis
                 grpLedIndicator.Visible = false;
                 grpWebImage.Visible = false;
                 grpButtonBox.Visible = false;
+                if (_editing_control_buttons) setControlButtonEditor(false); // MW0LGE(ai)
                 pnlButtonBox_antenna_toggles.Visible = false;
                 grpHistoryItem.Visible = false;
                 grpMeterItemFilterDisplay.Visible = false;
+                grpMeterItemSlider.Visible = false; // MW0LGE(ai)
+                grpMeterItemTXProfile.Visible = false; // MW0LGE(ai)
                 grpDialDisplay.Visible = false;
                 grpWaveRecordItem.Visible = false;
             }
@@ -27064,6 +27027,20 @@ namespace Thetis
                     grpLedIndicator.Parent = grpMultiMeterHolder;
                     grpLedIndicator.Location = loc;
                     grpLedIndicator.Visible = true;
+                    break;
+                case MeterType.SLIDER: // MW0LGE(ai)
+                    grpMeterItemSlider.Parent = grpMultiMeterHolder;
+                    grpMeterItemSlider.Location = loc;
+                    grpMeterItemSlider.Visible = true;
+                    break;
+                case MeterType controls when MeterManager.IsConsoleGroup(controls): // MW0LGE(ai)
+                case MeterType.TX_PROFILE: // MW0LGE(ai)
+                    grpMeterItemTXProfile.Text = MeterManager.MeterName(mt);
+                    lblGroupReceiver.Visible = comboGroupReceiver.Visible =
+                        mt == MeterType.FILTER_EDGES || mt == MeterType.ATTENUATOR; // MW0LGE(ai)
+                    grpMeterItemTXProfile.Parent = grpMultiMeterHolder;
+                    grpMeterItemTXProfile.Location = loc;
+                    grpMeterItemTXProfile.Visible = true;
                     break;
                 case MeterType.DIAL_DISPLAY:
                     grpDialDisplay.Parent = grpMultiMeterHolder;
@@ -27327,12 +27304,11 @@ namespace Thetis
                 {
                     // prevent overwrite of the following, copy from current settings
                     _itemGroupSettings.SetSetting<string>("buttonbox_recordplayback_uid", currentSettings.GetSetting<string>("buttonbox_recordplayback_uid", false, null, null, null));
-                    _itemGroupSettings.SetSetting<int>("buttonbox_recordplayback_slots", currentSettings.GetSetting<int>("buttonbox_recordplayback_slots", false, 1, MeterManager.clsVoiceRecordPlay.MAX_SLOTS, 8));
+                    int slots = currentSettings.VoiceRecordingSlots; // MW0LGE(ai)
+                    _itemGroupSettings.SetSetting<int>("buttonbox_recordplayback_slots", slots);
                     _itemGroupSettings.SetSetting<short[]>("buttonbox_button_map", currentSettings.GetSetting<short[]>("buttonbox_button_map", false, null, null, null));
                     _itemGroupSettings.SetSetting<string[]>("buttonbox_recordplayback_filepaths", currentSettings.GetSetting<string[]>("buttonbox_recordplayback_filepaths", false, null, null, null)); ;
                     _itemGroupSettings.SetSetting<bool>("buttonbox_recordplayback_wdsp", currentSettings.GetSetting<bool>("buttonbox_recordplayback_wdsp", false, false, false, true));
-
-                    int slots = currentSettings.GetSetting<int>("buttonbox_recordplayback_slots", false, 1, 64, 8);
 
                     for (int n = 0; n < slots; n++)
                     {
@@ -27387,7 +27363,7 @@ namespace Thetis
                 }
                 //
 
-                m.ApplySettingsForMeterGroup(mt, _itemGroupSettings, null, mtci.Order);
+                applySelectedItemSettings(m, mtci, _itemGroupSettings, false); // MW0LGE(ai)
                 updateItemSettingsControlsForSelected();
             }
         }
@@ -27409,6 +27385,7 @@ namespace Thetis
                 mt == MeterType.SPACER || mt == MeterType.TEXT_OVERLAY ||
                 mt == MeterType.LED || mt == MeterType.ROTATOR || mt == MeterType.HISTORY ||
                 mt == MeterType.VFO_DISPLAY || mt == MeterType.CLOCK ||
+                mt == MeterType.SLIDER || mt == MeterType.TX_PROFILE || MeterManager.IsConsoleGroup(mt) || // MW0LGE(ai)
                 mt == MeterType.FILTER_DISPLAY || mt == MeterType.CUSTOM_METER_BAR ||
                 mt == MeterType.WAVE_RECORD ||
                 mt == MeterType.VOICE_RECORD_PLAY_BUTTONS
@@ -27421,6 +27398,7 @@ namespace Thetis
                 _itemGroupSettingsMeterType == MeterType.SPACER || _itemGroupSettingsMeterType == MeterType.TEXT_OVERLAY ||
                 _itemGroupSettingsMeterType == MeterType.LED || mt == MeterType.ROTATOR || mt == MeterType.HISTORY ||
                 _itemGroupSettingsMeterType == MeterType.VFO_DISPLAY || _itemGroupSettingsMeterType == MeterType.CLOCK ||
+                _itemGroupSettingsMeterType == MeterType.SLIDER || _itemGroupSettingsMeterType == MeterType.TX_PROFILE || MeterManager.IsConsoleGroup(_itemGroupSettingsMeterType) || // MW0LGE(ai)
                 _itemGroupSettingsMeterType == MeterType.FILTER_DISPLAY || _itemGroupSettingsMeterType == MeterType.CUSTOM_METER_BAR ||
                 _itemGroupSettingsMeterType == MeterType.WAVE_RECORD ||
                 _itemGroupSettingsMeterType == MeterType.VOICE_RECORD_PLAY_BUTTONS
@@ -32231,6 +32209,63 @@ namespace Thetis
             }
         }
 
+        // MW0LGE(ai) Use the same appearance controls for button boxes and console rows.
+        private void saveButtonAppearance(MeterManager.clsIGSettings igs)
+        {
+            igs.SetSetting<float>("buttonbox_border", (float)nudBandButtons_border.Value);
+            igs.SetSetting<float>("buttonbox_margin", (float)nudBandButtons_margin.Value);
+            igs.SetSetting<float>("buttonbox_radius", (float)nudBandButtons_radius.Value);
+
+            igs.SetSetting<bool>("buttonbox_use_indicator", chkBandButtons_use_indicator.Checked);
+            igs.SetSetting<float>("buttonbox_indicator_border", (float)nudBandButtons_indicator_border.Value);
+            igs.SetSetting<System.Drawing.Color>("buttonbox_on_colour", clrbtnBandButtons_indicator_on.Color);
+            igs.SetSetting<System.Drawing.Color>("buttonbox_off_colour", clrbtnBandButtons_indicator_off.Color);
+
+            igs.SetSetting<System.Drawing.Color>("buttonbox_fill_colour", clrbtnBandButtons_fill.Color);
+            igs.SetSetting<System.Drawing.Color>("buttonbox_hover_colour", clrbtnBandButtons_hover.Color);
+            igs.SetSetting<System.Drawing.Color>("buttonbox_border_colour", clrbtnBandButtons_border.Color);
+
+            igs.SetSetting<System.Drawing.Color>("buttonbox_click_colour", clrbtnButonBox_click.Color);
+            igs.SetSetting<System.Drawing.Color>("buttonbox_font_colour", clrbtnButonBox_fontcolour.Color);
+
+            igs.SetSetting<bool>("buttonbox_use_off_colour", chkBandButtons_band_inactive_use.Checked);
+
+            igs.SetSetting<MeterManager.clsButtonBox.IndicatorType>("buttonbox_indicator_type", (MeterManager.clsButtonBox.IndicatorType)((int)nudBandButtons_indicator_style.Value));
+
+            igs.SetSetting<float>("buttonbox_font_scale", (float)nudButtonBox_font_scale.Value);
+            igs.SetSetting<float>("buttonbox_font_shift_x", (float)nudButtonBox_font_x_shift.Value);
+            igs.SetSetting<float>("buttonbox_font_shift_y", (float)nudButtonBox_font_y_shift.Value);
+            igs.SetSetting<bool>("buttonbox_fix_text_size", chkButtonBox_fix_text_size.Checked);
+        }
+
+        private void loadButtonAppearance(MeterManager.clsIGSettings igs)
+        {
+            nudBandButtons_border.Value = (decimal)igs.GetSetting<float>("buttonbox_border", true, 0f, 1f, 0.05f);
+            nudBandButtons_margin.Value = (decimal)igs.GetSetting<float>("buttonbox_margin", true, 0f, 1f, 0f);
+            nudBandButtons_radius.Value = (decimal)igs.GetSetting<float>("buttonbox_radius", true, 0f, 2f, 0f);
+
+            chkBandButtons_use_indicator.Checked = igs.GetSetting<bool>("buttonbox_use_indicator", false, false, false, false);
+            nudBandButtons_indicator_border.Value = (decimal)igs.GetSetting<float>("buttonbox_indicator_border", true, 0f, 1f, 0.05f);
+            clrbtnBandButtons_indicator_on.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_on_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.CornflowerBlue);
+            clrbtnBandButtons_indicator_off.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_off_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.LightGray);
+
+            clrbtnBandButtons_fill.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_fill_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.Black);
+            clrbtnBandButtons_hover.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_hover_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.LightGray);
+            clrbtnBandButtons_border.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_border_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.White);
+
+            clrbtnButonBox_click.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_click_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.Orange);
+            clrbtnButonBox_fontcolour.Color = igs.GetSetting<System.Drawing.Color>("buttonbox_font_colour", false, Color.Empty, Color.Empty, System.Drawing.Color.White);
+
+            chkBandButtons_band_inactive_use.Checked = igs.GetSetting<bool>("buttonbox_use_off_colour", false, false, false, false);
+
+            nudBandButtons_indicator_style.Value = (decimal)((int)igs.GetSetting<MeterManager.clsButtonBox.IndicatorType>("buttonbox_indicator_type", true, MeterManager.clsButtonBox.IndicatorType.RING, MeterManager.clsButtonBox.IndicatorType.LAST, MeterManager.clsButtonBox.IndicatorType.RING));
+
+            nudButtonBox_font_scale.Value = (decimal)igs.GetSetting<float>("buttonbox_font_scale", true, 0.01f, 2f, 1f);
+            nudButtonBox_font_x_shift.Value = (decimal)igs.GetSetting<float>("buttonbox_font_shift_x", true, -0.25f, 0.25f, 0f);
+            nudButtonBox_font_y_shift.Value = (decimal)igs.GetSetting<float>("buttonbox_font_shift_y", true, -0.25f, 0.25f, 0f);
+            chkButtonBox_fix_text_size.Checked = igs.GetSetting<bool>("buttonbox_fix_text_size", false, false, false, false);
+        }
+
         private void nudBandButtons_columns_ValueChanged(object sender, EventArgs e)
         {
             updateMeterType();
@@ -32316,6 +32351,11 @@ namespace Thetis
         private Font _bandButtons_font = null;
         private void btnBandButtons_font_Click(object sender, EventArgs e)
         {
+            if (_editing_control_buttons) // MW0LGE(ai) The item and its buttons share a font.
+            {
+                btnSliderFont_Click(sender, e);
+                return;
+            }
             using (FontDialog fontDialog = new FontDialog())
             {
                 fontDialog.Font = _bandButtons_font;
@@ -32336,6 +32376,33 @@ namespace Thetis
         private void nudMeterItemRotatorBeamWidth_alpha_ValueChanged(object sender, EventArgs e)
         {
             updateMeterType();
+        }
+
+        // MW0LGE(ai) Apply restored settings and live changes through the same path.
+        private void chkLegacyItems_group_CheckedChanged(object sender, EventArgs e)
+        {
+            if (initializing) return;
+
+            LegacyItemController.HideAudio = chkLegacyItems_hide_audio.Checked;
+            LegacyItemController.HideMixer = chkLegacyItems_hide_mixer.Checked;
+            LegacyItemController.HideSquelch = chkLegacyItems_hide_squelch.Checked;
+            LegacyItemController.HideAttenuators = chkLegacyItems_hide_att.Checked;
+            LegacyItemController.HidePanZoom = chkLegacyItems_hide_pan_zoom.Checked;
+            LegacyItemController.HideMicProcessing = chkLegacyItems_hide_mic_processing.Checked;
+            LegacyItemController.HideTXProfile = chkLegacyItems_hide_tx_profile.Checked;
+            LegacyItemController.HideDigitalAudio = chkLegacyItems_hide_digital_audio.Checked;
+            LegacyItemController.HideCW = chkLegacyItems_hide_cw.Checked;
+            // MW0LGE(ai) Separate settings preserve existing visibility choices.
+            LegacyItemController.HideOffsets = chkLegacyItems_hide_offsets.Checked;
+            LegacyItemController.HideFM = chkLegacyItems_hide_fm.Checked;
+            LegacyItemController.HideKeyer = chkLegacyItems_hide_keyer.Checked;
+            LegacyItemController.HideVACFormat = chkLegacyItems_hide_vac_format.Checked;
+            LegacyItemController.HideQuick = chkLegacyItems_hide_quick.Checked;
+            LegacyItemController.HidePAProfile = chkLegacyItems_hide_pa.Checked; // MW0LGE(ai)
+            LegacyItemController.ExpandLeft = chkLegacyItems_expand_spectral_left.Checked;
+            LegacyItemController.ExpandBottom = chkLegacyItems_expand_spectral_bottom.Checked;
+            LegacyItemController.ReclaimPanZoom = chkLegacyItems_expand_pan_zoom.Checked;
+            LegacyItemController.Update();
         }
 
         private void chkLegacyItems_band_CheckedChanged(object sender, EventArgs e)

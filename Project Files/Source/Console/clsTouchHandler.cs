@@ -60,6 +60,22 @@ namespace Thetis
             public Action<int, int> TouchMove;
             public Action<int, int> TouchUp;
             public int touch_mask;
+
+            // MW0LGE(ai) A simulated mouse drag belongs to one contact on this window.
+            private int? _contact;
+            private IntPtr _device;
+
+            public bool AcceptContact(IntPtr device, int id, int flags)
+            {
+                if (!_contact.HasValue && (flags & TOUCHEVENTF_DOWN) != 0)
+                {
+                    _device = device;
+                    _contact = id;
+                }
+                if (_device != device || _contact != id) return false;
+                if ((flags & TOUCHEVENTF_UP) != 0) _contact = null;
+                return true;
+            }
         }
 
         private const int WM_TOUCH = 0x0240;
@@ -207,6 +223,12 @@ namespace Thetis
 
                                 for (int i = 0; i < inputs.Length; i++)
                                 {
+                                    // MW0LGE(ai) Consume extra fingers without promoting them to mouse gestures.
+                                    if (!touchInfo.AcceptContact(inputs[i].hSource, inputs[i].dwID, inputs[i].dwFlags))
+                                    {
+                                        handled = true;
+                                        continue;
+                                    }
                                     POINT pt = new POINT { x = inputs[i].x / 100, y = inputs[i].y / 100 };
                                     ScreenToClient(hWnd, ref pt);
                                     int x = pt.x;

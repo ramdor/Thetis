@@ -2143,7 +2143,7 @@ namespace Thetis
             ptbRX2Gain_Scroll(this, EventArgs.Empty);
             ptbRF_Scroll(this, EventArgs.Empty);
             ptbVACRXGain_Scroll(this, EventArgs.Empty);
-            ptbVACTXGain_Scroll(this, EventArgs.Empty);
+            refreshVacTXGain(); // MW0LGE(ai)
 
             // zoomtoband setup
             setupZTBButton();
@@ -12466,31 +12466,26 @@ namespace Thetis
                 }
             }
         }
+        // MW0LGE(ai) Share the console's mode-specific selector with container controls.
+        internal ComboBox ActiveTXProfileCombo
+        {
+            get
+            {
+                switch (_rx1_dsp_mode)
+                {
+                    case DSPMode.DIGL:
+                    case DSPMode.DIGU: return comboDigTXProfile;
+                    case DSPMode.FM: return comboFMTXProfile;
+                    case DSPMode.AM:
+                    case DSPMode.SAM: return comboAMTXProfile;
+                    default: return comboTXProfile;
+                }
+            }
+        }
+
         public void SafeTXProfileSet(string profile)
         {
-            ComboBox combo = null;
-
-            switch (_rx1_dsp_mode)
-            {
-                case DSPMode.DIGL:
-                case DSPMode.DIGU:
-                    combo = comboDigTXProfile;
-                    break;
-
-                case DSPMode.FM:
-                    combo = comboFMTXProfile;
-                    break;
-
-                case DSPMode.AM:
-                case DSPMode.SAM:
-                    combo = comboAMTXProfile;
-                    break;
-
-                default:
-                    combo = comboTXProfile;
-                    break;
-            }
-
+            ComboBox combo = ActiveTXProfileCombo;
             if (combo == null || string.IsNullOrEmpty(profile))
                 return;
 
@@ -12979,6 +12974,43 @@ namespace Thetis
         }
 
         private int vac_rx_gain;
+        // MW0LGE(ai) RX follows the receiver. TX follows the actual automatic or explicit route.
+        private bool useSecondVacRXGain => chkRX2.Checked && chkVAC2.Checked && chkVFOBTX.Checked;
+        private int vacTXTarget
+        {
+            get
+            {
+                int id = VacRouter.Layout.TX;
+                return id == -1 ? VacRouter.AutomaticTX : id;
+            }
+        }
+
+        private DSPMode vacTXMode(bool vfo_b) => rx2_enabled && vfo_b ? _rx2_dsp_mode : _rx1_dsp_mode;
+
+        private bool canAdjustVacTX(int id, bool vfo_b)
+        {
+            DSPMode mode = vacTXMode(vfo_b);
+            return (id == 0 || id == 1) && (mode == DSPMode.DIGU || mode == DSPMode.DIGL);
+        }
+
+        // MW0LGE(ai) Changing the route must never write the previous thumb position to a different cable.
+        private void refreshVacTXGain()
+        {
+            if (ptbVACTXGain == null || ptbVACTXGain.IsDisposed) return;
+            if (ptbVACTXGain.InvokeRequired)
+            {
+                ptbVACTXGain.BeginInvoke(new Action(refreshVacTXGain));
+                return;
+            }
+            int id = vacTXTarget;
+            bool standard = id == 0 || id == 1;
+            lblVACTXIndicator.Text = id < 0 ? "Mic" : "VAC" + (id + 1);
+            ptbVACTXGain.Enabled = standard;
+            ptbVACTXGain.Value = id == 0 ? vac_tx_gain : id == 1 ? vac2_tx_gain : 0;
+            lblTXGain.Text = standard ? "TX Gain:  " + ptbVACTXGain.Value : "TX Gain:  —";
+            ptbVACTXGain.RefreshContainer(false);
+        }
+
         public int VACRXGain
         {
             get
@@ -12988,7 +13020,7 @@ namespace Thetis
             set
             {
                 vac_rx_gain = value;
-                if (ptbVACRXGain != null && !(chkVAC2.Checked || chkVFOBTX.Checked))
+                if (ptbVACRXGain != null && !useSecondVacRXGain)
                 {
                     ptbVACRXGain.Value = value;
                     ptbVACRXGain_Scroll(this, EventArgs.Empty);
@@ -13006,7 +13038,7 @@ namespace Thetis
             set
             {
                 vac2_rx_gain = value;
-                if (ptbVACRXGain != null && (chkVAC2.Checked && chkVFOBTX.Checked))
+                if (ptbVACRXGain != null && useSecondVacRXGain)
                 {
                     ptbVACRXGain.Value = value;
                     ptbVACRXGain_Scroll(this, EventArgs.Empty);
@@ -13024,11 +13056,9 @@ namespace Thetis
             set
             {
                 vac_tx_gain = value;
-                if (ptbVACTXGain != null && !(chkVAC2.Checked || chkVFOBTX.Checked))
-                {
-                    ptbVACTXGain.Value = value;
-                    ptbVACTXGain_Scroll(this, EventArgs.Empty);
-                }
+                // MW0LGE(ai) CAT and Setup always address this cable, even when another one is selected.
+                if (!IsSetupFormNull && SetupForm.VACTXGain != value) SetupForm.VACTXGain = value;
+                if (vacTXTarget == 0) refreshVacTXGain();
             }
         }
 
@@ -13042,11 +13072,9 @@ namespace Thetis
             set
             {
                 vac2_tx_gain = value;
-                if (ptbVACTXGain != null && (chkVAC2.Checked && chkVFOBTX.Checked))
-                {
-                    ptbVACTXGain.Value = value;
-                    ptbVACTXGain_Scroll(this, EventArgs.Empty);
-                }
+                // MW0LGE(ai) CAT and Setup always address this cable, even when another one is selected.
+                if (!IsSetupFormNull && SetupForm.VAC2TXGain != value) SetupForm.VAC2TXGain = value;
+                if (vacTXTarget == 1) refreshVacTXGain();
             }
         }
 
@@ -15148,9 +15176,8 @@ namespace Thetis
                     {
                         //_rx2_step_att_enabled = true; //[2.10.3.11]MW0LGE replaced with property
                         RX2StepAttEnabled = true;
-                        comboRX2Preamp.Show();
-                        udRX2StepAttData.Show();
-                        lblRX2Preamp.Visible = true;
+                        setLegacyVisible(!IsExpandedView || !LegacyItemController.HideAttenuators,
+                            comboRX2Preamp, udRX2StepAttData, lblRX2Preamp); // MW0LGE(ai)
                     }                    
                 }
                 else
@@ -19200,6 +19227,7 @@ namespace Thetis
                 if (!value && _auto_attTX_when_not_in_ps) return; // ignore in this case
                 m_bATTonTX = value;
                 updateAttNudsCombos();
+                _container_att_changed?.Invoke(); // MW0LGE(ai)
 
                 if (PowerOn)
                 {
@@ -20061,6 +20089,20 @@ namespace Thetis
             (rx2_enabled && VFOBTX ? broadcast2 != 0 && _rx2_dsp_mode == DSPMode.FM :
                 broadcast1 != 0 && _rx1_dsp_mode == DSPMode.FM);
 
+        // MW0LGE(ai) The console and container buttons show the configured mode for each receiver.
+        internal string FMButtonText(int rx) => (rx == 2 ? broadcast2 : broadcast1) == 0 ? "FM" : "WFM";
+
+        // MW0LGE(ai) Containers read these same tooltips. Restore the localised FM text on return.
+        private void updateFMButtons()
+        {
+            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(Console));
+            const string wide = "Wideband FM (broadcast stereo reception)";
+            radModeFMN.Text = FMButtonText(1);
+            radRX2ModeFMN.Text = FMButtonText(2);
+            toolTip1.SetToolTip(radModeFMN, broadcast1 == 0 ? resources.GetString("radModeFMN.ToolTip") : wide);
+            toolTip1.SetToolTip(radRX2ModeFMN, broadcast2 == 0 ? resources.GetString("radRX2ModeFMN.ToolTip") : wide);
+        }
+
         internal void SetBroadcastFM(int first, int second, bool europe, double quality)
         {
             bool changed = first != broadcast1 || second != broadcast2;
@@ -20072,8 +20114,8 @@ namespace Thetis
             if (_rx2_dsp_mode == DSPMode.FM) ApplyReceiveMode(1, DSPMode.FM);
             if (!changed) return;
             AudioProcessingChangedHandlers?.Invoke(); // MW0LGE(ai)
-            radModeFMN.Text = first == 0 ? "FM" : "WFM";
-            radRX2ModeFMN.Text = second == 0 ? "FM" : "WFM";
+            updateFMButtons(); // MW0LGE(ai)
+            MeterManager.RefreshFMButtons(); // MW0LGE(ai)
             if (_rx1_dsp_mode == DSPMode.FM)
                 lblModeLabel.Text = lblModeBigLabel.Text = radModeFMN.Text;
             setSmallRX2ModeFilterLabels();
@@ -21672,8 +21714,10 @@ namespace Thetis
             get { return _auto_att_applied_rx1; }
             set
             {
+                bool changed = _auto_att_applied_rx1 != value; // MW0LGE(ai)
                 _auto_att_applied_rx1 = value;
-                pbAutoAttWarningRX1.Visible = _auto_att_applied_rx1;
+                pbAutoAttWarningRX1.Visible = _auto_att_applied_rx1 && (!IsExpandedView || !LegacyItemController.HideAttenuators); // MW0LGE(ai)
+                if (changed) _container_att_changed?.Invoke(); // MW0LGE(ai)
             }
         }
         private bool AutoAttAppliedRX2
@@ -21681,8 +21725,10 @@ namespace Thetis
             get { return _auto_att_applied_rx2; }
             set
             {
+                bool changed = _auto_att_applied_rx2 != value; // MW0LGE(ai)
                 _auto_att_applied_rx2 = value;
-                pbAutoAttWarningRX2.Visible = _auto_att_applied_rx2;
+                pbAutoAttWarningRX2.Visible = _auto_att_applied_rx2 && (!IsExpandedView || !LegacyItemController.HideAttenuators); // MW0LGE(ai)
+                if (changed) _container_att_changed?.Invoke(); // MW0LGE(ai)
             }
         }
         private void keep_att_entries_for_band(Stack<HistoricAttenuatorReading> readings_stack, Band target_band)
@@ -24473,6 +24519,7 @@ namespace Thetis
                     bool bWaterfallDataReady = false;
                     bool bN1mm = false;
                     bool bLocalMox = Display.MOX; // gets updated in UIMOXChangedTrue/UIMOXChangedFalse after _mox is changed
+                    specRX.SyncDisplayPeaks(); // MW0LGE(ai) Apply DPX changes and Classic fallback before reading pixels.
                     bool bGetPixelIssue = true;
                     bool bGetPixelIssueBottom = RX2Enabled;
 
@@ -25564,6 +25611,7 @@ namespace Thetis
                     float num = WDSP.CalculateRXMeter(0, 0, WDSP.MeterType.SIGNAL_STRENGTH);
                     num += RXOffset(1);
                     sql_data = num;
+                    _slider_sql_changed?.Invoke(); // MW0LGE(ai)
                     picSquelch.Invalidate();
                 }
 
@@ -25581,6 +25629,7 @@ namespace Thetis
                     float num = WDSP.CalculateRXMeter(2, 0, WDSP.MeterType.SIGNAL_STRENGTH);
                     num += RXOffset(2);
                     rx2_sql_data = num;
+                    _slider_rx2_sql_changed?.Invoke(); // MW0LGE(ai)
                     picRX2Squelch.Invalidate();
                 }
 
@@ -25607,16 +25656,10 @@ namespace Thetis
         {
             while (chkPower.Checked)
             {
-                switch (_rx1_dsp_mode)
+                if (sliderVoxMode) // MW0LGE(ai) One shared sample, even when collapsed.
                 {
-                    case DSPMode.LSB:
-                    case DSPMode.USB:
-                    case DSPMode.DSB:
-                    case DSPMode.AM:
-                    case DSPMode.SAM:
-                    case DSPMode.FM:
-                        picVOX.Invalidate();
-                        break;
+                    updateSliderVoxPeak();
+                    picVOX.Invalidate();
                 }
                 await Task.Delay(100);
             }
@@ -28881,6 +28924,7 @@ namespace Thetis
             {
                 lblPWR.Text = "Limit: " + sValue;
             }
+            ptbPWR.RefreshContainer(bShowLimitValue); // MW0LGE(ai)
         }
         private string _pa_profile_name = "";
         public string PAProfileName
@@ -29203,17 +29247,15 @@ namespace Thetis
         {
             lblRXGain.Text = "RX Gain:  " + ptbVACRXGain.Value.ToString();
             if (!IsSetupFormNull)
-                if (!(chkRX2.Checked && chkVAC2.Checked && chkVFOBTX.Checked))
+                if (!useSecondVacRXGain) // MW0LGE(ai)
                 {
                     lblVACRXIndicator.Text = "VAC1";
-                    lblVACTXIndicator.Text = "VAC1";
                     SetupForm.VACRXGain = ptbVACRXGain.Value;
                     vac_rx_gain = ptbVACRXGain.Value;
                 }
                 else
                 {
                     lblVACRXIndicator.Text = "VAC2";
-                    lblVACTXIndicator.Text = "VAC2";
                     SetupForm.VAC2RXGain = ptbVACRXGain.Value;
                     vac2_rx_gain = ptbVACRXGain.Value;
                 }
@@ -29226,26 +29268,15 @@ namespace Thetis
 
         private void ptbVACTXGain_Scroll(object sender, System.EventArgs e)
         {
-            if (RX1DSPMode != DSPMode.DIGU && RX1DSPMode != DSPMode.DIGL) return; // only change this vac gain if in digi mode
-
-            lblTXGain.Text = "TX Gain:  " + ptbVACTXGain.Value.ToString();
-            if (!IsSetupFormNull)
+            // MW0LGE(ai) The receive and transmit indicators can refer to different cables.
+            int id = vacTXTarget;
+            if (!canAdjustVacTX(id, VFOBTX))
             {
-                if (!(chkRX2.Checked && chkVAC2.Checked && chkVFOBTX.Checked))
-                {
-                    lblVACRXIndicator.Text = "VAC1";
-                    lblVACTXIndicator.Text = "VAC1";
-                    SetupForm.VACTXGain = ptbVACTXGain.Value;
-                    vac_tx_gain = ptbVACTXGain.Value;
-                }
-                else
-                {
-                    lblVACRXIndicator.Text = "VAC2";
-                    lblVACTXIndicator.Text = "VAC2";
-                    SetupForm.VAC2TXGain = ptbVACTXGain.Value;
-                    vac2_tx_gain = ptbVACTXGain.Value;
-                }
+                refreshVacTXGain();
+                return;
             }
+            if (id == 0) VACTXGain = ptbVACTXGain.Value;
+            else VAC2TXGain = ptbVACTXGain.Value;
 
             if (sender.GetType() == typeof(PrettyTrackBar))
             {
@@ -29267,10 +29298,8 @@ namespace Thetis
 
         unsafe private void picVOX_Paint(object sender, System.Windows.Forms.PaintEventArgs e)
         {
-            double audio_peak = 0.0;
-            cmaster.GetDEXPPeakSignal(0, &audio_peak);
-            if (mic_boost) audio_peak /= Audio.VOXGain;
-            int peak_x = (int)(picVOX.Width - 20.0 * Math.Log10(audio_peak) * picVOX.Width / ptbVOX.Minimum);
+            // MW0LGE(ai) Same calibrated reading as every VOX and DEXP slider.
+            int peak_x = (int)(picVOX.Width - _slider_vox_db * picVOX.Width / ptbVOX.Minimum);
             int vox_x = picVOX.Width - ptbVOX.Value * picVOX.Width / ptbVOX.Minimum;
             if (peak_x < 0) peak_x = vox_x = 0;
             e.Graphics.FillRectangle(Brushes.LimeGreen, 0, 0, peak_x, picVOX.Height);
@@ -29555,7 +29584,7 @@ namespace Thetis
                     udTXStepAttData.Location = udRX1StepAttData.Location;
                     udTXStepAttData.Parent = udRX1StepAttData.Parent;
                     udTXStepAttData.BringToFront();
-                    udTXStepAttData.Visible = m_bATTonTX;
+                    udTXStepAttData.Visible = m_bATTonTX && (!IsExpandedView || !LegacyItemController.HideAttenuators); // MW0LGE(ai)
                     lblPreamp.Text = m_bATTonTX ? "[S-ATT]" : (_rx1_step_att_enabled ? "S-ATT" : "ATT");
                 }
                 else if (VFOBTX && rx2_enabled)
@@ -29570,7 +29599,7 @@ namespace Thetis
                     udTXStepAttData.Location = udRX2StepAttData.Location;
                     udTXStepAttData.Parent = udRX2StepAttData.Parent;
                     udTXStepAttData.BringToFront();
-                    udTXStepAttData.Visible = m_bATTonTX;
+                    udTXStepAttData.Visible = m_bATTonTX && (!IsExpandedView || !LegacyItemController.HideAttenuators); // MW0LGE(ai)
                     lblRX2Preamp.Text = m_bATTonTX ? "[S-ATT]" : (_rx2_step_att_enabled ? "S-ATT" : "ATT");
                 }
                 else
@@ -30667,8 +30696,8 @@ namespace Thetis
             panelRX2DSP.Visible = visible;
 
             //hide the agc controls on rx1, as rx2 is part of panelRX2DSP
-            lblAGC.Visible = visible;
-            comboAGC.Visible = visible;
+            lblAGC.Visible = visible && !LegacyItemController.HideAudio; // MW0LGE(ai)
+            comboAGC.Visible = visible && !LegacyItemController.HideAudio;
 
             //here for now, but part of audio
             chkEnableMultiRX.Visible = visible;
@@ -30690,50 +30719,191 @@ namespace Thetis
             panelDisplay2.Visible = visible;
             panelRX2Display.Visible = visible;
         }
+        // MW0LGE(ai) Only change visibility. The console still owns the values and container bindings.
+        private static void setLegacyVisible(bool visible, params Control[] controls)
+        {
+            foreach (Control control in controls) control.Visible = visible;
+        }
+
+        private void showTunePower(bool visible)
+        {
+            bool show = visible && (_tuneDrivePowerSource == DrivePowerSource.TUNE_SLIDER ||
+                _2ToneDrivePowerSource == DrivePowerSource.TUNE_SLIDER);
+            ptbTune.Visible = show;
+            lblTune.Visible = show;
+        }
+
+        private bool _legacy_groups_hidden;
+        internal void UpdateLegacyGroups(bool expanded)
+        {
+            // MW0LGE(ai) Leave original visibility alone until a group is hidden, and restore it once.
+            bool hide = expanded && LegacyItemController.HasGroupHides;
+            if (!hide && !_legacy_groups_hidden) return;
+            _legacy_groups_hidden = hide;
+
+            bool audio = !expanded || !LegacyItemController.HideAudio;
+            bool att = !expanded || !LegacyItemController.HideAttenuators;
+            bool sql = !expanded || !LegacyItemController.HideSquelch;
+            bool mic = !expanded || !LegacyItemController.HideMicProcessing;
+            bool pan_zoom = !expanded || !LegacyItemController.HidePanZoom;
+
+            panelSoundControls.Visible = audio || att;
+            setLegacyVisible(audio, ptbAF, lblAF, ptbRX1AF, lblRX1AF, ptbRX2AF, lblRX2AF, ptbRF, lblRF,
+                ptbPWR, lblPWR, panelRX2RF);
+            showTunePower(audio);
+            setLegacyVisible(!expanded || !LegacyItemController.HideMixer, panelMultiRX, panelRX2Mixer);
+
+            setLegacyVisible(sql, chkSquelch, ptbSquelch, chkRX2Squelch, ptbRX2Squelch);
+            picSquelch.Visible = sql && _rx1_dsp_mode != DSPMode.FM && chkSquelch.CheckState != CheckState.Indeterminate;
+            picRX2Squelch.Visible = sql && _rx2_dsp_mode != DSPMode.FM && chkRX2Squelch.CheckState != CheckState.Indeterminate;
+
+            setLegacyVisible(att, lblPreamp, comboPreamp, udRX1StepAttData);
+            setLegacyVisible(att && _rx2_preamp_present, lblRX2Preamp, comboRX2Preamp, udRX2StepAttData);
+            pbAutoAttWarningRX1.Visible = att && _auto_att_applied_rx1;
+            pbAutoAttWarningRX2.Visible = att && _auto_att_applied_rx2;
+            udTXStepAttData.Visible = att && _mox && m_bATTonTX;
+            panelRX2Power.Visible = att || !LegacyItemController.HideBands;
+
+            if (!expanded) MicCompVoxPanelVisible(!LegacyItemController.HideMicCompVox);
+            setLegacyVisible(mic, ptbMic, lblMicVal, ptbCPDR, lblCPDRVal, ptbVOX, lblVOXVal, picVOX,
+                ptbFMMic, lblFMMic, lblMicValFM);
+            setLegacyVisible(!expanded || !LegacyItemController.HideTXProfile, lblTransmitProfile,
+                comboTXProfile, comboAMTXProfile, comboFMTXProfile, labelTS7, lblDigTXProfile, comboDigTXProfile); // MW0LGE(ai) Include the FM caption.
+            setLegacyVisible(!expanded || !LegacyItemController.HideDigitalAudio, ptbVACRXGain,
+                lblRXGain, lblVACRXIndicator, ptbVACTXGain, lblTXGain, lblVACTXIndicator);
+            setLegacyVisible(!expanded || !LegacyItemController.HideCW, lblCWSpeed, ptbCWSpeed, grpCWAPF);
+
+            // MW0LGE(ai) Keep the original controls live for CAT, MIDI, TCI and containers.
+            bool offsets = !expanded || !LegacyItemController.HideOffsets;
+            setLegacyVisible(offsets, udRIT, udXIT);
+            setLegacyVisible(offsets && (!expanded || !LegacyItemController.HideSplitRitVac),
+                chkRIT, btnRITReset, chkXIT, btnXITReset);
+            setLegacyVisible(!expanded || !LegacyItemController.HideQuick, txtMemoryQuick, btnMemoryQuickSave,
+                btnMemoryQuickRestore, ucQuickRecallPad);
+            setLegacyVisible(!expanded || !LegacyItemController.HideVACFormat, grpDIGSampleRate, grpVACStereo);
+            setLegacyVisible(!expanded || !LegacyItemController.HideKeyer, udCWPitch, lblCWPitchFreq, grpSemiBreakIn,
+                chkCWIambic, chkCWSidetone, chkShowTXCWFreq, chkShowCWZero);
+            setLegacyVisible(!expanded || !LegacyItemController.HideFM, chkFMTXLow, chkFMTXSimplex, chkFMTXHigh,
+                chkFMTXRev, udFMOffset, lblFMOffset, lblFMDeviation, radFMDeviation2kHz, radFMDeviation5kHz,
+                chkFMCTCSS, comboFMCTCSS, btnFMMemory, btnFMMemoryDown, btnFMMemoryUp, comboFMMemory);
+            if (expanded && (_rx1_dsp_mode == DSPMode.CWL || _rx1_dsp_mode == DSPMode.CWU))
+                panelModeSpecificCW.Visible = !LegacyItemController.HideCW || !LegacyItemController.HideKeyer;
+
+            setLegacyVisible(pan_zoom, lblDisplayPan, ptbDisplayPan, btnDisplayPanCenter, lblDisplayZoom,
+                ptbDisplayZoom, btnDisplayZTB, radDisplayZoom05, radDisplayZoom1x, radDisplayZoom2x, radDisplayZoom4x);
+            // The information bar and drawing surface are bottom-anchored. Change their gap only on transitions.
+            int space = !pan_zoom && LegacyItemController.ReclaimPanZoom ? _pan_zoom_height : 0;
+            int change = space - _reclaimed_pan_zoom;
+            if (change != 0)
+            {
+                _reclaimed_pan_zoom = space;
+                infoBar.Top += change;
+                pnlDisplay.Height += change;
+            }
+        }
+
+        // MW0LGE(ai) Work from the original DPI-scaled layout each time, including after RX2 changes.
+        private int _legacy_bottom_offset;
+        private int _pan_zoom_height;
+        private int _reclaimed_pan_zoom;
+
+        internal void UpdateExpandedDisplay()
+        {
+            if (collapsedDisplay || !IsExpandedView || IsCollapsedView) return;
+
+            // With the second receiver row clear, move the remaining controls down into that space.
+            _legacy_bottom_offset = 0;
+            if (LegacyItemController.ExpandSpectrumToBottom && rx2_enabled && LegacyItemController.HideAudio &&
+                LegacyItemController.HideSquelch && LegacyItemController.HideModes && LegacyItemController.HideFilters)
+            {
+                int available = ClientSize.Height - statusStripMain.Height - gr_VFO_basis_location.Y - v_delta - panelVFO.Height;
+                _legacy_bottom_offset = Math.Max(0, Math.Min(panelRX2Filter.Height, available));
+            }
+
+            panelVFO.Location = new Point(gr_VFO_basis_location.X + h_delta / 4, gr_VFO_basis_location.Y + v_delta + _legacy_bottom_offset);
+            moveModeSpecificPanels();
+            setPAProfileLabelPos();
+            setExpandedSpectrumBounds(LegacyItemController.ExpandSpectrumToRight, LegacyItemController.ExpandSpectrumToTop);
+        }
+
+        private void setExpandedSpectrumBounds(bool expand_right, bool expand_top)
+        {
+            if (collapsedDisplay || !IsExpandedView || IsCollapsedView) return;
+
+            int left = LegacyItemController.ExpandSpectrumToLeft ? gr_power_basis.X : gr_display_basis.X;
+            int top = expand_top ? menuStrip1.Bottom : gr_display_basis.Y;
+            int right = expand_right ? ClientSize.Width - 8 : gr_display_basis.X + gr_display_size_basis.Width + h_delta;
+            int bottom = gr_display_basis.Y + gr_display_size_basis.Height + v_delta + _legacy_bottom_offset;
+
+            // Phone and VFO panels are behind the display. Only use their empty upper rows.
+            if (LegacyItemController.ExpandSpectrumToBottom && LegacyItemController.HideSplitRitVac &&
+                LegacyItemController.HideMicProcessing && LegacyItemController.HideTXProfile)
+            {
+                switch (_rx1_dsp_mode)
+                {
+                    case DSPMode.LSB:
+                    case DSPMode.USB:
+                    case DSPMode.DSB:
+                    case DSPMode.AM:
+                    case DSPMode.SAM:
+                    case DSPMode.SPEC:
+                        int free = Math.Min(udRIT.Top, udXIT.Top);
+                        if (!LegacyItemController.HideFilters)
+                            free = Math.Min(free, Math.Min(lblTXLow.Top, lblTXHigh.Top));
+                        bottom += free;
+                        if (LegacyItemController.ExpandSpectrumToLeft && !LegacyItemController.HideBands)
+                            bottom = Math.Min(bottom, gr_rx2_enable_basis.Y + v_delta);
+                        break;
+                }
+            }
+            // MW0LGE(ai) Reclaim the last row only if the entire active mode panel and VFO row are clear.
+            if (LegacyItemController.ExpandSpectrumToBottom && LegacyItemController.HideSplitRitVac &&
+                LegacyItemController.HideOffsets && LegacyItemController.HideModes &&
+                LegacyItemController.HideFilters && LegacyItemController.HideSquelch && LegacyItemController.HideAudio &&
+                (!LegacyItemController.ExpandSpectrumToLeft || LegacyItemController.HideBands))
+            {
+                bool clear = false;
+                switch (_rx1_dsp_mode)
+                {
+                    case DSPMode.CWL:
+                    case DSPMode.CWU:
+                        clear = LegacyItemController.HideCW && LegacyItemController.HideKeyer;
+                        break;
+                    case DSPMode.DIGL:
+                    case DSPMode.DIGU:
+                    case DSPMode.DRM:
+                        clear = LegacyItemController.HideDigitalAudio && LegacyItemController.HideVACFormat &&
+                            LegacyItemController.HideTXProfile;
+                        break;
+                    case DSPMode.FM:
+                        clear = LegacyItemController.HideFM && LegacyItemController.HideMicProcessing &&
+                            LegacyItemController.HideTXProfile;
+                        break;
+                    case DSPMode.LSB:
+                    case DSPMode.USB:
+                    case DSPMode.DSB:
+                    case DSPMode.AM:
+                    case DSPMode.SAM:
+                    case DSPMode.SPEC:
+                        clear = LegacyItemController.HideMicProcessing && LegacyItemController.HideTXProfile;
+                        break;
+                }
+                if (clear) bottom = Math.Min(panelVFO.Bottom, LegacyItemController.HidePAProfile
+                    ? ClientSize.Height - statusStripMain.Height : lblPAProfile.Top); // MW0LGE(ai)
+            }
+            panelDisplay.Bounds = Rectangle.FromLTRB(left, top, right, bottom);
+        }
+
         public void ExtendPanelDisplaySizeRight(bool expand)
         {
-            if (IsCollapsedView && !IsExpandedView) // to be sure to be sure
-            {
-                //do nothing
-            }
-            else if (IsExpandedView && !IsCollapsedView)
-            {
-                if (expand)
-                {
-                    int h = panelDisplay.Size.Height;
-                    int w = this.ClientSize.Width - gr_display_basis.X - 8;
-
-                    panelDisplay.Size = new Size(w, h);
-                }
-                else
-                    panelDisplay.Size = new Size(gr_display_size_basis.Width + h_delta, panelDisplay.Size.Height);
-            }
+            setExpandedSpectrumBounds(expand, LegacyItemController.ExpandSpectrumToTop);
         }
+
         public void ExtendPanelDisplaySizeTop(bool expand)
         {
-            if (IsCollapsedView && !IsExpandedView) // to be sure to be sure
-            {
-                //do nothing
-            }
-            else if (IsExpandedView && !IsCollapsedView)
-            {
-                if (expand)
-                {
-                    Point old_loc = new Point(panelDisplay.Location.X, panelDisplay.Location.Y);
-                    panelDisplay.Location = new Point(gr_display_basis.X, menuStrip1.Height);
-
-                    int h = panelDisplay.Size.Height + (old_loc.Y - panelDisplay.Location.Y);
-                    int w = panelDisplay.Size.Width;
-
-                    panelDisplay.Size = new Size(w, h);
-                }
-                else
-                {
-                    panelDisplay.Location = gr_display_basis;
-                    panelDisplay.Size = new Size(panelDisplay.Size.Width, gr_display_size_basis.Height + v_delta);
-                }
-            }
+            setExpandedSpectrumBounds(LegacyItemController.ExpandSpectrumToRight, expand);
         }
+
         private void setBandPanelVisible(bool gen, bool hf, bool vhf, bool force = false)
         {
             //[2.10.3.6]MW0LGE reimplemented all this including repopulateForms
@@ -31262,13 +31432,10 @@ namespace Thetis
 
             if (chkVFOBTX.Checked)
             {
-                if (chkVAC2.Checked)
+                if (useSecondVacRXGain) // MW0LGE(ai)
                 {
                     ptbVACRXGain.Value = vac2_rx_gain;
                     ptbVACRXGain_Scroll(this, EventArgs.Empty);
-
-                    ptbVACTXGain.Value = vac2_tx_gain;
-                    ptbVACTXGain_Scroll(this, EventArgs.Empty);
 
                     comboVACSampleRate.Text = vac2_sample_rate;
 
@@ -31278,9 +31445,6 @@ namespace Thetis
                 {
                     ptbVACRXGain.Value = vac_rx_gain;
                     ptbVACRXGain_Scroll(this, EventArgs.Empty);
-
-                    ptbVACTXGain.Value = vac_tx_gain;
-                    ptbVACTXGain_Scroll(this, EventArgs.Empty);
 
                     comboVACSampleRate.Text = vac_sample_rate;
 
@@ -34807,6 +34971,8 @@ namespace Thetis
             _rx1_dsp_mode = new_mode;
 
             SelectModeDependentPanel(); //MW0LGE_21k9d
+            if (LegacyItemController.ExpandSpectrumToBottom) // MW0LGE(ai) Keep mode controls clear of the display.
+                setExpandedSpectrumBounds(LegacyItemController.ExpandSpectrumToRight, LegacyItemController.ExpandSpectrumToTop);
 
             if (_rx1_dsp_mode != DSPMode.SPEC && _rx1_dsp_mode != DSPMode.FM && _rx1_dsp_mode != DSPMode.DRM)
             {
@@ -37115,7 +37281,7 @@ namespace Thetis
 
             setLinkedAF(2, ptbRX1Gain.Value); //[2.10.1.0] MW0LGE
 
-            ptbRX1Gain.Focus();
+            if (sender is PrettyTrackBar) ptbRX1Gain.Focus(); // MW0LGE(ai) Keep container and linked AF input focused.
             if (sliderForm != null)
                 sliderForm.SubRXGain = ptbRX1Gain.Value;
 
@@ -37294,10 +37460,11 @@ namespace Thetis
         }
         private void moveModeSpecificPanels()
         {
-            panelModeSpecificPhone.Location = new Point(gr_ModePhone_basis_location.X + h_delta - (h_delta / 4), gr_ModePhone_basis_location.Y + v_delta);
-            panelModeSpecificCW.Location = new Point(gr_ModeCW_basis_location.X + h_delta - (h_delta / 4), gr_ModeCW_basis_location.Y + v_delta);
-            panelModeSpecificDigital.Location = new Point(gr_ModeDig_basis_location.X + h_delta - (h_delta / 4), gr_ModeDig_basis_location.Y + v_delta);
-            panelModeSpecificFM.Location = new Point(gr_ModeFM_basis_location.X + h_delta - (h_delta / 4), gr_ModeFM_basis_location.Y + v_delta);
+            int row_delta = v_delta + _legacy_bottom_offset; // MW0LGE(ai) Keep the offset when changing mode.
+            panelModeSpecificPhone.Location = new Point(gr_ModePhone_basis_location.X + h_delta - (h_delta / 4), gr_ModePhone_basis_location.Y + row_delta);
+            panelModeSpecificCW.Location = new Point(gr_ModeCW_basis_location.X + h_delta - (h_delta / 4), gr_ModeCW_basis_location.Y + row_delta);
+            panelModeSpecificDigital.Location = new Point(gr_ModeDig_basis_location.X + h_delta - (h_delta / 4), gr_ModeDig_basis_location.Y + row_delta);
+            panelModeSpecificFM.Location = new Point(gr_ModeFM_basis_location.X + h_delta - (h_delta / 4), gr_ModeFM_basis_location.Y + row_delta);
         }
         private void ResizeConsole(int h_delta, int v_delta)
         {
@@ -37325,14 +37492,10 @@ namespace Thetis
 
                 panelMode.Location = new Point(gr_Mode_basis_location.X + h_delta, gr_Mode_basis_location.Y + (v_delta / 2));
 
-                panelVFO.Location = new Point(gr_VFO_basis_location.X + (h_delta / 4), gr_VFO_basis_location.Y + v_delta);
-
                 grpVFOBetween.Location = new Point(gr_vfobetween_basis_location.X + (h_delta / 2), gr_vfobetween_basis_location.Y);
 
                 if (!this.collapsedDisplay)
                 {
-                    moveModeSpecificPanels();// [2.10.3.4]MW0LGE  SelectModeDependentPanel will deal with this when collapsed
-
                     grpVFOB.Location = new Point(gr_VFOB_basis_location.X + h_delta - (h_delta / 4), gr_VFOB_basis_location.Y);
                     grpVFOA.Location = new Point(gr_VFOA_basis_location.X + (h_delta / 4), gr_VFOA_basis_location.Y);
 
@@ -37351,14 +37514,7 @@ namespace Thetis
                     picMultiMeterDigital.Size = new Size(grpMultimeter.Size.Width - (gr_multi_meter_size_basis.Width - pic_multi_meter_size_basis.Width), pic_multi_meter_size_basis.Height);
                     //
 
-                    //panelDisplay.Size = new Size(gr_display_size_basis.Width + h_delta, gr_display_size_basis.Height + v_delta);
-                    int w = gr_display_size_basis.Width + h_delta;
-                    int h = gr_display_size_basis.Height + v_delta;
-                    if (LegacyItemController.ExpandSpectrumToRight)
-                        w = this.ClientSize.Width - gr_display_basis.X - 8;
-                    if (LegacyItemController.ExpandSpectrumToTop)
-                        h = gr_display_size_basis.Height + v_delta + (gr_display_basis.Y - menuStrip1.Height);
-                    panelDisplay.Size = new Size(w, h);
+                    UpdateExpandedDisplay(); // MW0LGE(ai) All four edges share one resize calculation.
 
                     panelDisplay2.Location = new Point(gr_display2_basis.X + (h_delta / 2), gr_display2_basis.Y + v_delta);
                     panelDSP.Location = new Point(gr_dsp_basis.X + (h_delta / 2), gr_dsp_basis.Y + v_delta);
@@ -37409,7 +37565,7 @@ namespace Thetis
                 panelAndromedaMisc.Hide();
             }
 
-            setPAProfileLabelPos();  //[2.10.1.0] MW0LGE
+            if (collapsedDisplay) setPAProfileLabelPos(); // MW0LGE(ai) Expanded layout positions it with the mode panels.
 
             ResumeDrawing(this); //MW0LGE
         }
@@ -37438,6 +37594,7 @@ namespace Thetis
         {
             console_basis_size = this.Size;
             pnldisplay_basis_size = pnlDisplay.Size;
+            _pan_zoom_height = Math.Max(0, panelDisplay.ClientSize.Height - infoBar.Bottom); // MW0LGE(ai)
             gr_filter_basis_location = this.panelFilter.Location;
 
             gr_Multimeter_basis_location = this.grpMultimeter.Location;
@@ -37816,9 +37973,6 @@ namespace Thetis
                 ptbVACRXGain.Value = vac2_rx_gain;
                 ptbVACRXGain_Scroll(this, EventArgs.Empty);
 
-                ptbVACTXGain.Value = vac2_tx_gain;
-                ptbVACTXGain_Scroll(this, EventArgs.Empty);
-
                 comboVACSampleRate.Text = vac2_sample_rate;
 
                 chkVACStereo.Checked = vac2_stereo;
@@ -37827,9 +37981,6 @@ namespace Thetis
             {
                 ptbVACRXGain.Value = vac_rx_gain;
                 ptbVACRXGain_Scroll(this, EventArgs.Empty);
-
-                ptbVACTXGain.Value = vac_tx_gain;
-                ptbVACTXGain_Scroll(this, EventArgs.Empty);
 
                 comboVACSampleRate.Text = vac_sample_rate;
 
@@ -40068,6 +40219,7 @@ namespace Thetis
                 if (chkVFOBTX.Checked) chkVFOBTX.Checked = false;
                 swap_vfo_ab_tx = false;
                 VacRouter.SetLegacyTX(0); // MW0LGE(ai)
+                refreshVacTXGain();
 
                 chkVFOATX.BackColor = Color.Red;
                 txtVFOAFreq_LostFocus(this, EventArgs.Empty);
@@ -40078,9 +40230,6 @@ namespace Thetis
                 {
                     ptbVACRXGain.Value = vac_rx_gain;
                     ptbVACRXGain_Scroll(this, EventArgs.Empty);
-
-                    ptbVACTXGain.Value = vac_tx_gain;
-                    ptbVACTXGain_Scroll(this, EventArgs.Empty);
 
                     comboVACSampleRate.Text = vac_sample_rate;
 
@@ -40135,6 +40284,7 @@ namespace Thetis
 
                 if (VAC2onSplit && VAC2Enabled) VacRouter.SetLegacyTX(1); // MW0LGE(ai)
                 else VacRouter.SetLegacyTX(0); // MW0LGE(ai)
+                refreshVacTXGain();
 
                 swap_vfo_ab_tx = true;
 
@@ -40162,9 +40312,6 @@ namespace Thetis
                         ptbVACRXGain.Value = vac2_rx_gain;
                         ptbVACRXGain_Scroll(this, EventArgs.Empty);
 
-                        ptbVACTXGain.Value = vac2_tx_gain;
-                        ptbVACTXGain_Scroll(this, EventArgs.Empty);
-
                         comboVACSampleRate.Text = vac2_sample_rate;
 
                         chkVACStereo.Checked = vac2_stereo;
@@ -40182,9 +40329,6 @@ namespace Thetis
                     {
                         ptbVACRXGain.Value = vac_rx_gain;
                         ptbVACRXGain_Scroll(this, EventArgs.Empty);
-
-                        ptbVACTXGain.Value = vac_tx_gain;
-                        ptbVACTXGain_Scroll(this, EventArgs.Empty);
 
                         comboVACSampleRate.Text = vac_sample_rate;
 
@@ -41836,7 +41980,7 @@ namespace Thetis
             if (x > -1 && y > -1)
             {
                 lblPAProfile.Location = new Point(x, y);
-                lblPAProfile.Visible = true;
+                lblPAProfile.Visible = !IsExpandedView || !LegacyItemController.HidePAProfile; // MW0LGE(ai)
             }
             else
                 lblPAProfile.Visible = false;
@@ -41865,6 +42009,13 @@ namespace Thetis
             LegacyItemController.Update();
 
             if (bSuspendDraw) SuspendDrawing(this);
+
+            // MW0LGE(ai) Release controls reused by collapsed and Andromeda layouts.
+            if (IsExpandedView && !IsCollapsedView)
+            {
+                UpdateLegacyGroups(false);
+                _legacy_bottom_offset = 0;
+            }
 
             // Save expanded display size
             if (!IsCollapsedView)
@@ -44119,7 +44270,7 @@ namespace Thetis
             ptbPanMainRX_Scroll(this, EventArgs.Empty);
             ptbPanMainRX.Scroll += ptbPanMainRX_Scroll;
             //radio.GetDSPRX(0, 0).Pan = 0.5f;
-            if (sender.GetType() == typeof(PrettyTrackBar))
+            if (sender is PrettyTrackBar bar && !bar.ContainerDoubleClick) // MW0LGE(ai)
             {
                 ptbPanMainRX.Focus();
             }
@@ -44127,12 +44278,12 @@ namespace Thetis
 
         private void ptbPanSubRX_DoubleClick(object sender, EventArgs e)
         {
-            ptbPanMainRX.Scroll -= ptbPanSubRX_Scroll;
+            ptbPanSubRX.Scroll -= ptbPanSubRX_Scroll; // MW0LGE(ai) Keep reset local to its receiver.
             ptbPanSubRX.Value = 50;
             ptbPanSubRX_Scroll(this, EventArgs.Empty);
-            ptbPanMainRX.Scroll += ptbPanSubRX_Scroll;
+            ptbPanSubRX.Scroll += ptbPanSubRX_Scroll; // MW0LGE(ai) Keep reset local to its receiver.
             //radio.GetDSPRX(0, 1).Pan = 0.5f;
-            if (sender.GetType() == typeof(PrettyTrackBar))
+            if (sender is PrettyTrackBar bar && !bar.ContainerDoubleClick) // MW0LGE(ai)
             {
                 ptbPanSubRX.Focus();
             }
@@ -44140,12 +44291,12 @@ namespace Thetis
 
         private void ptbRX2Pan_DoubleClick(object sender, EventArgs e)
         {
-            ptbPanMainRX.Scroll -= ptbRX2Pan_Scroll;
+            ptbRX2Pan.Scroll -= ptbRX2Pan_Scroll; // MW0LGE(ai) Keep reset local to its receiver.
             ptbRX2Pan.Value = 50;
             ptbRX2Pan_Scroll(this, EventArgs.Empty);
-            ptbPanMainRX.Scroll += ptbRX2Pan_Scroll;
+            ptbRX2Pan.Scroll += ptbRX2Pan_Scroll; // MW0LGE(ai) Keep reset local to its receiver.
             //radio.GetDSPRX(1, 0).Pan = 0.5f;
-            if (sender.GetType() == typeof(PrettyTrackBar))
+            if (sender is PrettyTrackBar bar && !bar.ContainerDoubleClick) // MW0LGE(ai)
             {
                 ptbRX2Pan.Focus();
             }
@@ -45539,6 +45690,7 @@ namespace Thetis
         private bool m_bBandStackOverlayClicked = false;        // we have clicked an overlay
         private void addDelegates()
         {
+            VacRouter.Changed += refreshVacTXGain; // MW0LGE(ai)
             // note: all commented handlers are not used in console, but here as a record
             m_frmNotchPopup.NotchDeleteEvent += onNotchDelete;
             m_frmNotchPopup.NotchBWChangedEvent += onBWChanged;
@@ -45571,6 +45723,7 @@ namespace Thetis
         }
         private void removeDelegates()
         {
+            VacRouter.Changed -= refreshVacTXGain; // MW0LGE(ai)
             m_frmNotchPopup.NotchDeleteEvent -= onNotchDelete;
             m_frmNotchPopup.NotchBWChangedEvent -= onBWChanged;
             m_frmNotchPopup.NotchActiveChangedEvent -= onActiveChanged;
@@ -46899,6 +47052,7 @@ namespace Thetis
             {
                 lblTune.Text = "Limit: "+ sValue;
             }
+            ptbTune.RefreshContainer(bShowLimitValue); // MW0LGE(ai)
         }
         private double m_fTuneDrivePower = -1;
         private void ptbTune_Scroll(object sender, EventArgs e)
@@ -46973,17 +47127,7 @@ namespace Thetis
         }
         private void setupTuneDriveSlider()
         {
-            if (_tuneDrivePowerSource != DrivePowerSource.TUNE_SLIDER && _2ToneDrivePowerSource != DrivePowerSource.TUNE_SLIDER)
-            {
-                // hide it
-                ptbTune.Visible = false;
-                lblTune.Visible = false;
-            }
-            else
-            {
-                ptbTune.Visible = true;
-                lblTune.Visible = true;
-            }
+            showTunePower(!IsExpandedView || !LegacyItemController.HideAudio); // MW0LGE(ai)
 
             if (chkTUN.Checked)
             {
@@ -47086,7 +47230,7 @@ namespace Thetis
 
             if ((!chkTUN.Checked || xvtr_tune_power) && tx_xvtr_index >= 0)
             {
-                if (slider.Focused)
+                if (slider.Focused || slider == _container_power_input) // MW0LGE(ai)
                     XVTRForm.SetPower(tx_xvtr_index, slider.Value);
                 Band b = BandByFreq(XVTRForm.TranslateFreq(VFOAFreq), tx_xvtr_index, current_region);
             }
@@ -47648,7 +47792,7 @@ namespace Thetis
         {
             if (initializing || _bIgnoreSqlStateChange) return;
 
-            bool bShowLevelBar = !collapsedDisplay;
+            bool bShowLevelBar = !collapsedDisplay && !LegacyItemController.HideSquelch; // MW0LGE(ai)
             int nValue = 0;
 
             switch (chkSquelch.CheckState)
@@ -47830,7 +47974,7 @@ namespace Thetis
         {
             if (initializing || _bIgnoreSqlStateChange) return;
 
-            bool bShowLevelBar = !collapsedDisplay;
+            bool bShowLevelBar = !collapsedDisplay && !LegacyItemController.HideSquelch; // MW0LGE(ai)
             int nValue = 0;
 
             switch (chkRX2Squelch.CheckState)
@@ -54154,7 +54298,7 @@ namespace Thetis
         //
 
         //deal with zoom/pan etc limitation when remote display stream active. Wee need to fully zoom out, and prevent pan
-        private bool _tci_display_stream_in_use = false;
+        private volatile bool _tci_display_stream_in_use = false; // MW0LGE(ai) Read by the container renderer.
         private bool _ok_to_update_zoom_pan = false;
         private void OnTCIDisplayStreamsActiveChanged(int streams)
         {
@@ -54176,6 +54320,7 @@ namespace Thetis
                 Zoom = 10;
                 btnDisplayPanCenter_Click(this, EventArgs.Empty); //centre pan
                 _ok_to_update_zoom_pan = false;
+                refreshDisplaySliders(); // MW0LGE(ai)
             }
             else if (streams == 0 && _tci_display_stream_in_use)
             {
@@ -54186,6 +54331,7 @@ namespace Thetis
 
                 _tci_display_stream_in_use = false;
                 _ok_to_update_zoom_pan = false;
+                refreshDisplaySliders(); // MW0LGE(ai)
             }
         }
 

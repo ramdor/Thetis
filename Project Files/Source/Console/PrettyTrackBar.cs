@@ -201,12 +201,14 @@ namespace Thetis
             get { return min; }
             set
             {
+                if (min == value) return; // MW0LGE(ai)
                 min = value;
                 if (val < min) val = min;
                 if (_nLimitValue < min) _nLimitValue = min;
                 UpdateHeadRectPos();
                 UpdateLimitBar();
                 this.Invalidate();
+                ContainerChanged?.Invoke(); // MW0LGE(ai)
             }
         }
 
@@ -216,12 +218,14 @@ namespace Thetis
             get { return max; }
             set
             {
+                if (max == value) return; // MW0LGE(ai)
                 max = value;
                 if (val > max) val = max;
                 if (_nLimitValue > max) _nLimitValue = max;
                 UpdateHeadRectPos();
                 UpdateLimitBar();
                 this.Invalidate();
+                ContainerChanged?.Invoke(); // MW0LGE(ai)
             }
         }
 
@@ -231,11 +235,13 @@ namespace Thetis
             get { return val; }
             set
             {
+                int previous = val; // MW0LGE(ai)
                 val = value;
                 if (val < min) val = min;
                 if (val > max) val = max;
                 UpdateHeadRectPos();
                 this.Invalidate();
+                if (val != previous) ContainerChanged?.Invoke(); // MW0LGE(ai)
             }
         }
         private Color _limitBarColor = Color.Red;
@@ -243,7 +249,9 @@ namespace Thetis
         {
             get { return _limitBarColor; }
             set { 
+                if (_limitBarColor == value) return; // MW0LGE(ai)
                 _limitBarColor = value;
+                ContainerChanged?.Invoke();
                 this.Invalidate();
             }
         }
@@ -284,6 +292,7 @@ namespace Thetis
                 if(_nLimitValue > max) _nLimitValue = max;
                 UpdateLimitBar();
                 this.Invalidate();
+                ContainerChanged?.Invoke(); // MW0LGE(ai)
             }
         }
         private bool _bLimitEnabled = false;
@@ -295,6 +304,7 @@ namespace Thetis
                 _bLimitEnabled = value;
                 UpdateLimitBar();
                 this.Invalidate();
+                ContainerChanged?.Invoke(); // MW0LGE(ai)
             }
         }
 
@@ -396,6 +406,7 @@ namespace Thetis
                     down_x = e.X;
                     down_y = e.Y;
                     _limitSliding = true; // we dont have anything to grab, so just slide if we hold the button
+                    ContainerChanged?.Invoke(); // MW0LGE(ai)
 
                     old_val = _nLimitValue;
                     new_val = old_val;
@@ -433,6 +444,7 @@ namespace Thetis
                     if (new_val != old_val)
                     {
                         _nLimitValue = new_val;
+                        ContainerChanged?.Invoke(); // MW0LGE(ai)
                         UpdateLimitBar();
                     }
                     OnScroll(this, new LimitConstraint() { LimitValue = _nLimitValue, MouseWheel = false }); // always
@@ -508,6 +520,7 @@ namespace Thetis
                     if (new_val != old_val)
                     {
                         val = new_val;
+                        ContainerChanged?.Invoke(); // MW0LGE(ai)
                         OnScroll(this, e);
                     }
                     this.Invalidate();
@@ -563,6 +576,7 @@ namespace Thetis
                     if (new_val != old_val)
                     {
                         _nLimitValue = new_val;
+                        ContainerChanged?.Invoke(); // MW0LGE(ai)
                         UpdateLimitBar();
                         OnScroll(this, new LimitConstraint() { LimitValue = _nLimitValue, MouseWheel = false });
                     }
@@ -578,7 +592,11 @@ namespace Thetis
             if (_head_rect.IsEmpty) return;
 
             sliding = false;
-            _limitSliding = false;
+            if (_limitSliding) // MW0LGE(ai)
+            {
+                _limitSliding = false;
+                ContainerChanged?.Invoke();
+            }
 
             this.Invalidate();
 
@@ -589,7 +607,7 @@ namespace Thetis
         public bool GreenThumb
         {
             get { return m_bGreenThumb; }
-            set { m_bGreenThumb = value; this.Invalidate(); }
+            set { m_bGreenThumb = value; this.Invalidate(); ContainerChanged?.Invoke(); } // MW0LGE(ai)
         }
         protected override void OnPaint(PaintEventArgs pe)
         {
@@ -621,7 +639,7 @@ namespace Thetis
                 if (_bLimitEnabled)
                 {
                     Brush b;
-                    if (_limitSliding)
+                    if (AdjustingLimit) // MW0LGE(ai)
                         b = new SolidBrush(Color.FromArgb(255, _limitBarColor));
                     else if (val > _nLimitValue)
                     {
@@ -712,19 +730,75 @@ namespace Thetis
         }
 
         #endregion
+        // MW0LGE(ai) Container input uses the same events. Keep focus and drag capture on the container.
+        internal event Action ContainerChanged;
+        private bool _container_limit;
+        internal bool AdjustingLimit => _limitSliding || _container_limit;
+        internal bool ShowingLimit { get; private set; }
+        internal void RefreshContainer(bool show_limit)
+        {
+            ShowingLimit = show_limit;
+            ContainerChanged?.Invoke();
+        }
+
+        // MW0LGE(ai) The WinForms double-click event always uses the trackbar as sender.
+        internal bool ContainerDoubleClick { get; private set; }
+
+        internal void ContainerDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || e.Clicks != 2) return;
+            ContainerDoubleClick = true;
+            try { base.OnDoubleClick(e); }
+            finally { ContainerDoubleClick = false; }
+        }
+
+        internal void ContainerUp(MouseEventArgs e, bool click)
+        {
+            if (_container_limit)
+            {
+                _container_limit = false;
+                Invalidate();
+                RefreshContainer(false);
+            }
+            if (click) base.OnClick(e);
+            base.OnMouseUp(e);
+        }
+
+        internal void ContainerScroll(object sender, MouseEventArgs e, int value, bool limit)
+        {
+            if (limit)
+            {
+                if (!LimitEnabled) return;
+                _container_limit = true;
+                LimitValue = value;
+                OnScroll(sender, new LimitConstraint { LimitValue = LimitValue });
+            }
+            else
+            {
+                Value = value;
+                OnScroll(sender, e);
+            }
+        }
+
         protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            ScrollWheel(this, e);
+        }
+
+        internal void ScrollWheel(object sender, MouseEventArgs e)
         {
             if (Common.ShiftKeyDown)
             {
                 if (e.Delta >= 120 && this.LimitValue + 1 <= this.Maximum)
                 {
                     LimitValue += 1;
-                    OnScroll(this, new LimitConstraint() { LimitValue = _nLimitValue, MouseWheel = true });
+                    OnScroll(sender, new LimitConstraint() { LimitValue = _nLimitValue, MouseWheel = true });
                 }
                 else if (e.Delta <= -120 && this.LimitValue - 1 >= this.Minimum)
                 {
                     LimitValue -= 1;
-                    OnScroll(this, new LimitConstraint() { LimitValue = _nLimitValue, MouseWheel = true });
+                    OnScroll(sender, new LimitConstraint() { LimitValue = _nLimitValue, MouseWheel = true });
                 }
             }
             else
@@ -732,12 +806,12 @@ namespace Thetis
                 if (e.Delta >= 120 && this.Value + large_change <= this.Maximum)
                 {
                     Value += large_change;
-                    OnScroll(this, e);//MW0LGE_22b EventArgs.Empty); // needed for filter width slider so we know if we are scrolling up or down based on the delta
+                    OnScroll(sender, e);//MW0LGE_22b EventArgs.Empty); // needed for filter width slider so we know if we are scrolling up or down based on the delta
                 }
                 else if (e.Delta <= -120 && this.Value - large_change >= this.Minimum)
                 {
                     Value -= large_change;
-                    OnScroll(this, e);//MW0LGE_22b EventArgs.Empty); // needed for filter width slider so we know if we are scrolling up or down based on the delta
+                    OnScroll(sender, e);//MW0LGE_22b EventArgs.Empty); // needed for filter width slider so we know if we are scrolling up or down based on the delta
                 }
             }
             base.OnMouseWheel(e);

@@ -306,6 +306,34 @@ namespace Thetis
                 if (_update_on_property_change) Update();
             }
         }
+        // MW0LGE(ai) Setup restores the grouped options together, then applies the layout once.
+        public static bool HideAudio { get; set; }
+        public static bool HideMixer { get; set; }
+        public static bool HideSquelch { get; set; }
+        public static bool HideAttenuators { get; set; }
+        public static bool HidePanZoom { get; set; }
+        public static bool HideMicProcessing { get; set; }
+        public static bool HideTXProfile { get; set; }
+        public static bool HideDigitalAudio { get; set; }
+        public static bool HideCW { get; set; }
+        // MW0LGE(ai) Additional controls with container equivalents.
+        public static bool HideOffsets { get; set; }
+        public static bool HideFM { get; set; }
+        public static bool HideKeyer { get; set; }
+        public static bool HideVACFormat { get; set; }
+        public static bool HideQuick { get; set; }
+        public static bool HidePAProfile { get; set; } // MW0LGE(ai)
+        public static bool ExpandLeft { get; set; }
+        public static bool ExpandBottom { get; set; }
+        public static bool ReclaimPanZoom { get; set; }
+
+        public static bool HasGroupHides => HideAudio || HideMixer || HideSquelch || HideAttenuators ||
+            HidePanZoom || HideMicProcessing || HideTXProfile || HideDigitalAudio || HideCW ||
+            HideOffsets || HideFM || HideKeyer || HideVACFormat || HideQuick;
+        public static bool ExpandSpectrumToLeft => ExpandLeft && _hide_power_rx && _hide_mon_tune &&
+            HideAudio && HideSquelch && HideAttenuators;
+        public static bool ExpandSpectrumToBottom => ExpandBottom && HideMixer && _hide_noise_mnf && _hide_display_controls;
+
         public static void Update()
         {
             if (_console == null) return;
@@ -335,16 +363,6 @@ namespace Thetis
                 _console.ModePanelVisible(!_hide_modes);
                 _console.FilterPanelVisible(!_hide_filters);
 
-                if (_expand_spectrum_to_right && _hide_bands && _hide_filters && _hide_modes & _hide_meters)
-                    _console.ExtendPanelDisplaySizeRight(true);
-                else
-                    _console.ExtendPanelDisplaySizeRight(false);
-
-                if (_expand_spectrum_to_top && _hide_vfoA && _hide_vfoB && _hide_vfo_sync & _hide_meters)
-                    _console.ExtendPanelDisplaySizeTop(true);
-                else
-                    _console.ExtendPanelDisplaySizeTop(false);
-
                 _console.VFOAVisible(!_hide_vfoA);
                 _console.VFOBVisible(!_hide_vfoB);
                 _console.VFOSyncVisible(!_hide_vfo_sync);
@@ -354,8 +372,10 @@ namespace Thetis
 
                 _console.SplitRitVacPanelVisible(!_hide_splt_rit_vac);
                 _console.NoiseMnfPanelVisible(!_hide_noise_mnf);
-                _console.MicCompVoxPanelVisible(!_hide_mic_comp);
+                _console.MicCompVoxPanelVisible(!_hide_mic_comp && !HideMicProcessing); // MW0LGE(ai)
                 _console.DisplayControlsPanelVisible(!_hide_display_controls);
+                _console.UpdateLegacyGroups(true); // MW0LGE(ai)
+                _console.UpdateExpandedDisplay();
             }
         }
     }

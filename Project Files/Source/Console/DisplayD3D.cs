@@ -1,3 +1,43 @@
+/*  DisplayD3D.cs
+
+This file is part of a program that implements a Software-Defined Radio.
+
+This code/file can be found on GitHub : https://github.com/ramdor/Thetis
+
+Copyright (C) 2026 Richard Samphire MW0LGE
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+The author can be reached by email at
+
+mw0lge@grange-lane.co.uk
+*/
+//
+//============================================================================================//
+// Dual-Licensing Statement (Applies Only to Author's Contributions, Richard Samphire MW0LGE) //
+// ------------------------------------------------------------------------------------------ //
+// For any code originally written by Richard Samphire MW0LGE, or for any modifications       //
+// made by him, the copyright holder for those portions (Richard Samphire) reserves the       //
+// right to use, license, and distribute such code under different terms, including           //
+// closed-source and proprietary licences, in addition to the GNU General Public License      //
+// granted above. Nothing in this statement restricts any rights granted to recipients under  //
+// the GNU GPL. Code contributed by others (not Richard Samphire) remains licensed under      //
+// its original terms and is not affected by this dual-licensing statement in any way.        //
+// Richard Samphire can be reached by email at :  mw0lge@grange-lane.co.uk                    //
+//============================================================================================//
+
 // MW0LGE(ai) Optional Direct3D 11 layers. Classic owns the device, overlays, pacing and Present.
 namespace Thetis
 {
@@ -16,6 +56,7 @@ namespace Thetis
     {
         private void initRendererSelection()
         {
+            initDensityControls(); // MW0LGE(ai)
             comboDisplayRenderer.SelectedIndex = 0;
             comboDisplayRenderer.SelectedIndexChanged += (s, e) => Display.UseShaders = comboDisplayRenderer.SelectedIndex == 1;
             toolTip1.SetToolTip(comboDisplayRenderer, "Classic uses the original display. Shaders use the graphics card to draw the panadapter and waterfall. You can switch back at any time.");
@@ -34,7 +75,7 @@ namespace Thetis
             tmrDisplayRenderer.Tick += (s, e) => update();
             grpDisplayDriverEngine.VisibleChanged += (s, e) =>
             {
-                tmrDisplayRenderer.Enabled = grpDisplayDriverEngine.Visible;
+                tmrDisplayRenderer.Enabled = grpDisplayDriverEngine.Visible || tpDisplayDPX.Visible; // MW0LGE(ai)
                 if (tmrDisplayRenderer.Enabled) update();
             };
             update();
@@ -54,6 +95,7 @@ namespace Thetis
                 if (_use_shaders == value) return;
                 _use_shaders = value;
                 _shader_error = null;
+                _dpx_error = null; // MW0LGE(ai) Retry optional resources after switching engines.
             }
         }
         internal static bool ShadersActive => _shaders != null;
@@ -67,7 +109,12 @@ namespace Thetis
                 if (_shaders != null) releaseShaders(true);
                 return;
             }
-            if (_shaders != null || _shader_error != null) return;
+            if (_shaders != null)
+            {
+                _shaders.CheckDensity(); // MW0LGE(ai)
+                return;
+            }
+            if (_shader_error != null) return;
             try
             {
                 ShaderRenderer renderer = new ShaderRenderer();
@@ -223,6 +270,7 @@ namespace Thetis
             internal void ReleaseTargets(int width)
             {
                 EndTiming();
+                foreach (Density density in _density) density.Dispose(); // MW0LGE(ai)
                 for (int i = 0; i < _panes.Length; i++)
                 {
                     _panes[i].Dispose();
@@ -235,6 +283,7 @@ namespace Thetis
             {
                 EndTiming();
                 releaseTiming();
+                releaseDensity(); // MW0LGE(ai)
                 Utilities.Dispose(ref _commands);
                 foreach (Pane pane in _panes) pane.Dispose();
                 foreach (History history in _history) history.Dispose();
